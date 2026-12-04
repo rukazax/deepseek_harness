@@ -1,4 +1,4 @@
-﻿# dsh-autorouter
+# dsh-autorouter
 
 A virtual `autorouter` provider for DeepSeek Harness: it picks the cheapest adequate model per
 request (prompt length, complexity, parallelism) and silently fails over to the paid API route when

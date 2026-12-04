@@ -1,4 +1,4 @@
-﻿# Bundle layer for dsh-autorouter.
+# Bundle layer for dsh-autorouter.
 #
 # Регистрирует виртуальный провайдер `autorouter`: он не ходит в сеть сам,
 # а выбирает реальный маршрут под каждый запрос и делегирует ему через
