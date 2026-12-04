@@ -12,12 +12,6 @@ flowchart TB
         A[Агент/чат] --> B[Родные инструменты DSH]
         B --> C[dsh-mcp-client<br/>плагин-клиент MCP]
     end
-    C -->|stdio JSON-RPC 2.0| D[]
-    C -->|stdio JSON-RPC 2.0| E[]
-    D --> F[Keycloak SSO<br/>realm: sarex]
-    D --> G[Sarex API<br/>/api/*]
-    E --> H[IMAP imap.yandex.ru:993]
-    E --> I[SMTP smtp.yandex.ru:465]
 ```
 
 ### 2. Поток вызова инструмента
@@ -44,8 +38,6 @@ sequenceDiagram
 | Компонент | Ответственность |
 |---|---|
 | `dsh-mcp-client` | жизненный цикл MCP-процессов, JSON-RPC, регистрация инструментов, таймауты, освобождение ресурсов |
-| `` | авторизация Keycloak, вызовы Sarex API, интерактивный SSO с 2FA, хранение сессии |
-| `` | IMAP-сессии, поиск по заголовкам, извлечение тела/вложений, отправка через SMTP |
 
 ### 4. Принципы
 
@@ -66,12 +58,6 @@ flowchart TB
         A[Agent/chat] --> B[Native DSH tools]
         B --> C[dsh-mcp-client<br/>MCP client plugin]
     end
-    C -->|stdio JSON-RPC 2.0| D[]
-    C -->|stdio JSON-RPC 2.0| E[]
-    D --> F[Keycloak SSO]
-    D --> G[Sarex API /api/*]
-    E --> H[IMAP]
-    E --> I[SMTP]
 ```
 
 ### 2. Tool call flow
@@ -98,8 +84,6 @@ sequenceDiagram
 | Component | Responsibility |
 |---|---|
 | `dsh-mcp-client` | MCP process lifecycle, JSON-RPC, tool registration, timeouts, cleanup |
-| `` | Keycloak auth, Sarex API calls, interactive 2FA SSO, session storage |
-| `` | IMAP sessions, header search, body/attachment extraction, SMTP send |
 
 ### 4. Principles
 

@@ -14,20 +14,7 @@ import { join } from "node:path";
 export const name = "dsh-mcp-client";
 export const inject = [];
 
-const DEFAULT_SERVERS = [
-  {
-    id: "sarex",
-    command: "C:\\Users\\AMNovez\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe",
-    args: ["C:\\Users\\AMNovez\\Documents\\deepseek-harness\\АМН\\_mcp\\sarex\\server.py"],
-    timeoutMs: 120000,
-  },
-  {
-    id: "mail",
-    command: "C:\\Users\\AMNovez\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe",
-    args: ["C:\\Users\\AMNovez\\Documents\\deepseek-harness\\АМН\\_mcp\\yandex-mail\\server.py"],
-    timeoutMs: 180000,
-  },
-];
+const DEFAULT_SERVERS = [];
 
 class McpConnection {
   constructor(config, logger) {

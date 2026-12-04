@@ -21,8 +21,6 @@
     "deepseek-harness",
     "mcp",
     "model-context-protocol",
-    "sarex",
-    "yandex-mail",
     "kimi",
     "session-restore"
   ],

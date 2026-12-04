@@ -19,15 +19,9 @@ npm install -g pnpm --prefix ~/.local
 cd ~/.dsh/profiles/<profile>
 pnpm add \
   "file:<repo>/packages/dsh-mcp-client" \
-  "file:<repo>/packages/" \
   "file:<repo>/packages/dsh-memory-hub" \
   "file:<repo>/packages/mcp-github-universal"
 # затем добавить имена пакетов в dsh.profile.bundles (package.json)
-
-# 2) stdio-серверы MCP (Python 3.12+, стандартная библиотека)
-cp -r packages/        ~/.dsh/mcp/sarex
-cp -r packages/  ~/.dsh/mcp/yandex-mail
-python3 -m py_compile ~/.dsh/mcp/sarex/server.py ~/.dsh/mcp/yandex-mail/server.py
 
 # 3) локальный Git MCP (venv; если ensurepip нет — venv --without-pip + get-pip.py)
 python3 -m venv ~/.dsh/venvs/mcp-git          # или: python3 -m venv --without-pip + bootstrap
@@ -47,7 +41,7 @@ cp -r packages/dsh-sync ~/.dsh/bin/dsh-sync
 
 | Запись | Что переопределяет |
 |---|---|
-| `dsh-mcp-client` | `servers`: `/usr/bin/python3` + `~/.dsh/mcp/{sarex,yandex-mail}/server.py` |
+| `dsh-mcp-client` | `servers`: `/usr/bin/python3` для stdio MCP-серверов |
 | `mcp-git-local` | `command: !!js dshHomePath('venvs/mcp-git/bin/python')` (Linux-раскладка venv) |
 | `mcp-cua-control` (insert) | `args: [ ~/.dsh/bin/cua-mcp/server.mjs ]` |
 | `memory-hub` | `dbPath` — векторная база на NVMe (см. ниже) |

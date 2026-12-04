@@ -23,7 +23,7 @@
 Репозиторий плагинов и MCP-серверов для **DeepSeek Harness (DSH)**. Каждый пакет оформлен по правилам DSH:
 `package.json` с секцией `dsh.bundle`, `cordis.patch.yml`, документация, тестовый стенд, лицензия.
 
-Комплект решает прикладную задачу: подключить к DSH внешние системы (Sarex, Яндекс.Почта, GitHub) через
+Комплект решает прикладную задачу: подключить к DSH внешние системы (GitHub и другие) через
 MCP-протокол и дать агентам единый, предсказуемый доступ к ним — без ручных скриптов на каждый случай.
 
 ## Состав
@@ -31,19 +31,14 @@ MCP-протокол и дать агентам единый, предсказу
 | Пакет | Назначение | Стек |
 |---|---|---|
 | [`dsh-mcp-client`](packages/dsh-mcp-client) | MCP-клиент для DSH: запускает MCP-серверы и регистрирует их инструменты как родные инструменты DSH | Node.js (ESM) |
-| [``](packages/) | MCP-сервер Sarex: Keycloak-авторизация, уведомления, произвольные запросы к API, интерактивный вход с 2FA | Python 3.12 |
-| [``](packages/) | MCP-сервер Яндекс.Почты: статус, папки, быстрый поиск по заголовкам, чтение, вложения, отправка | Python 3.12 |
 | [`mcp-github-universal`](packages/mcp-github-universal) | Универсальный доступ к GitHub по MCP: официальный удалённый сервер GitHub (репозитории, issues, PR, Actions, code security) + локальный Git-сервер | Удалённый MCP + Python 3.12 (venv) |
 | [`dsh-memory-hub`](packages/dsh-memory-hub) | Общая память всех чатов и workspace: векторный recall, кэш задач, авто-рутины, Obsidian, профиль стиля, недельный анализ | Node.js 22 (`node:sqlite`) |
 | [`mcp-cua`](packages/mcp-cua) | Computer use для Windows: окна, UIA-дерево, скриншоты, клики и ввод через Cua Driver 0.28.0 | Node.js (ESM) |
-| [``](packages/) | Русский язык веб-интерфейса: пункт «Русский» в настройках и словари для всех клиентских пакетов, откат `ru → en` | Node.js (ESM), без сборки |
-| [``](packages/) | Опциональный автоперевод всех окон и страниц DSH сторонними сервисами в браузере, по умолчанию выключен: MyMemory/Google/Lingva без ключа, DeepL по ключу; выключение возвращает оригиналы; ноль токенов модели | Node.js (ESM), без сборки |
 | [`dsh-sync`](packages/dsh-sync) | Двусторонняя синхронизация истории сессий DSH между Windows-установкой и Linux-инстансом: sha256, конвертация `cwd` в заголовке, push/pull, бэкапы конфликтов. Утилита, а не плагин: `cordis.patch.yml` не требуется | PowerShell 5.1 + Node.js 22 |
 | [`dsh-profile-doctor`](packages/dsh-profile-doctor) | Профиль DSH отдельно от ядра: находит копии официальных пакетов, устаревшие исключения совместимости и несовместимые плагины, чинит их — обновление ядра больше не ломает старт. Инструмент, а не плагин | Node.js 22 (ESM) |
 | [`dsh-llm-failover`](packages/dsh-llm-failover) | Автопереключение модели при 429/квоте провайдера: перехват неудачного запроса, повтор на следующей разрешённой модели, сообщение в сессию | Node.js (ESM) |
 | [`dsh-autoharness`](packages/dsh-autoharness) | Самообучение агента: из сессии вытаскиваются повторяемые приёмы и складываются в собственные скиллы `ah-*` через промоутер | Node.js (ESM) |
 | [`dsh-session-link`](packages/dsh-session-link) | Связь сессий: модель и подагенты для конкретной сессии, ссылки на связанные чаты, передача задач между ними | Node.js (ESM) |
-| [``](packages/) | Мост «группа Telegram → сессия рабочего пространства»: задание из очереди уходит в сессию, ответ — один раз на запрос | Node.js (ESM) |
 | [`dsh-zvno-subagent-policy`](packages/dsh-zvno-subagent-policy) | Политика моделей подагентов: дописывает разрешённый список в сессии, созданные до включения allowlist | Node.js (ESM) |
 | [`dsh-command-agent-skills`](packages/dsh-command-agent-skills) | Слэш-команды по каталогу скиллов: список и вызов скилла прямо из композера | Node.js (ESM) |
 | [`dsh-local-settings`](packages/dsh-local-settings) | Локальные настройки хоста поверх профиля — правки, которые не должны попадать в общий конфиг | Node.js (ESM) |
@@ -60,13 +55,7 @@ MCP-протокол и дать агентам единый, предсказу
 flowchart LR
     U[Пользователь] --> DSH[DeepSeek Harness]
     DSH --> P[dsh-mcp-client]
-    P -->|stdio JSON-RPC| S1[]
-    P -->|stdio JSON-RPC| S2[]
     P -->|streamable-http + PAT| S3[mcp-github-universal]
-    S1 --> KC[Keycloak SSO<br/>realm sarex]
-    S1 --> API[Sarex API]
-    S2 --> IMAP[IMAP imap.yandex.ru]
-    S2 --> SMTP[SMTP smtp.yandex.ru]
     S3 --> GH[GitHub API: repos · issues · PR · Actions]
     S3 --> LG[Локальный git: commit · diff · ветки]
     DSH --> MEM[dsh-memory-hub]
@@ -85,13 +74,11 @@ cp -r packages/dsh-mcp-client ~/.dsh/profiles/desktop/node_modules/@local/dsh-mc
 # 2) добавить в профиль: package.json → dsh.profile.bundles, затем перезапустить DSH
 ```
 
-В DSH появятся инструменты с префиксами `sarex__*`, `mail__*`, `github__*` и `git__*`.
+В DSH появятся инструменты с префиксами `github__*` и `git__*`.
 
 ### 2. MCP-серверы (отдельно от DSH)
 
 ```bash
-python packages//server.py            # Sarex MCP (stdio)
-python packages//server.py      # Яндекс.Почта MCP (stdio)
 ```
 
 Подключение в MCP-клиентах — см. [README пакета](packages/dsh-mcp-client/README.md).
@@ -105,7 +92,6 @@ python packages//server.py      # Яндекс.Почта MCP (stdio)
 - [dsh-memory-hub: общий контекст памяти](docs/ru/dsh-memory-hub.md) · [dsh-memory-hub (EN)](docs/en/dsh-memory-hub.md)
 - [dsh-sync: синхронизация истории сессий](docs/ru/dsh-sync.md) · [dsh-sync (EN)](docs/en/dsh-sync.md)
 - [mcp-cua: управление рабочим столом](docs/ru/mcp-cua.md)
-- [: автоперевод интерфейса](packages//README.md)
 - [Linux (Ubuntu): установка комплекта](docs/ru/linux-install.md)
 - [Безопасность и секреты](docs/ru/security.md) · [Security (EN)](docs/en/security.md)
 
@@ -123,7 +109,6 @@ python packages//server.py      # Яндекс.Почта MCP (stdio)
 
 - Учётные данные читаются из локального защищённого файла, который **не коммитится**.
 - Записывающие операции MCP-инструментов требуют явного `confirm=true`.
-- 2FA Sarex: API-токен выдаётся Keycloak без push-подтверждения; интерактивный вход — с подтверждением на телефоне.
 
 ## Лицензия
 
@@ -136,25 +121,20 @@ python packages//server.py      # Яндекс.Почта MCP (stdio)
 Repository of **DeepSeek Harness (DSH)** plugins and MCP servers. Every package follows DSH conventions:
 `package.json` with `dsh.bundle`, `cordis.patch.yml`, documentation, test harness, license.
 
-The kit connects DSH to external systems (Sarex, Yandex Mail, GitHub) through MCP and gives agents a single,
+The kit connects DSH to external systems (GitHub and others) through MCP and gives agents a single,
 predictable access path — no ad-hoc scripts per task.
 
 | Package | Purpose | Stack |
 |---|---|---|
 | [`dsh-mcp-client`](packages/dsh-mcp-client) | MCP client for DSH: spawns MCP servers and registers their tools as native DSH tools | Node.js (ESM) |
-| [``](packages/) | Sarex MCP server: Keycloak auth, notifications, generic API requests, interactive 2FA login | Python 3.12 |
-| [``](packages/) | Yandex Mail MCP server: status, folders, fast header search, read, attachments, send | Python 3.12 |
 | [`mcp-github-universal`](packages/mcp-github-universal) | Universal GitHub access over MCP: the official remote GitHub server (repositories, issues, PRs, Actions, code security) + a local Git server | Remote MCP + Python 3.12 (venv) |
 | [`dsh-memory-hub`](packages/dsh-memory-hub) | Shared memory of all chats and workspaces: vector recall, task cache, auto-routines, Obsidian, style profile, weekly analysis | Node.js 22 (`node:sqlite`) |
 | [`mcp-cua`](packages/mcp-cua) | Computer use for Windows: windows, UIA tree, screenshots, clicks and typing through Cua Driver 0.28.0 | Node.js (ESM) |
-| [``](packages/) | Russian language for the web UI: a «Русский» entry in settings plus dictionaries for every client package, `ru → en` fallback | Node.js (ESM), no build step |
-| [``](packages/) | Optional browser-side auto-translation of any window or page of DSH through third-party services, off by default: keyless MyMemory/Google/Lingva, DeepL with a key; switching off restores originals; zero model tokens | Node.js (ESM), no build step |
 | [`dsh-sync`](packages/dsh-sync) | Two-way sync of DSH session history between a Windows install and a Linux instance: sha256, header `cwd` conversion, push/pull, conflict backups. A utility, not a plugin: no `cordis.patch.yml` needed | PowerShell 5.1 + Node.js 22 |
 | [`dsh-profile-doctor`](packages/dsh-profile-doctor) | Keeps a DSH profile isolated from the core: finds copies of official packages, stale compatibility exemptions and incompatible plugins, repairs them — a core update no longer breaks startup. A tool, not a plugin | Node.js 22 (ESM) |
 | [`dsh-llm-failover`](packages/dsh-llm-failover) | Automatic model failover on provider 429/quota: intercepts the failed request, retries on the next allowed model, reports into the session | Node.js (ESM) |
 | [`dsh-autoharness`](packages/dsh-autoharness) | Agent self-learning: repeated techniques are mined from a session and distilled into its own `ah-*` skills through a promoter | Node.js (ESM) |
 | [`dsh-session-link`](packages/dsh-session-link) | Session linking: model and subagents for one session, links to related chats, task hand-off between them | Node.js (ESM) |
-| [``](packages/) | Telegram group → workspace session bridge: takes queued tasks into the session and replies exactly once per request | Node.js (ESM) |
 | [`dsh-zvno-subagent-policy`](packages/dsh-zvno-subagent-policy) | Subagent model policy: appends the allowed list to sessions created before the allowlist existed | Node.js (ESM) |
 | [`dsh-command-agent-skills`](packages/dsh-command-agent-skills) | Slash commands over the skill catalog: list and invoke a skill right from the composer | Node.js (ESM) |
 | [`dsh-local-settings`](packages/dsh-local-settings) | Host-local settings on top of the profile — overrides that must not leak into the shared config | Node.js (ESM) |
@@ -165,13 +145,7 @@ predictable access path — no ad-hoc scripts per task.
 flowchart LR
     U[User] --> DSH[DeepSeek Harness]
     DSH --> P[dsh-mcp-client]
-    P -->|stdio JSON-RPC| S1[]
-    P -->|stdio JSON-RPC| S2[]
     P -->|streamable-http + PAT| S3[mcp-github-universal]
-    S1 --> KC[Keycloak SSO]
-    S1 --> API[Sarex API]
-    S2 --> IMAP[IMAP]
-    S2 --> SMTP[SMTP]
     S3 --> GH[GitHub API: repos · issues · PR · Actions]
     S3 --> LG[Local git: commit · diff · branches]
     DSH --> MEM[dsh-memory-hub]
@@ -186,7 +160,6 @@ flowchart LR
 - [mcp-apps-universal: apps MCP connector](docs/en/mcp-apps-universal.md) · [RU](docs/ru/mcp-apps-universal.md)
 - [dsh-composer-alt-enter: Alt+Enter](docs/en/dsh-composer-alt-enter.md)
 - [mcp-cua: desktop control](docs/en/mcp-cua.md)
-- [: interface auto-translation](packages//README.md)
 - [Linux (Ubuntu): installing the kit](docs/en/linux-install.md)
 
 ### Quick start
@@ -194,8 +167,6 @@ flowchart LR
 ```bash
 cp -r packages/dsh-mcp-client ~/.dsh/profiles/desktop/node_modules/@local/dsh-mcp-client
 # add "@local/dsh-mcp-client" to dsh.profile.bundles in package.json, restart DSH
-python packages//server.py
-python packages//server.py
 ```
 
 ### Rules
@@ -212,7 +183,6 @@ python packages//server.py
 
 - Credentials are read from a local protected file that is **never committed**.
 - MCP write operations require explicit `confirm=true`.
-- Sarex 2FA: the API token is issued by Keycloak without a push prompt; interactive login requires phone approval.
 
 ### License
 
@@ -220,4 +190,4 @@ python packages//server.py
 
 ---
 
-#deepseek-harness #dsh-plugin #mcp #model-context-protocol #sarex #yandex-mail #nodejs #python #ru-en
+#deepseek-harness #dsh-plugin #mcp #model-context-protocol #nodejs #python #ru-en

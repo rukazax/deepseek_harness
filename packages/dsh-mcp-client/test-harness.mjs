@@ -28,15 +28,10 @@ await wait(8000);
 
 console.log("\nREGISTERED TOOLS:", tools.map((t) => t.name).join(", ") || "(none)");
 
-for (const name of ["sarex__sarex_status", "mail__mail_status", "mail__mail_search"]) {
-  const tool = tools.find((t) => t.name === name);
-  if (!tool) {
-    console.log(`\n${name}: NOT REGISTERED`);
-    continue;
-  }
+for (const tool of tools.slice(0, 5)) {
+  const name = tool.name;
   try {
-    const args = name === "mail__mail_search" ? { query: { subject: "Символ" }, limit: 2 } : {};
-    const value = await tool.execute(args, { signal: { throwIfAborted() {} } });
+    const value = await tool.execute({}, { signal: { throwIfAborted() {} } });
     console.log(`\n${name}:`, String(value?.text ?? "").slice(0, 400));
   } catch (err) {
     console.log(`\n${name} ERROR:`, err?.message ?? err);

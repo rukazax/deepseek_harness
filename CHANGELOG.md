@@ -52,12 +52,11 @@ RU: новый микро-плагин `dsh-composer-alt-enter` — в комп�
 
 EN: new `dsh-composer-alt-enter` micro-package — in the chat composer Alt+Enter inserts a line break, plain Enter keeps submitting, Shift+Enter also breaks the line (built-in). DSH deliberately leaves Alt+Enter to application shortcuts; the owner-less key is now claimed: keydown capture phase, target — the active Lexical editor, insertion through the official `inputActions.insertText` (undoable) with an `execCommand('insertLineBreak')` fallback; the event is swallowed before Lexical reacts — no double breaks, no accidental sends. IME composition and key repeat stay untouched; the command menu ( / ) keeps its arbitration. Bilingual package README, docs pages, a row in the root README tables.
 
-## 2026-11-09 — перестройка комплекта под Ubuntu: удаление пяти пакетов, новый , Linux-гайд
+## 2026-11-09 — перестройка комплекта под Ubuntu и Linux-гайд
 
-RU: по явному требованию пользователя из репозитория удалены пакеты `dsh-approval-remember`, `dsh-mobile-spike`, `dsh-mobile`, `mcp-kot`, `claude-bridge` вместе со страницами `docs/ru`/`docs/en`; строки и ссылки убраны из корневого README, исторические записи CHANGELOG сохранены. Добавлен новый клиентский пакет `` — опциональный автоперевод любых окон и страниц DSH сторонними сервисами: перевод выполняется целиком в браузере (ноль токенов модели, транскрипты не меняются), по умолчанию выключен, плавающая кнопка вкл/выкл с полным восстановлением оригиналов; сервисы MyMemory (по умолчанию, без ключа — Google `gtx` из сетей площадки блокируется), Google, Lingva, DeepL Free по ключу в `localStorage`; `MutationObserver` с debounce 250 мс, кэш на 2000 записей, не-перевод `code/pre/inputs/aria-hidden` и меток `data-dsh-at-skip`. Добавлен двуязычный гайд `docs/{ru,en}/linux-install.md`: установка комплекта на Ubuntu через `pnpm add file:`, Linux-пути MCP-серверов (`/usr/bin/python3`, venv `bin/python`) в слое профиля — патчи cordis заменяют config строки целиком, переопределения повторяют полный конфиг; векторная база `~dsh`-профильной памяти и новые workspace по умолчанию размещаются на 1TB NVMe (`/srv/apps/dsh`).
+RU: по явному требованию пользователя из репозитория удалены пакеты `dsh-approval-remember`, `dsh-mobile-spike`, `dsh-mobile`, `mcp-kot`, `claude-bridge` вместе со страницами `docs/ru`/`docs/en`; строки и ссылки убраны из корневого README, исторические записи CHANGELOG сохранены. Добавлен двуязычный гайд `docs/{ru,en}/linux-install.md`: установка комплекта на Ubuntu через `pnpm add file:`, Linux-пути MCP-серверов (`/usr/bin/python3`, venv `bin/python`) в слое профиля — патчи cordis заменяют config строки целиком, переопределения повторяют полный конфиг; векторная база `~dsh`-профильной памяти и новые workspace по умолчанию размещаются на 1TB NVMe (`/srv/apps/dsh`).
 
-EN: by the user's explicit request the packages `dsh-approval-remember`, `dsh-mobile-spike`, `dsh-mobile`, `mcp-kot`, `claude-bridge` are removed from the repository together with their `docs/ru`/`docs/en` pages; rows and links are dropped from the root README, historical CHANGELOG entries stay. A new client package `` ships optional auto-translation of any DSH window or page through third-party services: translation runs entirely in the browser (zero model tokens, transcripts untouched), off by default, a floating toggle with full original restore; services MyMemory (default, keyless — the Google `gtx` endpoint is blocked from this site's networks), Google, Lingva and DeepL Free with a `localStorage` key; a `MutationObserver` with a 250 ms debounce, a 2000-entry cache, and no translation of `code/pre/inputs/aria-hidden` or `data-dsh-at-skip` marks. A bilingual guide `docs/{ru,en}/linux-install.md` describes installing the kit on Ubuntu via `pnpm add file:`, the Linux MCP server paths (`/usr/bin/python3`, venv `bin/python`) in the profile layer — cordis patches replace a row's whole config, overrides restate the full configuration; the memory vector store and new workspaces default to the 1TB NVMe (`/srv/apps/dsh`).
-
+EN: by the user's explicit request the packages `dsh-approval-remember`, `dsh-mobile-spike`, `dsh-mobile`, `mcp-kot`, `claude-bridge` are removed from the repository together with their `docs/ru`/`docs/en` pages; rows and links are dropped from the root README, historical CHANGELOG entries stay. A bilingual guide `docs/{ru,en}/linux-install.md` describes installing the kit on Ubuntu via `pnpm add file:`, the Linux MCP server paths (`/usr/bin/python3`, venv `bin/python`) in the profile layer — cordis patches replace a row's whole config, overrides restate the full configuration; the memory vector store and new workspaces default to the 1TB NVMe (`/srv/apps/dsh`).
 
 ## 2026-11-09 — dsh-memory-hub: общий контекст всех чатов и workspace
 
@@ -91,21 +90,15 @@ EN: new `dsh-sync` package — two-way sync of DSH session history between a Win
 
 ## 2026-10-30 — dsh-mobile: статус и сверка с рабочей связкой
 
-RU: проверено, что все ранее созданные плагины опубликованы (9 пакетов); `` 1.0.0 совпадает с установленным. Найдено расхождение по `dsh-mobile`: в репозитории ранний in-house прототип **0.1.0** (LAN-шлюз `:3081`, pairing, SSE, PWA), а в эксплуатации — **одноимённый upstream** [`saya-ch/dsh-mobile`](https://github.com/saya-ch/dsh-mobile) **0.6.16** (Apache-2.0): другой шлюз, FRP-туннель, Caddy, Android-приложение `io.github.sayach.dshmobile` 0.6.7. Имя пакета совпадает, поэтому `npm i dsh-mobile` притягивает upstream. Добавлены предупреждение в README пакета (RU/EN), страницы `docs/ru/dsh-mobile.md` и `docs/en/dsh-mobile.md`, схемы `assets/dsh-mobile-relationship-{ru,en}.svg`, уточнена строка в корневом README.
+RU: проверено, что все ранее созданные плагины опубликованы (9 пакетов). Найдено расхождение по `dsh-mobile`: в репозитории ранний in-house прототип **0.1.0** (LAN-шлюз `:3081`, pairing, SSE, PWA), а в эксплуатации — **одноимённый upstream** [`saya-ch/dsh-mobile`](https://github.com/saya-ch/dsh-mobile) **0.6.16** (Apache-2.0): другой шлюз, FRP-туннель, Caddy, Android-приложение `io.github.sayach.dshmobile` 0.6.7. Имя пакета совпадает, поэтому `npm i dsh-mobile` притягивает upstream. Добавлены предупреждение в README пакета (RU/EN), страницы `docs/ru/dsh-mobile.md` и `docs/en/dsh-mobile.md`, схемы `assets/dsh-mobile-relationship-{ru,en}.svg`, уточнена строка в корневом README.
 
-EN: verified that every previously created plugin is published (9 packages) and that `` 1.0.0 matches the installed copy. Found a `dsh-mobile` divergence: the repository holds an early in-house prototype **0.1.0** (LAN gateway `:3081`, pairing, SSE, PWA), while production runs the **same-name upstream** [`saya-ch/dsh-mobile`](https://github.com/saya-ch/dsh-mobile) **0.6.16** (Apache-2.0): a different gateway, an FRP funnel, Caddy and the Android app `io.github.sayach.dshmobile` 0.6.7. The name collides, so `npm i dsh-mobile` pulls upstream. Added a warning to the package README (RU/EN), pages `docs/ru/dsh-mobile.md` and `docs/en/dsh-mobile.md`, diagrams `assets/dsh-mobile-relationship-{ru,en}.svg`, and clarified the root README row.
+EN: verified that every previously created plugin is published (9 packages). Found a `dsh-mobile` divergence: the repository holds an early in-house prototype **0.1.0** (LAN gateway `:3081`, pairing, SSE, PWA), while production runs the **same-name upstream** [`saya-ch/dsh-mobile`](https://github.com/saya-ch/dsh-mobile) **0.6.16** (Apache-2.0): a different gateway, an FRP funnel, Caddy and the Android app `io.github.sayach.dshmobile` 0.6.7. The name collides, so `npm i dsh-mobile` pulls upstream. Added a warning to the package README (RU/EN), pages `docs/ru/dsh-mobile.md` and `docs/en/dsh-mobile.md`, diagrams `assets/dsh-mobile-relationship-{ru,en}.svg`, and clarified the root README row.
 
 ## 2026-10-30 — документация dsh-approval-remember и dsh-mobile-spike
 
 RU: закрыты пробелы в оформлении. Оба пакета теперь есть в таблицах README (RU и EN), получили двуязычные страницы `docs/ru` и `docs/en` со схемами; для `dsh-mobile-spike` добавлены SVG-схемы жизненного цикла на двух языках. Раньше пакеты существовали в репозитории, но отсутствовали в оглавлении и документации.
 
 EN: documentation gaps closed. Both packages are now listed in the README tables (RU and EN) and have bilingual pages under `docs/ru` and `docs/en` with diagrams; `dsh-mobile-spike` gained lifecycle SVG diagrams in both languages. Previously these packages existed in the repository but were missing from the index and the documentation.
-
-## 2026-10-30 — 
-
-RU: новый пакет `` — русский язык веб-интерфейса DSH. Пункт «Русский» в «Настройки → Общие → Язык», 1620+ строк перевода в 30 пространствах имён, откат `ru -> en` для отсутствующих ключей. Хостовая половина пустая (только строка Loader), сборка не нужна, установка офлайн через `tools/install.mjs`. Двуязычный README, страница в `docs/ru` и `docs/en`, схемы `assets/-architecture-{ru,en}.svg` и Mermaid.
-
-EN: new package `` — Russian language for the DSH web UI. A «Русский» entry under Settings -> General -> Language, 1620+ translated lines across 30 namespaces, `ru -> en` fallback for missing keys. The host half is empty (Loader row only), no build step, offline install via `tools/install.mjs`. Bilingual README, pages under `docs/ru` and `docs/en`, diagrams in `assets/-architecture-{ru,en}.svg` plus Mermaid.
 
 ## 2026-10-29 — mcp-cua и mcp-kot
 
@@ -212,10 +205,6 @@ All notable changes to this repository are documented here.
 
 - **Добавлен** `dsh-mcp-client` — плагин DSH, клиент MCP: запускает MCP-серверы и регистрирует их инструменты
   как родные инструменты DSH (`<server>__<tool>`).
-- **Добавлен** `` — MCP-сервер Sarex: Keycloak-авторизация, уведомления, произвольные запросы к API,
-  интерактивный вход с 2FA (Playwright + Edge).
-- **Добавлен** `` — MCP-сервер Яндекс.Почты: статус, папки, быстрый поиск по заголовкам,
-  чтение письма и вложений, отправка.
 - **Добавлена** двуязычная документация (RU/EN), схемы Mermaid, изображения, правила публикации и безопасности.
 - **Зафиксировано** глобальное правило: новые плагины публикуются автоматически, без отдельного запроса.
 
@@ -223,11 +212,6 @@ All notable changes to this repository are documented here.
 
 - **Added** `dsh-mcp-client` — DSH plugin, MCP client: spawns MCP servers and registers their tools as
   native DSH tools (`<server>__<tool>`).
-- **Added** `` — Sarex MCP server: Keycloak auth, notifications, generic API requests,
-  interactive 2FA login (Playwright + Edge).
-- **Added** `` — Yandex Mail MCP server: status, folders, fast header search,
-  message/attachment read, send.
 - **Added** bilingual documentation (RU/EN), Mermaid diagrams, images, publishing and security rules.
 - **Established** the global rule: new plugins are published automatically without a separate request.
-
 

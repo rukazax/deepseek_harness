@@ -15,15 +15,9 @@ npm install -g pnpm --prefix ~/.local
 cd ~/.dsh/profiles/<profile>
 pnpm add \
   "file:<repo>/packages/dsh-mcp-client" \
-  "file:<repo>/packages/" \
   "file:<repo>/packages/dsh-memory-hub" \
   "file:<repo>/packages/mcp-github-universal"
 # add the package names to dsh.profile.bundles in package.json
-
-# 2) stdio MCP servers (Python 3.12+, standard library only)
-cp -r packages/        ~/.dsh/mcp/sarex
-cp -r packages/  ~/.dsh/mcp/yandex-mail
-python3 -m py_compile ~/.dsh/mcp/sarex/server.py ~/.dsh/mcp/yandex-mail/server.py
 
 # 3) local Git MCP (venv; without ensurepip use --without-pip + get-pip.py)
 python3 -m venv ~/.dsh/venvs/mcp-git
@@ -43,7 +37,7 @@ cp -r packages/dsh-sync ~/.dsh/bin/dsh-sync
 
 | Row | What it overrides |
 |---|---|
-| `dsh-mcp-client` | `servers`: `/usr/bin/python3` + `~/.dsh/mcp/{sarex,yandex-mail}/server.py` |
+| `dsh-mcp-client` | `servers`: `/usr/bin/python3` для stdio MCP-серверов |
 | `mcp-git-local` | `command: !!js dshHomePath('venvs/mcp-git/bin/python')` (Linux venv layout) |
 | `mcp-cua-control` (insert) | `args: [ ~/.dsh/bin/cua-mcp/server.mjs ]` |
 | `memory-hub` | `dbPath` — vector store on NVMe (see below) |

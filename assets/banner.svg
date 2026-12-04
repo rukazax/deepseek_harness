@@ -15,14 +15,14 @@
   <circle cx="180" cy="300" r="200" fill="#8a2be2" opacity="0.10"/>
   <rect x="0" y="0" width="1280" height="6" fill="url(#accent)"/>
   <text x="72" y="128" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="52" font-weight="700" fill="#ffffff">DeepSeek Harness · Plugins</text>
-  <text x="74" y="176" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="24" fill="#b9c6e6">MCP client · Sarex · Yandex Mail</text>
+  <text x="74" y="176" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="24" fill="#b9c6e6">MCP client · GitHub · Memory</text>
   <g font-family="Segoe UI, Arial, sans-serif" font-size="17" fill="#dfe7fb">
     <rect x="72" y="214" width="220" height="38" rx="19" fill="#ffffff" opacity="0.10"/>
     <text x="94" y="239">dsh-mcp-client</text>
-    <rect x="308" y="214" width="170" height="38" rx="19" fill="#ffffff" opacity="0.10"/>
-    <text x="330" y="239"></text>
-    <rect x="494" y="214" width="240" height="38" rx="19" fill="#ffffff" opacity="0.10"/>
-    <text x="516" y="239"></text>
+    <rect x="308" y="214" width="240" height="38" rx="19" fill="#ffffff" opacity="0.10"/>
+    <text x="330" y="239">mcp-github-universal</text>
+    <rect x="564" y="214" width="200" height="38" rx="19" fill="#ffffff" opacity="0.10"/>
+    <text x="586" y="239">dsh-memory-hub</text>
     <rect x="750" y="214" width="150" height="38" rx="19" fill="#ffffff" opacity="0.10"/>
     <text x="772" y="239">RU / EN</text>
     <rect x="916" y="214" width="150" height="38" rx="19" fill="#ffffff" opacity="0.10"/>

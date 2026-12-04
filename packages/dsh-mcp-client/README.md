@@ -38,18 +38,10 @@ cp -r packages/dsh-mcp-client ~/.dsh/profiles/desktop/node_modules/dsh-mcp-clien
     - id: dsh-mcp-client
       name: dsh-mcp-client
       config:
-        servers:
-          - id: sarex
-            command: 'C:\...\python.exe'
-            args: ['C:\\...\\_mcp\\sarex\\server.py']
-            timeoutMs: 120000
-          - id: mail
-            command: 'C:\...\python.exe'
-            args: ['C:\\...\\_mcp\\yandex-mail\\server.py']
-            timeoutMs: 180000
+        servers: []      # список MCP-серверов задаётся в профиле DSH
 ```
 
-Инструменты появятся как `sarex__sarex_status`, `mail__mail_status` и т.д.
+Инструменты появятся как `<server>__<tool>`.
 
 ### Проверка
 
@@ -94,7 +86,7 @@ Restart DSH (or wait for the profile hot reload).
 
 ### Configuration (`cordis.patch.yml`)
 
-See the YAML example above; tools appear as `sarex__sarex_status`, `mail__mail_status`, etc.
+See the YAML example above; tools appear as `<server>__<tool>`.
 
 ### Verify
 
