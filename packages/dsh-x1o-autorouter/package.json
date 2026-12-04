@@ -1,0 +1,34 @@
+{
+  "name": "dsh-x1o-autorouter",
+  "version": "0.1.0",
+  "description": "AutoRouter provider for DeepSeek Harness: picks the cheapest adequate model per request (prompt length, complexity, parallelism) and fails over from the free web route to the paid API route automatically.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "llm",
+    "router",
+    "failover"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
