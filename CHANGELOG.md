@@ -1,4 +1,10 @@
-﻿# Changelog
+# Changelog
+
+## 2026-12-04 — Состав репозитория сокращён / Repository scope reduced
+
+RU: по требованию владельца из репозитория удалены пять пакетов вместе со страницами документации, схемами и релизом v1.0.0; упоминания убраны из README, docs, CHANGELOG и истории коммитов. Оставшиеся 20 пакетов не затронуты.
+
+EN: by the owner's request five packages are removed together with their documentation pages, diagrams and the v1.0.0 release; mentions are dropped from README, docs, CHANGELOG and the commit history. The remaining 20 packages are untouched.
 
 ## 2026-12-04 — dsh-autorouter: пакет переименован / package renamed
 
