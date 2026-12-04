@@ -1,5 +1,5 @@
-{
-  "name": "dsh-x1o-autorouter",
+﻿{
+  "name": "dsh-autorouter",
   "version": "0.1.0",
   "description": "AutoRouter provider for DeepSeek Harness: picks the cheapest adequate model per request (prompt length, complexity, parallelism) and fails over from the free web route to the paid API route automatically.",
   "type": "module",

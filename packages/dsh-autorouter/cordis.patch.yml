@@ -1,15 +1,15 @@
-# Bundle layer for dsh-x1o-autorouter.
+﻿# Bundle layer for dsh-autorouter.
 #
 # Регистрирует виртуальный провайдер `autorouter`: он не ходит в сеть сам,
 # а выбирает реальный маршрут под каждый запрос и делегирует ему через
 # публичный ctx.llm.stream(). Ядро DSH не патчится.
 #
 # Порог и маршруты можно переопределить в профиле:
-#   - id: x1o-autorouter
+#   - id: dsh-autorouter
 #     config:
 #       cheapMaxChars: 6000
 #       ...
 - insert:
-    - id: x1o-autorouter
-      name: dsh-x1o-autorouter
+    - id: dsh-autorouter
+      name: dsh-autorouter
       config: {}

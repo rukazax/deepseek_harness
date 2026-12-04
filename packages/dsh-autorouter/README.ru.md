@@ -1,4 +1,4 @@
-# dsh-x1o-autorouter
+﻿# dsh-autorouter
 
 Виртуальный провайдер `autorouter` для DeepSeek Harness: под каждый запрос выбирает самый дешёвый
 достаточный маршрут (длина промпта, сложность, параллельность) и бесшумно переезжает на платный API,
@@ -39,9 +39,9 @@ flowchart TD
 ## Установка
 
 ```bash
-dsh plugin --profile web add dsh-x1o-autorouter
+dsh plugin --profile web add dsh-autorouter
 # или прямо из этого репозитория
-dsh plugin --profile web add github:rukazax/deepseek_harness#packages/dsh-x1o-autorouter
+dsh plugin --profile web add github:rukazax/deepseek_harness#packages/dsh-autorouter
 ```
 
 Затем выберите **AutoRouter · авто** (`autorouter/auto`) в композере или сделайте её дефолтом:
@@ -56,9 +56,9 @@ dsh plugin --profile web add github:rukazax/deepseek_harness#packages/dsh-x1o-au
 ## Настройки
 
 ```yaml
-- id: x1o-autorouter
+- id: dsh-autorouter
   config:
-    log: /var/log/x1o-autorouter.log
+    log: /var/log/dsh-autorouter.log
     cheapMaxChars: 6000        # до этой длины — самый дешёвый маршрут
     reasonerMaxChars: 40000    # дальше — сразу API
     routes:

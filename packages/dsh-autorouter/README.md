@@ -1,4 +1,4 @@
-# dsh-x1o-autorouter
+﻿# dsh-autorouter
 
 A virtual `autorouter` provider for DeepSeek Harness: it picks the cheapest adequate model per
 request (prompt length, complexity, parallelism) and silently fails over to the paid API route when
@@ -39,9 +39,9 @@ so a DSH upgrade cannot overwrite them.
 ## Install
 
 ```bash
-dsh plugin --profile web add dsh-x1o-autorouter
+dsh plugin --profile web add dsh-autorouter
 # or from this repository
-dsh plugin --profile web add github:rukazax/deepseek_harness#packages/dsh-x1o-autorouter
+dsh plugin --profile web add github:rukazax/deepseek_harness#packages/dsh-autorouter
 ```
 
 Then select **AutoRouter · auto** (`autorouter/auto`) in the composer, or make it the default:
@@ -56,9 +56,9 @@ Then select **AutoRouter · auto** (`autorouter/auto`) in the composer, or make 
 ## Configuration
 
 ```yaml
-- id: x1o-autorouter
+- id: dsh-autorouter
   config:
-    log: /var/log/x1o-autorouter.log
+    log: /var/log/dsh-autorouter.log
     cheapMaxChars: 6000        # below this length — the cheapest route
     reasonerMaxChars: 40000    # above this — go straight to the API
     routes:

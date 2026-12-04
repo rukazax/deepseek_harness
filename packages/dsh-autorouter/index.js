@@ -1,5 +1,5 @@
-/**
- * dsh-x1o-autorouter — виртуальный провайдер `autorouter`.
+﻿/**
+ * dsh-autorouter — виртуальный провайдер `autorouter`.
  *
  * Зачем: держать самый дешёвый маршрут по умолчанию и автоматически поднимать
  * ставку только когда это оправдано длиной/сложностью запроса, а при отказе
@@ -17,7 +17,7 @@
 
 import { appendFileSync, renameSync, statSync } from 'node:fs'
 
-export const name = 'x1o-autorouter'
+export const name = 'dsh-autorouter'
 export const inject = ['llm']
 
 const PROVIDER = 'autorouter'
@@ -25,7 +25,7 @@ const MODEL = 'auto'
 const LOG_MAX_BYTES = 2 * 1024 * 1024
 
 const DEFAULTS = {
-  log: '/var/log/x1o-autorouter.log',
+  log: '/var/log/dsh-autorouter.log',
   cheapMaxChars: 6000,
   reasonerMaxChars: 40000,
   complexMarkers: [
@@ -240,6 +240,6 @@ export function apply(ctx, config = {}) {
   }
 
   ctx.llm.registerAdapter([PROVIDER], adapter)
-  ctx.logger?.info?.(`x1o-autorouter: provider "${PROVIDER}" зарегистрирован, модель "${MODEL}"`)
-  log('start plugin x1o-autorouter 0.1.0')
+  ctx.logger?.info?.(`dsh-autorouter: provider "${PROVIDER}" зарегистрирован, модель "${MODEL}"`)
+  log('start plugin dsh-autorouter 0.1.0')
 }

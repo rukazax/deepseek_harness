@@ -1,5 +1,10 @@
 ﻿# Changelog
 
+## 2026-12-04 — dsh-autorouter: пакет переименован / package renamed
+
+RU: пакет `dsh-x1o-autorouter` переименован в `dsh-autorouter`, чтобы имя не привязывалось к конкретной инсталляции. Провайдер остаётся `autorouter` (модель `auto`), поведение и настройки не менялись; журнал переехал в `/var/log/dsh-autorouter.log`. Внутри пакета обновлены `name`, идентификатор строки бандла (`dsh-autorouter`), экспортируемое имя плагина и ссылки в документации.
+
+EN: the `dsh-x1o-autorouter` package is renamed to `dsh-autorouter` so the name is not tied to one installation. The provider stays `autorouter` (model `auto`) and behaviour/configuration are unchanged; the log moved to `/var/log/dsh-autorouter.log`. Inside the package the `name`, the bundle row id (`dsh-autorouter`), the exported plugin name and documentation links were updated.
 ## 2026-12-04 — dsh-x1o-autorouter: провайдер AutoRouter с маршрутизацией по длине и failover web→API / AutoRouter provider with length-based routing and web→API failover
 
 RU: новый пакет `packages/dsh-x1o-autorouter` регистрирует виртуальный провайдер `autorouter` (модель `auto`): под каждый запрос выбирается самый дешёвый достаточный маршрут — короткое и простое идёт в `deepseek-web/deepseek-chat`, длинное (≥ 6 000 символов), сложное по маркерам или с ≥ 3 блоками кода — в `deepseek-web/deepseek-reasoner`, а параллельные задачи и промпты длиннее 40 000 символов — сразу в `deepseek-official/deepseek-flash`. Если веб-маршрут отвечает ошибкой `AUTH`/`QUOTA`/`TIMEOUT`, запрос автоматически переигрывается на API-маршруте и задача продолжается без подтверждений; пока не пришёл первый содержательный чанк, отказ не виден пользователю. Плагин не трогает ядро: адаптер регистрируется публичным `ctx.llm.registerAdapter()`, делегирование идёт через `ctx.llm.stream()`, настройки — в `cordis.patch.yml` профиля, `engines.dsh` объявлен. Каждое решение пишется в журнал (`route=… chars=… reason=…`, `FAILOVER … code=…`). Проверено тремя запросами и отдельным тестом отказа: 242 симв. → chat, 7 218 → reasoner, 46 189 → API, при мёртвом веб-токене → `FAILOVER … code=AUTH` и ответ за 1 с. Документация двуязычная (README.md и README.ru.md, схемы Mermaid).
@@ -224,4 +229,5 @@ All notable changes to this repository are documented here.
   message/attachment read, send.
 - **Added** bilingual documentation (RU/EN), Mermaid diagrams, images, publishing and security rules.
 - **Established** the global rule: new plugins are published automatically without a separate request.
+
 
