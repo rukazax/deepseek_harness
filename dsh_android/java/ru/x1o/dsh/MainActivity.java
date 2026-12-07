@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
     private String adaptJs;
 
     private ValueCallback<Uri[]> fileCallback;
-    private boolean barVisible = true;
+    private boolean barVisible = false;
     private boolean showingError = false;
     private int themeColor = Color.parseColor("#FBFBFB");
     private static final int COLOR_DAY = Color.parseColor("#FBFBFB");
@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
 
     /** -1 = как в системе (масштаб шрифта ОС), иначе конкретный процент. */
     private int zoomMode = -1;
+    private boolean fullscreen = false;
 
     private long lastBackAt = 0L;
     private float touchStartY = 0f;
@@ -107,8 +108,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        barVisible = prefs.getBoolean("bar", true);
+        barVisible = prefs.getBoolean("bar", false);   // по умолчанию экран без шапки
         zoomMode = prefs.getInt("zoom", -1);
+        fullscreen = prefs.getBoolean("fullscreen", false);
         adaptJs = readAsset("android-adapt.js");
         themeColor = isNight() ? COLOR_NIGHT : COLOR_DAY;
 
@@ -118,6 +120,7 @@ public class MainActivity extends Activity {
         applyTextZoom(zoomMode);
         applyChromeColor(themeColor, darkTheme);
         applyNightToWebView();
+        applyFullscreen();
 
         boolean restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null;
         if (!restored) webView.loadUrl(BASE_URL);
@@ -487,10 +490,10 @@ public class MainActivity extends Activity {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     touchStartY = event.getY();
-                    edgeTracking = touchStartY < dp(36);
+                    edgeTracking = touchStartY < dp(56);
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if (edgeTracking && event.getY() - touchStartY > dp(72)) {
+                    if (edgeTracking && event.getY() - touchStartY > dp(56)) {
                         edgeTracking = false;
                         setBarVisible(true);
                     }
@@ -520,6 +523,32 @@ public class MainActivity extends Activity {
                 : Math.max(50, Math.min(300, mode));
         webView.getSettings().setTextZoom(zoom);
         prefs.edit().putInt("zoom", mode).apply();
+    }
+
+    /** Полный экран: статус-бар скрыт, вернуть его можно свайпом сверху. */
+    private void applyFullscreen() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController c = getWindow().getInsetsController();
+                if (c != null) {
+                    if (fullscreen) {
+                        c.setSystemBarsBehavior(
+                                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                        c.hide(WindowInsets.Type.statusBars());
+                    } else {
+                        c.show(WindowInsets.Type.statusBars());
+                    }
+                }
+            } else {
+                View decor = getWindow().getDecorView();
+                int vis = decor.getSystemUiVisibility();
+                if (fullscreen) vis |= View.SYSTEM_UI_FLAG_FULLSCREEN;
+                else vis &= ~View.SYSTEM_UI_FLAG_FULLSCREEN;
+                decor.setSystemUiVisibility(vis);
+            }
+            if (root != null) root.requestApplyInsets();
+        } catch (Throwable ignored) {
+        }
     }
 
     private boolean isNight() {
@@ -608,6 +637,7 @@ public class MainActivity extends Activity {
                 "Открыть в браузере",
                 "Размер текста",
                 "Управление с сервера",
+                fullscreen ? "Показать статус-бар" : "Полный экран (без статус-бара)",
                 "Скачать обновление",
                 barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
                 "О приложении"
@@ -630,9 +660,14 @@ public class MainActivity extends Activity {
                             showControlDialog();
                             break;
                         case 4:
-                            openExternal(Uri.parse("https://x1o.ru/dsh-app.html"));
+                            fullscreen = !fullscreen;
+                            prefs.edit().putBoolean("fullscreen", fullscreen).apply();
+                            applyFullscreen();
                             break;
                         case 5:
+                            openExternal(Uri.parse("https://x1o.ru/dsh-app.html"));
+                            break;
+                        case 6:
                             setBarVisible(!barVisible);
                             break;
                         default:
@@ -641,6 +676,7 @@ public class MainActivity extends Activity {
                                     .setMessage("Версия 1.0.0\nОбёртка веб-интерфейса DeepSeek Harness.\n\n"
                                             + "• сохраняет сессию входа\n"
                                             + "• не перезагружается при складывании экрана\n"
+                                            + "• шапка скрыта: свайп вниз от верхней кромки открывает меню\n"
                                             + "• учитывает вырез камеры, навбар и клавиатуру\n"
                                             + "• увеличивает зоны нажатия мелких кнопок")
                                     .setPositiveButton("ОК", null)

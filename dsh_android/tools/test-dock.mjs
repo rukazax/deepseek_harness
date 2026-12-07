@@ -1,0 +1,15 @@
+import pc from '/usr/lib/node_modules/@playwright/mcp/node_modules/playwright-core/index.js';
+import fs from 'node:fs';
+const TOKEN = process.env.DSH_TOKEN, BASE = 'http://127.0.0.1:3080';
+const JS = fs.readFileSync(new URL('../assets/android-adapt.js', import.meta.url), 'utf8');
+const b = await pc.chromium.launch({ headless: true, channel: 'chrome', args: ['--no-sandbox'] });
+const ctx = await b.newContext({ viewport: { width: 353, height: 792 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true });
+const p = await ctx.newPage();
+await p.goto(`${BASE}/?token=${TOKEN}`, { waitUntil: 'networkidle' }).catch(() => {});
+await p.waitForTimeout(2500);
+const before = await p.evaluate(() => { const d = document.querySelector('.dsx-dock'); return d ? getComputedStyle(d).display : 'absent'; });
+await p.evaluate(JS);
+await p.waitForTimeout(400);
+const after = await p.evaluate(() => { const d = document.querySelector('.dsx-dock'); return d ? getComputedStyle(d).display : 'absent'; });
+console.log(JSON.stringify({ before, after }));
+await b.close();
