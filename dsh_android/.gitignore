@@ -1,0 +1,6 @@
+build/
+shots/
+*.iml
+.gradle/
+local.properties
+*.idsig

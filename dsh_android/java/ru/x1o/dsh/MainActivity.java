@@ -1,0 +1,749 @@
+package ru.x1o.dsh;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.CookieManager;
+import android.webkit.HttpAuthHandler;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.SslErrorHandler;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Locale;
+
+/**
+ * DSH — нативная обёртка веб-интерфейса DeepSeek Harness (https://x1o.ru/dsh/).
+ *
+ * Заточка под складные экраны (Honor Magic V3):
+ *  - активити не пересоздаётся при складывании/раскладывании (configChanges), WebView живёт дальше;
+ *  - resizeableActivity + fullUser: приложение занимает и внешний, и внутренний экран без letterbox;
+ *  - системные отступы (статус-бар, вырез камеры, навбар, клавиатура) считаются вручную через
+ *    WindowInsets и применяются как padding, поэтому веб-страница никогда не уезжает под бар;
+ *  - в страницу внедряется адаптационный слой (assets/android-adapt.js): viewport-fit=cover,
+ *    отключение text-autosize/overscroll, увеличение зон нажатия мелких кнопок.
+ */
+public class MainActivity extends Activity {
+
+    private static final String BASE_URL = "https://x1o.ru/dsh/";
+    private static final String HOST = "x1o.ru";
+    private static final int REQ_FILE = 1001;
+    private static final String PREFS = "dsh";
+
+    private WebView webView;
+    private LinearLayout root;
+    private LinearLayout topBar;
+    private TextView titleView;
+    private TextView statusView;
+    private ProgressBar progress;
+    private View errorPanel;
+
+    private SharedPreferences prefs;
+    private String adaptJs;
+
+    private ValueCallback<Uri[]> fileCallback;
+    private boolean barVisible = true;
+    private boolean showingError = false;
+    private int themeColor = Color.parseColor("#FBFBFB");
+    private boolean darkTheme = false;
+
+    private long lastBackAt = 0L;
+    private float touchStartY = 0f;
+    private boolean edgeTracking = false;
+
+    // ------------------------------------------------------------------ lifecycle
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        barVisible = prefs.getBoolean("bar", true);
+        adaptJs = readAsset("android-adapt.js");
+
+        enableEdgeToEdge();
+        buildUi();
+        configureWebView();
+        applyTextZoom(prefs.getInt("zoom", 100));
+        applyChromeColor(themeColor, darkTheme);
+
+        boolean restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null;
+        if (!restored) webView.loadUrl(BASE_URL);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (webView != null) webView.saveState(outState);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (webView != null) {
+            webView.onPause();
+            CookieManager.getInstance().flush();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) {
+            webView.removeJavascriptInterface("DshAndroid");
+            webView.setWebChromeClient(null);
+            webView.setWebViewClient(null);
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    /** Складывание/раскладывание и поворот: ничего не пересоздаём, только пересчитываем отступы. */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (root != null) root.requestApplyInsets();
+        if (webView != null) webView.requestLayout();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (showingError) {
+            hideError();
+            return;
+        }
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastBackAt < 2000) {
+            super.onBackPressed();
+        } else {
+            lastBackAt = now;
+            toast("Нажмите «назад» ещё раз, чтобы выйти");
+        }
+    }
+
+    /** Рисуем под системными барами всегда: отступы считаем сами (одинаково на Android 8…15). */
+    private void enableEdgeToEdge() {
+        try {
+            applyEdgeToEdgeFlags();
+        } catch (Throwable ignored) {
+            // OEM-прошивка может не поддержать флаги — приложение всё равно должно стартовать
+        }
+    }
+
+    private void applyEdgeToEdgeFlags() {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+        } else {
+            w.getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    // ------------------------------------------------------------------ UI
+
+    private void buildUi() {
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(themeColor);
+
+        topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        int pad = dp(12);
+        topBar.setPadding(pad, 0, dp(6), 0);
+        topBar.setBackgroundColor(themeColor);
+
+        titleView = new TextView(this);
+        titleView.setText("DSH");
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        titleView.setTypeface(titleView.getTypeface(), android.graphics.Typeface.BOLD);
+        titleView.setLetterSpacing(0.04f);
+        titleView.setTextColor(darkTheme ? Color.WHITE : Color.parseColor("#2F333B"));
+        topBar.addView(titleView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        statusView = new TextView(this);
+        statusView.setText("x1o.ru");
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        statusView.setPadding(dp(8), 0, 0, 0);
+        statusView.setTextColor(darkTheme ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
+        topBar.addView(statusView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView menu = new TextView(this);
+        menu.setText("⋮");
+        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        menu.setGravity(Gravity.CENTER);
+        menu.setTextColor(darkTheme ? Color.WHITE : Color.parseColor("#2F333B"));
+        menu.setContentDescription("Меню");
+        menu.setPadding(dp(10), 0, dp(10), 0);
+        menu.setOnClickListener(v -> showMenu());
+        topBar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(30));
+        root.addView(topBar, barLp);
+        topBar.setVisibility(barVisible ? View.VISIBLE : View.GONE);
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setIndeterminate(false);
+        progress.setVisibility(View.GONE);
+        root.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
+
+        webView = new WebView(this);
+        webView.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(webView);
+
+        errorPanel = buildErrorPanel();
+        root.addView(errorPanel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        errorPanel.setVisibility(View.GONE);
+
+        setContentView(root);
+
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            applyInsets(insets);
+            return insets;
+        });
+        root.requestApplyInsets();
+    }
+
+    private View buildErrorPanel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(themeColor);
+        box.setPadding(dp(24), dp(24), dp(24), dp(24));
+
+        TextView t = new TextView(this);
+        t.setText("Нет связи с x1o.ru");
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        t.setTextColor(darkTheme ? Color.WHITE : Color.parseColor("#2F333B"));
+        t.setGravity(Gravity.CENTER);
+        box.addView(t);
+
+        TextView d = new TextView(this);
+        d.setText("Проверьте интернет или повторите позже.");
+        d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        d.setPadding(0, dp(8), 0, dp(20));
+        d.setTextColor(darkTheme ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
+        d.setGravity(Gravity.CENTER);
+        box.addView(d);
+
+        TextView retry = new TextView(this);
+        retry.setText("Повторить");
+        retry.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        retry.setGravity(Gravity.CENTER);
+        retry.setPadding(dp(24), dp(12), dp(24), dp(12));
+        retry.setTextColor(Color.WHITE);
+        retry.setBackgroundColor(Color.parseColor("#2F333B"));
+        retry.setOnClickListener(v -> {
+            hideError();
+            webView.reload();
+        });
+        box.addView(retry);
+        return box;
+    }
+
+    private void applyInsets(WindowInsets insets) {
+        try {
+            computeInsets(insets);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void computeInsets(WindowInsets insets) {
+        int top, bottom, left, right, ime = 0;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            top = bars.top;
+            bottom = bars.bottom;
+            left = bars.left;
+            right = bars.right;
+            ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+        } else {
+            top = insets.getSystemWindowInsetTop();
+            bottom = insets.getSystemWindowInsetBottom();
+            left = insets.getSystemWindowInsetLeft();
+            right = insets.getSystemWindowInsetRight();
+        }
+        if (ime > bottom) bottom = ime;
+        if (root.getPaddingTop() != top || root.getPaddingBottom() != bottom
+                || root.getPaddingLeft() != left || root.getPaddingRight() != right) {
+            root.setPadding(left, top, right, bottom);
+        }
+    }
+
+    // ------------------------------------------------------------------ WebView
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void configureWebView() {
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(true);
+        s.setGeolocationEnabled(false);
+        if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
+
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setBackgroundColor(themeColor);
+        webView.addJavascriptInterface(new Bridge(), "DshAndroid");
+
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(webView, true);
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+                if (("http".equals(scheme) || "https".equals(scheme)) && HOST.equals(host)) {
+                    return false;
+                }
+                openExternal(uri);
+                return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                progress.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                injectAdaptation();
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                progress.setVisibility(View.GONE);
+                injectAdaptation();
+                CookieManager.getInstance().flush();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    showError();
+                }
+            }
+
+            @Override
+            public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
+                askCredentials(handler, host, realm);
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, android.net.http.SslError error) {
+                handler.cancel();
+                showError();
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                progress.setProgress(newProgress);
+                if (newProgress >= 100) progress.setVisibility(View.GONE);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(Intent.createChooser(intent, "Выбор файла"), REQ_FILE);
+                    return true;
+                } catch (ActivityNotFoundException e) {
+                    fileCallback = null;
+                    return false;
+                }
+            }
+
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                request.deny();
+            }
+        });
+
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+            if (url.startsWith("blob:") || url.startsWith("data:")) {
+                toast("Такие ссылки не скачиваются в приложении");
+                return;
+            }
+            try {
+                String name = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                String cookies = CookieManager.getInstance().getCookie(url);
+                if (cookies != null) req.addRequestHeader("Cookie", cookies);
+                if (userAgent != null) req.addRequestHeader("User-Agent", userAgent);
+                req.setTitle(name);
+                req.setDescription("Загрузка из DSH");
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                } else {
+                    java.io.File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS,
+                            dir == null ? name : new java.io.File(dir, name).getName());
+                }
+                ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(req);
+                toast("Скачивание: " + name);
+            } catch (Exception e) {
+                toast("Не удалось скачать файл");
+            }
+        });
+
+        // Скрытая верхняя панель: свайп вниз от верхней кромки возвращает её.
+        webView.setOnTouchListener((v, event) -> {
+            if (barVisible) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    touchStartY = event.getY();
+                    edgeTracking = touchStartY < dp(36);
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (edgeTracking && event.getY() - touchStartY > dp(72)) {
+                        edgeTracking = false;
+                        setBarVisible(true);
+                    }
+                    break;
+                default:
+                    edgeTracking = false;
+                    break;
+            }
+            return false;
+        });
+    }
+
+    private void injectAdaptation() {
+        if (webView == null || adaptJs == null || adaptJs.isEmpty()) return;
+        webView.evaluateJavascript(adaptJs, null);
+    }
+
+    private void applyTextZoom(int zoom) {
+        if (webView == null) return;
+        webView.getSettings().setTextZoom(zoom);
+        prefs.edit().putInt("zoom", zoom).apply();
+    }
+
+    // ------------------------------------------------------------------ theme / chrome
+
+    private void applyChromeColor(int color, boolean dark) {
+        try {
+            applyChromeColorInner(color, dark);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void applyChromeColorInner(int color, boolean dark) {
+        themeColor = color;
+        darkTheme = dark;
+        Window w = getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(color));
+        if (root != null) root.setBackgroundColor(color);
+        if (topBar != null) {
+            topBar.setBackgroundColor(color);
+            titleView.setTextColor(dark ? Color.WHITE : Color.parseColor("#2F333B"));
+            statusView.setTextColor(dark ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
+        }
+        if (webView != null) webView.setBackgroundColor(color);
+
+        int flags = dark ? 0
+                : (Build.VERSION.SDK_INT >= 30
+                    ? WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                    : 0);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                c.setSystemBarsAppearance(flags,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            }
+        } else {
+            View decor = w.getDecorView();
+            // сохраняем edge-to-edge флаги: их выставил enableEdgeToEdge()
+            int vis = decor.getSystemUiVisibility()
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (dark) vis &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            else vis |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            decor.setSystemUiVisibility(vis);
+        }
+        if (Build.VERSION.SDK_INT >= 21) {
+            w.setStatusBarColor(color);
+            w.setNavigationBarColor(color);
+        }
+    }
+
+    // ------------------------------------------------------------------ menu / actions
+
+    private void showMenu() {
+        final String[] items = {
+                "Обновить страницу",
+                "Открыть в браузере",
+                "Размер текста",
+                "Скачать обновление",
+                barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
+                "О приложении"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("DSH")
+                .setItems(items, (d, which) -> {
+                    switch (which) {
+                        case 0:
+                            hideError();
+                            webView.reload();
+                            break;
+                        case 1:
+                            openExternal(Uri.parse(BASE_URL));
+                            break;
+                        case 2:
+                            chooseZoom();
+                            break;
+                        case 3:
+                            openExternal(Uri.parse("https://x1o.ru/dsh-app.html"));
+                            break;
+                        case 4:
+                            setBarVisible(!barVisible);
+                            break;
+                        default:
+                            new AlertDialog.Builder(this)
+                                    .setTitle("DSH для Android")
+                                    .setMessage("Версия 1.0.0\nОбёртка веб-интерфейса DeepSeek Harness.\n\n"
+                                            + "• сохраняет сессию входа\n"
+                                            + "• не перезагружается при складывании экрана\n"
+                                            + "• учитывает вырез камеры, навбар и клавиатуру\n"
+                                            + "• увеличивает зоны нажатия мелких кнопок")
+                                    .setPositiveButton("ОК", null)
+                                    .show();
+                            break;
+                    }
+                })
+                .show();
+    }
+
+    private void chooseZoom() {
+        final int[] values = {100, 115, 130, 85};
+        final String[] labels = {"100%", "115%", "130%", "85%"};
+        int current = prefs.getInt("zoom", 100);
+        int checked = 0;
+        for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
+        new AlertDialog.Builder(this)
+                .setTitle("Размер текста")
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    applyTextZoom(values[which]);
+                    d.dismiss();
+                })
+                .show();
+    }
+
+    private void setBarVisible(boolean visible) {
+        barVisible = visible;
+        prefs.edit().putBoolean("bar", visible).apply();
+        if (topBar != null) topBar.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible) toast("Панель скрыта: свайп вниз от верхней кромки вернёт её");
+    }
+
+    private void openExternal(Uri uri) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, uri);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            toast("Нет приложения для этой ссылки");
+        }
+    }
+
+    private void askCredentials(HttpAuthHandler handler, String host, String realm) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        final EditText user = new EditText(this);
+        user.setHint("Логин");
+        final EditText pass = new EditText(this);
+        pass.setHint("Пароль");
+        box.addView(user);
+        box.addView(pass);
+        new AlertDialog.Builder(this)
+                .setTitle(host + (realm == null ? "" : " · " + realm))
+                .setView(box)
+                .setPositiveButton("Войти", (d, w) -> handler.proceed(user.getText().toString(), pass.getText().toString()))
+                .setNegativeButton("Отмена", (d, w) -> handler.cancel())
+                .setOnCancelListener(d -> handler.cancel())
+                .show();
+    }
+
+    // ------------------------------------------------------------------ error panel
+
+    private void showError() {
+        showingError = true;
+        if (errorPanel != null) errorPanel.setVisibility(View.VISIBLE);
+        if (webView != null) webView.setVisibility(View.GONE);
+    }
+
+    private void hideError() {
+        showingError = false;
+        if (errorPanel != null) errorPanel.setVisibility(View.GONE);
+        if (webView != null) webView.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_FILE) {
+            Uri[] result = null;
+            if (resultCode == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int count = data.getClipData().getItemCount();
+                    result = new Uri[count];
+                    for (int i = 0; i < count; i++) result[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    result = new Uri[]{data.getData()};
+                }
+            }
+            if (fileCallback != null) {
+                fileCallback.onReceiveValue(result);
+                fileCallback = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private void toast(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
+    private int dp(int value) {
+        return Math.round(getResources().getDisplayMetrics().density * value);
+    }
+
+    private String readAsset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    /** Мост доступен только странице x1o.ru: чужие сайты в этом WebView не должны им управлять. */
+    private boolean trustedPage() {
+        if (webView == null) return false;
+        String url = webView.getUrl();
+        if (url == null) return false;
+        String host = Uri.parse(url).getHost();
+        return host != null && HOST.equalsIgnoreCase(host);
+    }
+
+    private boolean online() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /** Мост «страница → приложение»: тема оформления и переходы по внешним ссылкам. */
+    private class Bridge {
+        @JavascriptInterface
+        public void setTheme(final String color, final boolean dark) {
+            runOnUiThread(() -> {
+                if (!trustedPage()) return;
+                try {
+                    applyChromeColor(Color.parseColor(color), dark);
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openExternal(final String url) {
+            runOnUiThread(() -> {
+                if (!trustedPage()) return;
+                MainActivity.this.openExternal(Uri.parse(url));
+            });
+        }
+
+        @JavascriptInterface
+        public String platform() {
+            return "android-" + Build.VERSION.SDK_INT;
+        }
+    }
+}
