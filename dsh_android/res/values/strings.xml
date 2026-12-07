@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DeepSeek Harness</string>
+    <string name="accessibility_description">Позволяет агенту x1o.ru нажимать кнопки, вводить текст и читать экран. Включается только вами и только когда нужно управление с сервера.</string>
 </resources>

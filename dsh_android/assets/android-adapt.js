@@ -48,7 +48,9 @@
     'html.dsh-android .dsh-hit::after { content: ""; position: absolute; inset: -6px; ' +
       'border-radius: inherit; pointer-events: auto; }',
     'html.dsh-android.dsh-keyboard body { overflow: hidden; }',
-    'html.dsh-android.dsh-wide [contenteditable="true"], html.dsh-android.dsh-wide textarea { max-width: 100%; }'
+    'html.dsh-android.dsh-wide [contenteditable="true"], html.dsh-android.dsh-wide textarea { max-width: 100%; }',
+    /* плашка «Артефакты» перекрывает чат на телефоне — в приложении она не нужна */
+    'html.dsh-android .dsx-dock { display: none !important; }'
   ].join('\n');
 
   var style = doc.getElementById('dsh-android-style');
@@ -220,7 +222,7 @@
     rescan: function () { scan(doc); reportTheme(); reportSize(); syncNight(); },
     clipboard: installClipboard,
     setNight: window.__dshSetNight,
-    version: '1.0.1'
+    version: '1.1.0'
   };
 
   installClipboard();

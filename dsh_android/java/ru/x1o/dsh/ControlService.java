@@ -1,0 +1,474 @@
+package ru.x1o.dsh;
+
+import android.app.ActivityManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.util.Base64;
+import android.util.Log;
+import android.view.WindowManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Канал «сервер → телефон»: long-poll к https://x1o.ru/phone/ и выполнение команд.
+ *
+ * Сервер (x1o-phone.service на VPS) держит запрос 25 секунд и отдаёт команду,
+ * как только она появилась, поэтому реакция почти мгновенная и не нужен
+ * входящий порт на телефоне (он за NAT).
+ *
+ * Включается в приложении: меню ⋮ → «Управление с сервера».
+ */
+public class ControlService extends Service {
+
+    private static final String TAG = "DshControl";
+    public static final String BASE = "https://x1o.ru/phone";
+    public static final String CHANNEL = "dsh_control";
+    public static final int NOTIF_ID = 4211;
+    public static final String ACTION_START = "ru.x1o.dsh.CONTROL_START";
+    public static final String ACTION_STOP = "ru.x1o.dsh.CONTROL_STOP";
+
+    private static volatile ControlService instance;
+    private volatile boolean running = false;
+    private Thread worker;
+
+    public static boolean isRunning() {
+        return instance != null && instance.running;
+    }
+
+    public static ControlService get() {
+        return instance;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        instance = this;
+        createChannel();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        Notification n = buildNotification("Ожидание команд");
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                int type = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                        | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+                startForeground(NOTIF_ID, n, type);
+            } else {
+                startForeground(NOTIF_ID, n);
+            }
+        } catch (Throwable t) {
+            // Android 14 запрещает тип mediaProjection при старте из фона — откатываемся на dataSync
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+                } else {
+                    startForeground(NOTIF_ID, n);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!running) {
+            running = true;
+            worker = new Thread(this::loop, "dsh-control");
+            worker.start();
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        instance = null;
+        if (worker != null) worker.interrupt();
+        stopForeground(true);
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------------ канал
+
+    private void createChannel() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "Управление с сервера",
+                NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription("DSH принимает команды от агента x1o.ru");
+        ch.setShowBadge(false);
+        nm.createNotificationChannel(ch);
+    }
+
+    private Notification buildNotification(String text) {
+        Intent open = new Intent(this, MainActivity.class);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL)
+                : new Notification.Builder(this);
+        b.setContentTitle("DSH: управление включено")
+                .setContentText(text)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentIntent(pi)
+                .setOngoing(true);
+        return b.build();
+    }
+
+    private void updateNotification(String text) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(NOTIF_ID, buildNotification(text));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ------------------------------------------------------------------ цикл
+
+    private String token() {
+        return getSharedPreferences("dsh", Context.MODE_PRIVATE).getString("ctrl_token", "");
+    }
+
+    private void loop() {
+        long backoff = 2000;
+        while (running) {
+            String tok = token();
+            if (tok.isEmpty()) {
+                sleep(5000);
+                continue;
+            }
+            HttpURLConnection conn = null;
+            PowerManager.WakeLock lock = null;
+            try {
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                if (pm != null) {
+                    lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dsh:poll");
+                    lock.acquire(40000);
+                }
+                String info = URLEncoder.encode(deviceInfo().toString(), "UTF-8");
+                URL url = new URL(BASE + "/poll?wait=25&v=" + AppInfo.VERSION + "&info=" + info);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setRequestProperty("X-Token", tok);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(40000);
+                int code = conn.getResponseCode();
+                backoff = 2000;
+                if (code == 204) {
+                    continue;                      // команд нет, сразу следующий круг
+                }
+                if (code == 403) {
+                    updateNotification("Неверный токен — проверьте в настройках");
+                    sleep(60000);
+                    continue;
+                }
+                if (code != 200) {
+                    sleep(backoff);
+                    backoff = Math.min(30000, backoff * 2);
+                    continue;
+                }
+                String body = readAll(conn.getInputStream());
+                JSONObject cmd = new JSONObject(body);
+                String id = cmd.optString("id");
+                String name = cmd.optString("cmd");
+                JSONObject args = cmd.optJSONObject("args");
+                updateNotification("Команда: " + name);
+                JSONObject result = execute(name, args == null ? new JSONObject() : args);
+                result.put("id", id);
+                post(tok, result);
+            } catch (InterruptedException ie) {
+                return;
+            } catch (Throwable t) {
+                Log.w(TAG, "poll error: " + t);
+                sleep(backoff);
+                backoff = Math.min(30000, backoff * 2);
+            } finally {
+                if (conn != null) conn.disconnect();
+                if (lock != null && lock.isHeld()) lock.release();
+            }
+        }
+    }
+
+    private void post(String tok, JSONObject result) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(BASE + "/result");
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(60000);
+            conn.setRequestProperty("X-Token", tok);
+            conn.setRequestProperty("Content-Type", "application/json");
+            byte[] payload = result.toString().getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(payload.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload);
+            }
+            conn.getResponseCode();
+        } catch (Throwable t) {
+            Log.w(TAG, "result post failed: " + t);
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ignored) {
+        }
+    }
+
+    private String readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        return out.toString("UTF-8");
+    }
+
+    private JSONObject deviceInfo() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("model", Build.MANUFACTURER + " " + Build.MODEL);
+            o.put("sdk", Build.VERSION.SDK_INT);
+            WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+            if (wm != null && Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Rect r = wm.getCurrentWindowMetrics().getBounds();
+                o.put("w", r.width());
+                o.put("h", r.height());
+            }
+            o.put("a11y", AccessibilityAgent.get() != null);
+            o.put("notif", NotificationAgent.connected());
+            o.put("shot", ScreenCapture.ready());
+        } catch (Throwable ignored) {
+        }
+        return o;
+    }
+
+    // ------------------------------------------------------------------ команды
+
+    private JSONObject execute(String name, JSONObject a) {
+        JSONObject res = new JSONObject();
+        try {
+            switch (name) {
+                case "tap": {
+                    AccessibilityAgent agent = requireA11y(res);
+                    if (agent == null) break;
+                    boolean ok = agent.tap(a.optInt("x"), a.optInt("y"), a.optLong("duration", 40));
+                    res.put("ok", ok);
+                    res.put("data", ok ? "tap" : "жест отклонён");
+                    break;
+                }
+                case "swipe": {
+                    AccessibilityAgent agent = requireA11y(res);
+                    if (agent == null) break;
+                    boolean ok = agent.swipe(a.optInt("x1"), a.optInt("y1"),
+                            a.optInt("x2"), a.optInt("y2"), a.optLong("duration", 300));
+                    res.put("ok", ok);
+                    res.put("data", ok ? "swipe" : "жест отклонён");
+                    break;
+                }
+                case "text": {
+                    AccessibilityAgent agent = requireA11y(res);
+                    if (agent == null) break;
+                    boolean ok = agent.setText(a.optString("text"));
+                    res.put("ok", ok);
+                    res.put("data", ok ? "введено" : "нет активного поля ввода");
+                    break;
+                }
+                case "key": {
+                    AccessibilityAgent agent = requireA11y(res);
+                    if (agent == null) break;
+                    String key = a.optString("name").toLowerCase(Locale.ROOT);
+                    boolean ok = agent.global(key);
+                    res.put("ok", ok);
+                    res.put("data", ok ? key : "кнопка не сработала: " + key);
+                    break;
+                }
+                case "ui": {
+                    AccessibilityAgent agent = requireA11y(res);
+                    if (agent == null) break;
+                    res.put("ok", true);
+                    res.put("data", agent.uiDump());
+                    break;
+                }
+                case "apps": {
+                    res.put("ok", true);
+                    res.put("data", installedApps(a.optString("filter")));
+                    break;
+                }
+                case "open": {
+                    res.put("ok", true);
+                    res.put("data", launch(a.optString("target")));
+                    break;
+                }
+                case "close": {
+                    ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                    String pkg = a.optString("package");
+                    if (am == null || pkg.isEmpty()) {
+                        res.put("ok", false);
+                        res.put("error", "нужен package");
+                        break;
+                    }
+                    am.killBackgroundProcesses(pkg);
+                    res.put("ok", true);
+                    res.put("data", "процессы " + pkg + " остановлены");
+                    break;
+                }
+                case "notif": {
+                    if (!NotificationAgent.connected()) {
+                        res.put("ok", false);
+                        res.put("error", "нет доступа к уведомлениям (настройки Android)");
+                        break;
+                    }
+                    if (a.optBoolean("clear")) {
+                        int n = NotificationAgent.clearAll();
+                        res.put("ok", n >= 0);
+                        res.put("data", n >= 0 ? "смахнуто: " + n : "не удалось");
+                    } else {
+                        res.put("ok", true);
+                        res.put("data", NotificationAgent.list());
+                    }
+                    break;
+                }
+                case "clip_get": {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    String text = "";
+                    if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null
+                            && cm.getPrimaryClip().getItemCount() > 0) {
+                        CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                        text = cs == null ? "" : cs.toString();
+                    }
+                    res.put("ok", true);
+                    res.put("data", text);
+                    break;
+                }
+                case "clip_set": {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm == null) {
+                        res.put("ok", false);
+                        res.put("error", "буфер недоступен");
+                        break;
+                    }
+                    cm.setPrimaryClip(ClipData.newPlainText("DSH", a.optString("text")));
+                    res.put("ok", true);
+                    res.put("data", "в буфере");
+                    break;
+                }
+                case "shot": {
+                    byte[] png = ScreenCapture.grabPng(this);
+                    if (png == null) {
+                        res.put("ok", false);
+                        res.put("error", ScreenCapture.ready()
+                                ? "не удалось снять экран"
+                                : "разрешите захват экрана: приложение → ⋮ → Управление с сервера");
+                        break;
+                    }
+                    res.put("ok", true);
+                    res.put("image", Base64.encodeToString(png, Base64.NO_WRAP));
+                    break;
+                }
+                case "shell": {
+                    res.put("ok", false);
+                    res.put("error", "ADB-shell недоступен: телефон за NAT, нужен туннель или Wi-Fi с ПК");
+                    break;
+                }
+                default:
+                    res.put("ok", false);
+                    res.put("error", "неизвестная команда: " + name);
+            }
+            if (!res.has("ok")) res.put("ok", false);
+        } catch (Throwable t) {
+            try {
+                res.put("ok", false);
+                res.put("error", String.valueOf(t));
+            } catch (Throwable ignored) {
+            }
+        }
+        return res;
+    }
+
+    private AccessibilityAgent requireA11y(JSONObject res) throws Exception {
+        AccessibilityAgent agent = AccessibilityAgent.get();
+        if (agent == null) {
+            res.put("ok", false);
+            res.put("error", "служба доступности выключена (настройки Android → Специальные возможности → DSH)");
+        }
+        return agent;
+    }
+
+    private JSONArray installedApps(String filter) throws Exception {
+        PackageManager pm = getPackageManager();
+        JSONArray out = new JSONArray();
+        String f = filter == null ? "" : filter.toLowerCase(Locale.ROOT);
+        List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
+        for (ApplicationInfo ai : apps) {
+            String label = String.valueOf(pm.getApplicationLabel(ai));
+            if (!f.isEmpty() && !label.toLowerCase(Locale.ROOT).contains(f)
+                    && !ai.packageName.toLowerCase(Locale.ROOT).contains(f)) {
+                continue;
+            }
+            JSONObject o = new JSONObject();
+            o.put("package", ai.packageName);
+            o.put("label", label);
+            out.put(o);
+            if (out.length() >= 400) break;
+        }
+        return out;
+    }
+
+    private String launch(String target) throws Exception {
+        PackageManager pm = getPackageManager();
+        String pkg = target.trim();
+        Intent intent = pm.getLaunchIntentForPackage(pkg);
+        if (intent == null) {
+            String f = pkg.toLowerCase(Locale.ROOT);
+            for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
+                String label = String.valueOf(pm.getApplicationLabel(ai)).toLowerCase(Locale.ROOT);
+                if (label.contains(f) || ai.packageName.toLowerCase(Locale.ROOT).contains(f)) {
+                    pkg = ai.packageName;
+                    intent = pm.getLaunchIntentForPackage(pkg);
+                    break;
+                }
+            }
+        }
+        if (intent == null) return "приложение не найдено: " + target;
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+        SystemClock.sleep(300);
+        return "открыто: " + pkg;
+    }
+}

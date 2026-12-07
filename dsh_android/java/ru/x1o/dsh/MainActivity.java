@@ -5,19 +5,23 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
+import android.Manifest;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.os.Environment;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -67,6 +71,8 @@ public class MainActivity extends Activity {
     private static final String BASE_URL = "https://x1o.ru/dsh/";
     private static final String HOST = "x1o.ru";
     private static final int REQ_FILE = 1001;
+    private static final int REQ_PROJECTION = 1002;
+    private static final int REQ_NOTIFY = 1003;
     private static final String PREFS = "dsh";
 
     private WebView webView;
@@ -601,6 +607,7 @@ public class MainActivity extends Activity {
                 "Обновить страницу",
                 "Открыть в браузере",
                 "Размер текста",
+                "Управление с сервера",
                 "Скачать обновление",
                 barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
                 "О приложении"
@@ -620,9 +627,12 @@ public class MainActivity extends Activity {
                             chooseZoom();
                             break;
                         case 3:
-                            openExternal(Uri.parse("https://x1o.ru/dsh-app.html"));
+                            showControlDialog();
                             break;
                         case 4:
+                            openExternal(Uri.parse("https://x1o.ru/dsh-app.html"));
+                            break;
+                        case 5:
                             setBarVisible(!barVisible);
                             break;
                         default:
@@ -692,6 +702,116 @@ public class MainActivity extends Activity {
         if (!visible) toast("Панель скрыта: свайп вниз от верхней кромки вернёт её");
     }
 
+    // ------------------------------------------------------------------ управление с сервера
+
+    private String controlStatus() {
+        boolean a11y = AccessibilityAgent.get() != null;
+        boolean notif = NotificationAgent.connected();
+        boolean shot = ScreenCapture.ready();
+        String token = prefs.getString("ctrl_token", "");
+        return "Служба: " + (ControlService.isRunning() ? "включена" : "выключена") + "\n"
+                + "Токен: " + (token.isEmpty() ? "не задан" : "задан") + "\n"
+                + "Спец. возможности: " + (a11y ? "включены" : "выключены") + "\n"
+                + "Доступ к уведомлениям: " + (notif ? "есть" : "нет") + "\n"
+                + "Захват экрана: " + (shot ? "разрешён" : "нет");
+    }
+
+    /** Диалог подключения телефона к мосту x1o.ru (паринг токеном). */
+    private void showControlDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+
+        TextView status = new TextView(this);
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        status.setText(controlStatus());
+        box.addView(status);
+
+        final EditText tokenField = new EditText(this);
+        tokenField.setHint("Токен из сообщения «DSH: управление»");
+        tokenField.setText(prefs.getString("ctrl_token", ""));
+        tokenField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        box.addView(tokenField);
+
+        box.addView(link("Разрешить захват экрана", v -> requestProjection()));
+        box.addView(link("Специальные возможности", v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            } catch (Exception e) {
+                toast("Раздел не открылся");
+            }
+        }));
+        box.addView(link("Доступ к уведомлениям", v -> {
+            try {
+                startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+            } catch (Exception e) {
+                toast("Раздел не открылся");
+            }
+        }));
+
+        new AlertDialog.Builder(this)
+                .setTitle("Управление с сервера")
+                .setView(box)
+                .setPositiveButton("Сохранить и включить", (d, w) -> {
+                    prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
+                    if (prefs.getString("ctrl_token", "").isEmpty()) {
+                        toast("Нужен токен");
+                        return;
+                    }
+                    ensureNotificationPermission();
+                    startControl();
+                    toast("Управление включено");
+                })
+                .setNegativeButton("Выключить", (d, w) -> {
+                    prefs.edit().putString("ctrl_token", "").apply();
+                    stopService(new Intent(this, ControlService.class));
+                    toast("Управление выключено");
+                })
+                .setNeutralButton("Закрыть", null)
+                .show();
+    }
+
+    private TextView link(String text, View.OnClickListener click) {
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        v.setTextColor(Color.parseColor(isNight() ? "#8AB4FF" : "#2F64C8"));
+        v.setPadding(0, dp(12), 0, dp(12));
+        v.setOnClickListener(click);
+        return v;
+    }
+
+    private void startControl() {
+        Intent intent = new Intent(this, ControlService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
+            else startService(intent);
+        } catch (Throwable t) {
+            toast("Не удалось запустить службу: " + t.getMessage());
+        }
+    }
+
+    private void ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+        }
+    }
+
+    private void requestProjection() {
+        try {
+            MediaProjectionManager mgr = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+            if (mgr == null) {
+                toast("Захват экрана недоступен");
+                return;
+            }
+            startControl();
+            startActivityForResult(mgr.createScreenCaptureIntent(), REQ_PROJECTION);
+        } catch (Throwable t) {
+            toast("Захват экрана не открылся");
+        }
+    }
+
     private void openExternal(Uri uri) {
         try {
             Intent i = new Intent(Intent.ACTION_VIEW, uri);
@@ -737,6 +857,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_PROJECTION) {
+            if (resultCode == RESULT_OK && data != null) {
+                ScreenCapture.init(this, resultCode, data);
+                toast(ScreenCapture.ready() ? "Захват экрана разрешён" : "Не удалось получить доступ");
+            } else {
+                toast("Захват экрана отклонён");
+            }
+            return;
+        }
         if (requestCode == REQ_FILE) {
             Uri[] result = null;
             if (resultCode == RESULT_OK && data != null) {
