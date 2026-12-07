@@ -1,50 +1,50 @@
 # dsh-autorouter
 
-A virtual `autorouter` provider for DeepSeek Harness: it picks the cheapest adequate model per
-request (prompt length, complexity, parallelism) and silently fails over to the paid API route when
-the free web route is unavailable. The DSH core is never patched — the plugin lives in the profile.
+Виртуальный провайдер `autorouter` для DeepSeek Harness: под каждый запрос выбирает самый
+дешёвый достаточный маршрут и бесшумно переезжает на API, если бесплатный веб-канал отказал.
 
-Русская документация: [README.ru.md](./README.ru.md).
+A virtual `autorouter` provider for DeepSeek Harness: picks the cheapest adequate route per
+request and silently fails over to the paid API route when the free web route fails.
 
-## Why
+## Зачем / Why
 
-The DeepSeek web route (`chat.deepseek.com`) is free but limited: one request at a time, ~60 s per
-answer, 16k output, and a login state that expires. The official API is paid yet stable, parallel and
-unlimited by those caps. Choosing a model by hand for every message is busywork, so the plugin
-decides instead.
+Веб-версия DeepSeek бесплатна, но упирается в лимиты (один запрос за раз, ~60 с, 16k вывода,
+протухающий токен). API платный, зато стабильный и параллельный. Ручное переключение модели
+на каждом сообщении — лишняя работа, поэтому решение принимает плагин.
 
-## How it works
+## Как работает / How it works
 
 ```mermaid
 flowchart TD
-    A[Agent request] --> B{Auxiliary request?<br/>purpose set}
-    B -- yes --> C[cheap: deepseek-web/deepseek-chat]
-    B -- no --> D{Analyse the last<br/>user message}
-    D --> E{Parallel task<br/>or length > 40 000}
-    E -- yes --> F[api: deepseek-official/deepseek-flash]
-    E -- no --> G{Length ≥ 6 000,<br/>complexity marker,<br/>≥ 3 code fences}
-    G -- yes --> H[deep: deepseek-web/deepseek-reasoner]
-    G -- no --> C
-    C --> I{Answer received?}
+    A[Запрос агента] --> B{Служебный запрос?<br/>purpose задан}
+    B -- да --> C[cheap: deepseek-web/deepseek-chat]
+    B -- нет --> D{Анализ последнего<br/>сообщения пользователя}
+    D --> E{параллельная задача<br/>или длина > 40 000}
+    E -- да --> F[api: deepseek-official/deepseek-flash]
+    E -- нет --> G{длина ≥ 6 000,<br/>маркер сложности,<br/>≥ 3 блоков кода}
+    G -- да --> H[deep: deepseek-web/deepseek-reasoner]
+    G -- нет --> C
+    C --> I{Ответ пришёл?}
     H --> I
-    I -- AUTH/QUOTA/TIMEOUT error --> F
-    F --> J[Agent answer]
-    I -- yes --> J
+    I -- ошибка AUTH/QUOTA/TIMEOUT --> F
+    F --> J[Ответ агента]
+    I -- да --> J
 ```
 
-The plugin registers an adapter with `ctx.llm.registerAdapter()` and delegates each call through the
-public `ctx.llm.stream()`. Settings live in the DSH profile (`$DSH_HOME/profiles/<profile>/cordis.patch.yml`),
-so a DSH upgrade cannot overwrite them.
+Ядро DSH не патчится: плагин регистрирует адаптер через `ctx.llm.registerAdapter()` и
+делегирует вызов публичным `ctx.llm.stream()`. Настройки живут в профиле DSH
+(`$DSH_HOME/profiles/<profile>/cordis.patch.yml`), поэтому обновление DSH их не затрагивает.
 
-## Install
+## Установка / Install
 
 ```bash
-dsh plugin --profile web add dsh-autorouter
-# or from this repository
+# из локального каталога пакета
+dsh plugin --profile web add /root/pkgs/dsh-autorouter
+# или из репозитория
 dsh plugin --profile web add github:rukazax/deepseek_harness#packages/dsh-autorouter
 ```
 
-Then select **AutoRouter · auto** (`autorouter/auto`) in the composer, or make it the default:
+Затем выберите модель **AutoRouter · авто** (`autorouter/auto`) — или сделайте её дефолтом:
 
 ```yaml
 - id: agent-default-model
@@ -53,52 +53,43 @@ Then select **AutoRouter · auto** (`autorouter/auto`) in the composer, or make 
     model: auto
 ```
 
-## Configuration
+## Настройки / Configuration
 
 ```yaml
 - id: dsh-autorouter
   config:
     log: /var/log/dsh-autorouter.log
-    cheapMaxChars: 6000        # below this length — the cheapest route
-    reasonerMaxChars: 40000    # above this — go straight to the API
+    cheapMaxChars: 6000        # до этой длины — самый дешёвый маршрут
+    reasonerMaxChars: 40000    # дальше — сразу API (веб не переварит)
     routes:
       cheap: { provider: deepseek-web, model: deepseek-chat }
       deep: { provider: deepseek-web, model: deepseek-reasoner }
       api: { provider: deepseek-official, model: deepseek-flash }
 ```
 
-`complexMarkers`, `parallelMarkers` and `failoverCodes` accept explicit lists.
+`complexMarkers` / `parallelMarkers` / `failoverCodes` можно переопределить списками.
 
-## Log
+## Журнал / Log
 
 ```
-2026-12-04T12:19:18.648Z route=cheap deepseek-web/deepseek-chat chars=242 reason="short simple request"
-2026-12-04T12:19:44.476Z route=deep deepseek-web/deepseek-reasoner chars=7218 reason="length 7218 ≥ 6000"
-2026-12-04T12:20:00.982Z route=api deepseek-official/deepseek-flash chars=46189 reason="length 46189 > 40000"
-2026-12-04T12:22:05.710Z FAILOVER deepseek-web/deepseek-chat -> deepseek-official/deepseek-flash code=AUTH
+2026-12-04T12:40:01.123Z route=cheap deepseek-web/deepseek-chat chars=28 reason="короткий простой запрос"
+2026-12-04T12:41:12.004Z route=deep deepseek-web/deepseek-reasoner chars=812 reason="маркер сложности"
+2026-12-04T12:42:30.771Z FAILOVER deepseek-web/deepseek-chat -> deepseek-official/deepseek-flash code=AUTH
 ```
 
-Format: `route=<route> <provider/model> chars=<length> reason="<why>"`; failures are logged as
-`FAILOVER <from> -> <to> code=<code>`.
+Формат: `route=<маршрут> <провайдер/модель> chars=<длина> reason="<причина>"`, отказы —
+`FAILOVER <откуда> -> <куда> code=<код>`.
 
-## Verification (2026-12-04, DSH 0.2.2-rc.5)
+## Ограничения / Limitations
 
-| Request | Length | Logged route | Actual evidence |
-|---|---|---|---|
-| "2 + 2, one word" | 242 chars | `cheap` → `deepseek-web/deepseek-chat` | web ledger `ok:true, ms=6839` |
-| technical text, "summarise in one sentence" | 7 218 chars | `deep` → `deepseek-web/deepseek-reasoner` | web ledger `ok:true` |
-| 46k-char text, "count the word" | 46 189 chars | `api` → `deepseek-official/deepseek-flash` | 73 s answer, 400k tokens, 90% prompt-cache hit |
-| "capital of France" after the web token died | 36 chars | `cheap` → **FAILOVER** `api` | web ledger `ok:false code=AUTH`, answer delivered in 1 s |
+- Плагин виртуальный: в истории сессии запрос значится как `autorouter/auto`, фактический
+  маршрут виден только в журнале плагина.
+- Стриминг начинается после первого содержательного чанка: первые байты могут прийти чуть
+  позже, зато отказ можно переиграть без пустого ответа.
+- Failover срабатывает только пока не пришёл контент; обрыв посреди ответа не переигрывается.
+- Стоимость считает внешняя модель (`autorouter/auto`), поэтому внутренние счётчики токенов
+  приблизительны.
 
-## Limitations
+## Совместимость / Compatibility
 
-- The virtual provider makes the session history say `autorouter/auto`; the actual route is only in
-  the plugin log.
-- Streaming starts once the first content chunk arrives, so a failure can be replayed before any
-  text is emitted — at the cost of slightly later first bytes.
-- Failover covers failures before the first content chunk; a mid-answer break is not replayed.
-- Token accounting is reported for the outer model, so inner per-route counters are approximate.
-
-## Compatibility
-
-`engines.dsh: >=0.2.2-rc.1 <0.3.0-0`, Node.js ≥ 22.19.
+`engines.dsh: >=0.2.2-rc.1 <0.3.0-0`, Node.js ≥ 22.19. Проверено на DSH 0.2.2-rc.5.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — dsh-autorouter приведён к боевой версии x1o.ru / synced with the x1o.ru deployment
+
+RU: пакет `dsh-autorouter` приведён в полное соответствие с версией, которая работает на x1o.ru (профиль `web`): все четыре файла (`index.js`, `package.json`, `cordis.patch.yml`, `README.md`) совпадают байт-в-байт, sha256 сверены. Главное содержательное отличие — анализ запроса теперь отсекает служебный рантайм-контекст, который DSH дописывает к сообщению (`Current runtime context` / `Текущий рантайм-контекст`): раньше слова из блока памяти («параллельно», «архитектура») могли ложно включить сложный маршрут или API, теперь длина и маркеры считаются только по существу запроса. Документация — единый двуязычный `README.md` (RU/EN) вместо пары `README.md` + `README.ru.md`, поэтому отдельный русский файл удалён. Логика проверена локально: базовый запрос 51 симв. и он же с контекстом дают одинаковые флаги `complex`/`parallel`; запрос 6 100 симв. считается полностью, без обрезки.
+
+EN: the `dsh-autorouter` package now matches the version running on x1o.ru (profile `web`) exactly: all four files (`index.js`, `package.json`, `cordis.patch.yml`, `README.md`) are byte-identical and sha256-verified. The substantive difference is that request analysis now strips the service runtime context that DSH appends to a message (`Current runtime context` / `Текущий рантайм-контекст`): previously words from the memory block ("parallel", "architecture") could falsely trigger the deep route or the API route; now length and markers are computed from the actual request only. Documentation is a single bilingual `README.md` (RU/EN) instead of `README.md` + `README.ru.md`, so the separate Russian file is removed. Logic verified locally: a 51-char prompt and the same prompt with context yield identical `complex`/`parallel` flags; a 6,100-char prompt is measured in full, without truncation.
+
 ## 2026-12-04 — Состав репозитория сокращён / Repository scope reduced
 
 RU: по требованию владельца из репозитория удалены пять пакетов вместе со страницами документации, схемами и релизом v1.0.0; упоминания убраны из README, docs, CHANGELOG и истории коммитов. Оставшиеся 20 пакетов не затронуты.

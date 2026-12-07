@@ -73,12 +73,16 @@ export function analyze(messages = [], cfg = DEFAULTS) {
   const users = messages.filter((m) => m && m.role === 'user')
   const last = users.length > 0 ? users[users.length - 1] : undefined
   const text = messageText(last)
-  const chars = text.length
-  const hay = (text || '').toLowerCase()
+  // Отсекаем служебный рантайм-контекст, который DSH дописывает к сообщению:
+  // иначе его слова («параллельно», «архитектура») ложно включают сложный маршрут.
+  const cut = text.search(/Current runtime context|Текущий рантайм-контекст/i)
+  const prompt = cut > 0 ? text.slice(0, cut) : text
+  const chars = prompt.length
+  const hay = prompt.toLowerCase()
   const complex = cfg.complexMarkers.some((m) => hay.includes(m))
   const parallel = cfg.parallelMarkers.some((m) => hay.includes(m))
-  const fences = (text.match(/```/g) || []).length
-  return { chars, complex, parallel, fences, text }
+  const fences = (prompt.match(/```/g) || []).length
+  return { chars, complex, parallel, fences, text: prompt }
 }
 
 /** Куда отправить запрос: правило по длине/сложности, затем failover в API. */
