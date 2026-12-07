@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+
+# Runtime state and message content — never commit
+/var/
+/state/
+/accounts.yaml
+/STATE.md
+/mailboxes/*/
+!/mailboxes/README.md
+.playwright-mcp/
+
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

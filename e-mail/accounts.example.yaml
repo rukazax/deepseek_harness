@@ -1,0 +1,40 @@
+# Пример реестра. Рабочий файл — accounts.yaml (в .gitignore, без паролей).
+# Пароли приложений живут только в KeePass, записи "IMAP — <email>".
+version: 1
+defaults:
+  timeout: 45
+  page_size: 20
+accounts:
+  example-yandex:
+    email: user@example.com
+    label: Пример Яндекс.Почты
+    provider: yandex
+    username: user@example.com
+    imap: {host: imap.yandex.ru, port: 993, ssl: true}
+    smtp: {host: smtp.yandex.ru, port: 465, ssl: true}
+    secret: {backend: kdbx, entry: "IMAP — user@example.com"}
+    folders: {inbox: INBOX}
+    enabled: false
+    notes: Пароль приложения создаётся в настройках Яндекс.Почты.
+  example-mailru:
+    email: user@example.com
+    label: Пример Mail.ru
+    provider: mailru
+    username: user@example.com
+    imap: {host: imap.mail.ru, port: 993, ssl: true}
+    smtp: {host: smtp.mail.ru, port: 465, ssl: true}
+    secret: {backend: kdbx, entry: "IMAP — user@example.com"}
+    folders: {inbox: INBOX}
+    enabled: false
+    notes: Нужен пароль для внешних приложений Mail.ru.
+  example-gmail:
+    email: user@example.com
+    label: Пример Gmail
+    provider: gmail
+    username: user@example.com
+    imap: {host: imap.gmail.com, port: 993, ssl: true}
+    smtp: {host: smtp.gmail.com, port: 465, ssl: true}
+    secret: {backend: kdbx, entry: "IMAP — user@example.com"}
+    folders: {inbox: INBOX}
+    enabled: false
+    notes: Нужен application password Google (2FA обязательна).
