@@ -1,9 +1,15 @@
 /*
  * DSH Android adaptation layer.
  * Внедряется в страницу из MainActivity (onPageCommitVisible / onPageFinished).
- * Задача слоя — довести веб-интерфейс до состояния нативного мобильного приложения
- * на складном экране: корректный viewport, отключённый «desktop»-скроллбар,
- * увеличенные зоны нажатия у мелких кнопок и передача темы в системные бары.
+ *
+ * Что делает:
+ *  1. viewport-fit=cover без потолка масштабирования — палец/системный шрифт не упираются в лимит;
+ *  2. отключает «desktop»-покрутку: полосы прокрутки, «резинку», авто-зум текста;
+ *  3. расширяет зоны нажатия мелких кнопок невидимым ::after;
+ *  4. пробрасывает системную тему в страницу: если WebView докладывает
+ *     prefers-color-scheme неверно, DSH переключается вручную (только в режиме «системная»);
+ *  5. чинит буфер обмена в обе стороны: navigator.clipboard → системный буфер через мост,
+ *     потому что в WebView clipboard API часто запрещён (NotAllowedError).
  *
  * Файл идемпотентен: повторный вызов ничего не дублирует.
  */
@@ -17,6 +23,7 @@
   var doc = document;
   var de = doc.documentElement;
   var head = doc.head || de;
+  var bridge = window.DshAndroid;
 
   /* ------------------------------------------------ 1. viewport ---------- */
   var meta = doc.querySelector('meta[name="viewport"]');
@@ -25,27 +32,22 @@
     meta.setAttribute('name', 'viewport');
     head.appendChild(meta);
   }
+  /* максимум не задаём: пинч-зум ограничивает только железо */
   meta.setAttribute('content',
-    'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=5, ' +
-    'user-scalable=yes, viewport-fit=cover, interactive-widget=resizes-content');
+    'width=device-width, initial-scale=1, viewport-fit=cover, ' +
+    'interactive-widget=resizes-content');
 
   /* ------------------------------------------------ 2. стили ------------- */
   var css = [
-    /* мобильная типографика: без «раздувания» текста и двойного тапа */
     'html.dsh-android, html.dsh-android body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important; }',
     'html.dsh-android { overscroll-behavior: none; }',
     'html.dsh-android body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }',
-    /* на тач-экране полосы прокрутки только мешают */
     'html.dsh-android ::-webkit-scrollbar { width: 0 !important; height: 0 !important; }',
     'html.dsh-android * { scrollbar-width: none; }',
-    /* увеличенная зона нажатия: рисуем невидимый слой поверх мелкой кнопки,
-       не меняя её геометрию и не сдвигая соседей */
     'html.dsh-android .dsh-hit { position: relative !important; }',
     'html.dsh-android .dsh-hit::after { content: ""; position: absolute; inset: -6px; ' +
       'border-radius: inherit; pointer-events: auto; }',
-    /* при активном вводе страница не должна «прыгать» под клавиатуру */
     'html.dsh-android.dsh-keyboard body { overflow: hidden; }',
-    /* на широком (внутреннем) экране строки не растягиваются на всю ширину */
     'html.dsh-android.dsh-wide [contenteditable="true"], html.dsh-android.dsh-wide textarea { max-width: 100%; }'
   ].join('\n');
 
@@ -59,27 +61,20 @@
   de.classList.add('dsh-android');
 
   /* ------------------------------------------------ 3. зоны нажатия ------ */
-  var MIN = 40;          /* целевой размер, dp */
-  var INFLATE_MAX = 44;  /* не трогаем кнопки крупнее этого */
-
-  function useful(el) {
-    if (!el || el.nodeType !== 1) return false;
-    var tag = el.tagName;
-    if (tag !== 'BUTTON' && tag !== 'A' && el.getAttribute('role') !== 'button') return false;
-    return true;
-  }
+  var MIN = 40;
+  var INFLATE_MAX = 44;
 
   function inflate(el) {
     if (el.dataset && el.dataset.dshHit) return;
     var r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return;          /* скрытые — пропускаем */
-    if (r.width >= MIN && r.height >= MIN) return;    /* уже достаточно крупная */
+    if (r.width < 1 || r.height < 1) return;
+    if (r.width >= MIN && r.height >= MIN) return;
     if (r.width > INFLATE_MAX || r.height > INFLATE_MAX) return;
     var cs = getComputedStyle(el);
-    if (cs.overflow !== 'visible') return;            /* ::after обрежется */
+    if (cs.overflow !== 'visible') return;
     if (cs.position === 'static') el.style.position = 'relative';
     try {
-      if (getComputedStyle(el, '::after').content !== 'none') return;  /* слой занят */
+      if (getComputedStyle(el, '::after').content !== 'none') return;
       if (getComputedStyle(el, '::before').content !== 'none') return;
     } catch (e) {
       return;
@@ -101,22 +96,76 @@
       pending = null;
       scan(doc);
       reportTheme();
+      syncNight();
     }, 350);
   }
 
-  var mo = window.MutationObserver ? new MutationObserver(scheduleScan) : null;
-  if (mo) {
-    mo.observe(de, { childList: true, subtree: true });
+  if (window.MutationObserver) {
+    new MutationObserver(scheduleScan).observe(de, { childList: true, subtree: true });
   }
   window.addEventListener('resize', scheduleScan, { passive: true });
 
-  /* ------------------------------------------------ 4. тема -------------- */
+  /* ------------------------------------------------ 4. тема системы ------ */
+  var nativeNight = null;
+
+  function preferenceIsSystem() {
+    var pref = de.dataset ? de.dataset.dsThemeSource : null;
+    return !pref || pref === 'system' || pref === 'auto';
+  }
+
+  /* Если WebView докладывает схему неверно, включаем ночной набор DSH руками. */
+  function syncNight() {
+    if (nativeNight === null || !doc.body) return;
+    if (!preferenceIsSystem()) return;            // выбран светлый/тёмный вручную — не мешаем
+    var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (mq === nativeNight) return;               // среда уже совпадает с системой
+    de.style.colorScheme = nativeNight ? 'dark' : 'light';
+    if (nativeNight) doc.body.setAttribute('data-ds-dark-theme', '');
+    else doc.body.removeAttribute('data-ds-dark-theme');
+  }
+
+  window.__dshSetNight = function (night) {
+    nativeNight = !!night;
+    syncNight();
+    reportTheme();
+  };
+
+  /* ------------------------------------------------ 5. буфер обмена ------ */
+  function installClipboard() {
+    if (!bridge || !bridge.copyText) return;
+    var impl = {
+      writeText: function (text) {
+        return new Promise(function (resolve) {
+          try { bridge.copyText(text == null ? '' : String(text)); } catch (e) {}
+          resolve();
+        });
+      },
+      readText: function () {
+        return new Promise(function (resolve) {
+          var text = '';
+          try { text = bridge.readClipboard() || ''; } catch (e) {}
+          resolve(text);
+        });
+      }
+    };
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: impl, configurable: true, writable: true, enumerable: true
+      });
+      return;
+    } catch (e) {}
+    try {
+      navigator.clipboard = impl;                 // старые WebView
+    } catch (e2) {}
+  }
+
+  /* ------------------------------------------------ 6. тема/размер ------- */
   function parseRgb(color) {
     var m = /rgba?\(([^)]+)\)/.exec(color || '');
     if (!m) return null;
     var p = m[1].split(',').map(function (s) { return parseFloat(s); });
     if (p.length < 3) return null;
-    if (p.length > 3 && p[3] === 0) return null;   /* прозрачный фон */
+    if (p.length > 3 && p[3] === 0) return null;
     return p;
   }
 
@@ -129,13 +178,12 @@
 
   var lastTheme = '';
   function reportTheme() {
-    if (!window.DshAndroid || !window.DshAndroid.setTheme) return;
+    if (!bridge || !bridge.setTheme) return;
     var bg = null;
     var nodes = [doc.body, de];
     for (var i = 0; i < nodes.length && !bg; i++) {
       if (!nodes[i]) continue;
-      var c = getComputedStyle(nodes[i]).backgroundColor;
-      bg = parseRgb(c);
+      bg = parseRgb(getComputedStyle(nodes[i]).backgroundColor);
     }
     if (!bg) return;
     var color = hex(bg);
@@ -144,10 +192,9 @@
     var key = color + (dark ? 'd' : 'l');
     if (key === lastTheme) return;
     lastTheme = key;
-    try { window.DshAndroid.setTheme(color, dark); } catch (e) {}
+    try { bridge.setTheme(color, dark); } catch (e) {}
   }
 
-  /* ------------------------------------------------ 5. геометрия --------- */
   function reportSize() {
     var w = de.clientWidth || window.innerWidth;
     de.classList.toggle('dsh-wide', w >= 600);
@@ -168,22 +215,26 @@
     window.visualViewport.addEventListener('scroll', onViewportChange, { passive: true });
   }
 
-  /* ------------------------------------------------ 6. запуск ------------- */
+  /* ------------------------------------------------ 7. запуск ------------- */
   window.__dshAndroidAdapt = {
-    rescan: function () { scan(doc); reportTheme(); reportSize(); },
-    version: '1.0.0'
+    rescan: function () { scan(doc); reportTheme(); reportSize(); syncNight(); },
+    clipboard: installClipboard,
+    setNight: window.__dshSetNight,
+    version: '1.0.1'
   };
 
+  installClipboard();
   scan(doc);
   reportTheme();
   reportSize();
   onViewportChange();
+  try { if (bridge && bridge.isNight) window.__dshSetNight(bridge.isNight()); } catch (e) {}
 
-  /* SPA перерисовывает интерфейс — периодически досматриваем новые кнопки */
   var ticks = 0;
   var timer = setInterval(function () {
     scan(doc);
     reportTheme();
+    syncNight();
     if (++ticks > 60) clearInterval(timer);
   }, 1000);
   setTimeout(function () { clearInterval(timer); }, 65000);

@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -82,7 +84,12 @@ public class MainActivity extends Activity {
     private boolean barVisible = true;
     private boolean showingError = false;
     private int themeColor = Color.parseColor("#FBFBFB");
+    private static final int COLOR_DAY = Color.parseColor("#FBFBFB");
+    private static final int COLOR_NIGHT = Color.parseColor("#151517");
     private boolean darkTheme = false;
+
+    /** -1 = как в системе (масштаб шрифта ОС), иначе конкретный процент. */
+    private int zoomMode = -1;
 
     private long lastBackAt = 0L;
     private float touchStartY = 0f;
@@ -95,13 +102,16 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         barVisible = prefs.getBoolean("bar", true);
+        zoomMode = prefs.getInt("zoom", -1);
         adaptJs = readAsset("android-adapt.js");
+        themeColor = isNight() ? COLOR_NIGHT : COLOR_DAY;
 
         enableEdgeToEdge();
         buildUi();
         configureWebView();
-        applyTextZoom(prefs.getInt("zoom", 100));
+        applyTextZoom(zoomMode);
         applyChromeColor(themeColor, darkTheme);
+        applyNightToWebView();
 
         boolean restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null;
         if (!restored) webView.loadUrl(BASE_URL);
@@ -146,6 +156,8 @@ public class MainActivity extends Activity {
         super.onConfigurationChanged(newConfig);
         if (root != null) root.requestApplyInsets();
         if (webView != null) webView.requestLayout();
+        applyNightToWebView();
+        if (zoomMode < 0) applyTextZoom(zoomMode);   // масштаб шрифта системы мог измениться
     }
 
     @Override
@@ -382,6 +394,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 progress.setVisibility(View.GONE);
                 injectAdaptation();
+                applyNightToWebView();
                 CookieManager.getInstance().flush();
             }
 
@@ -489,10 +502,47 @@ public class MainActivity extends Activity {
         webView.evaluateJavascript(adaptJs, null);
     }
 
-    private void applyTextZoom(int zoom) {
+    /**
+     * Масштаб текста без верхнего потолка: либо процент пользователя (50…300),
+     * либо «как в системе» — тогда берётся fontScale из настроек Android.
+     */
+    private void applyTextZoom(int mode) {
+        zoomMode = mode;
         if (webView == null) return;
+        int zoom = mode < 0
+                ? Math.round(100f * getResources().getConfiguration().fontScale)
+                : Math.max(50, Math.min(300, mode));
         webView.getSettings().setTextZoom(zoom);
-        prefs.edit().putInt("zoom", zoom).apply();
+        prefs.edit().putInt("zoom", mode).apply();
+    }
+
+    private boolean isNight() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mode == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /**
+     * Складной экран и системная тема: WebView должен докладывать странице
+     * prefers-color-scheme так же, как система, иначе автоматическая тема DSH
+     * не переключается. На API 29–32 задаём схему явно, на 33+ её определяет
+     * ночная тема активити, а страницу дополнительно поправляет JS-слой.
+     */
+    private void applyNightToWebView() {
+        if (webView == null) return;
+        boolean night = isNight();
+        if (Build.VERSION.SDK_INT >= 29 && Build.VERSION.SDK_INT < 33) {
+            try {
+                webView.getSettings().setForceDark(
+                        night ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            webView.setBackgroundColor(night ? COLOR_NIGHT : COLOR_DAY);
+            webView.evaluateJavascript(
+                    "window.__dshSetNight&&window.__dshSetNight(" + night + ")", null);
+        } catch (Throwable ignored) {
+        }
     }
 
     // ------------------------------------------------------------------ theme / chrome
@@ -591,18 +641,47 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** Ползунок 50…300 % без фиксированных «ступенек» + режим «как в системе». */
     private void chooseZoom() {
-        final int[] values = {100, 115, 130, 85};
-        final String[] labels = {"100%", "115%", "130%", "85%"};
-        int current = prefs.getInt("zoom", 100);
-        int checked = 0;
-        for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
+        int current = zoomMode < 0
+                ? Math.round(100f * getResources().getConfiguration().fontScale)
+                : zoomMode;
+        current = Math.max(50, Math.min(300, current));
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(18), dp(24), dp(4));
+
+        final TextView label = new TextView(this);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        label.setText((zoomMode < 0 ? "Как в системе · " : "") + current + "%");
+        box.addView(label);
+
+        final android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax(250);                      // 50…300 %
+        bar.setProgress(current - 50);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar sb, int progress, boolean fromUser) {
+                label.setText((progress + 50) + "%");
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar sb) {
+            }
+        });
+        box.addView(bar);
+
         new AlertDialog.Builder(this)
                 .setTitle("Размер текста")
-                .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    applyTextZoom(values[which]);
-                    d.dismiss();
-                })
+                .setView(box)
+                .setPositiveButton("Применить", (d, w) -> applyTextZoom(bar.getProgress() + 50))
+                .setNeutralButton("Как в системе", (d, w) -> applyTextZoom(-1))
+                .setNegativeButton("Отмена", null)
                 .show();
     }
 
@@ -700,6 +779,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void setClipboardText(String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) return;
+            cm.setPrimaryClip(ClipData.newPlainText("DSH", text == null ? "" : text));
+            toast("Скопировано");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String getClipboardText() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return "";
+            ClipData clip = cm.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return "";
+            CharSequence text = clip.getItemAt(0).coerceToText(this);
+            return text == null ? "" : text.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     /** Мост доступен только странице x1o.ru: чужие сайты в этом WebView не должны им управлять. */
     private boolean trustedPage() {
         if (webView == null) return false;
@@ -744,6 +846,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String platform() {
             return "android-" + Build.VERSION.SDK_INT;
+        }
+
+        /** Копирование в системный буфер: navigator.clipboard в WebView часто запрещён. */
+        @JavascriptInterface
+        public void copyText(final String text) {
+            runOnUiThread(() -> setClipboardText(text));
+        }
+
+        /** Вставка из системного буфера для navigator.clipboard.readText(). */
+        @JavascriptInterface
+        public String readClipboard() {
+            return getClipboardText();
+        }
+
+        @JavascriptInterface
+        public boolean isNight() {
+            return MainActivity.this.isNight();
         }
     }
 }

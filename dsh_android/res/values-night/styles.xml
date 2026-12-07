@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ночная тема: WebView докладывает странице prefers-color-scheme: dark,
+         поэтому автоматическая тема DSH переключается вместе с системой. -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/boot_bg_dark</item>
+        <item name="android:statusBarColor">@color/boot_bg_dark</item>
+        <item name="android:navigationBarColor">@color/boot_bg_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
+    <style name="AppTheme.Splash" parent="@style/AppTheme" />
+</resources>
