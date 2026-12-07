@@ -218,8 +218,8 @@ rules:
 e-mail/
 ├── mailctl                 # точка входа
 ├── mailclient/             # IMAP, MIME, SQLite, CLI, профили
-├── accounts.yaml           # реестр ящиков (без паролей)
-├── mailboxes/<slug>/       # интерфейсы чатов-ящиков
+├── accounts.yaml           # реестр ящиков (без паролей; локальный, не в git)
+├── mailboxes/<slug>/       # интерфейсы чатов-ящиков (локальные, не в git)
 ├── state/                  # SQLite, чекпойнты (0700)
 ├── var/                    # вложения и кэш (0700)
 ├── tools/kdbx_put.py       # запись пароля в KeePass через stdin
