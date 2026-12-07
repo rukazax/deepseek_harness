@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="ru.x1o.dsh"
-    android:versionCode="4"
-    android:versionName="1.1.1">
+    android:versionCode="5"
+    android:versionName="1.2.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -45,6 +45,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Отдельное окно для внешних ссылок, popup и /browser/ (noVNC) -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="false"
+            android:launchMode="standard"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboardHidden|keyboard|navigation|layoutDirection|fontScale|locale|colorMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/AppTheme" />
 
         <!-- Канал «сервер → телефон»: long-poll к https://x1o.ru/phone/ -->
         <service

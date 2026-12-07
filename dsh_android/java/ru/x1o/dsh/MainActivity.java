@@ -97,6 +97,7 @@ public class MainActivity extends Activity {
     /** -1 = как в системе (масштаб шрифта ОС), иначе конкретный процент. */
     private int zoomMode = -1;
     private boolean fullscreen = false;
+    private boolean linksInApp = true;
 
     private long lastBackAt = 0L;
     private float touchStartY = 0f;
@@ -111,6 +112,7 @@ public class MainActivity extends Activity {
         barVisible = prefs.getBoolean("bar", false);   // по умолчанию экран без шапки
         zoomMode = prefs.getInt("zoom", -1);
         fullscreen = prefs.getBoolean("fullscreen", false);
+        linksInApp = prefs.getBoolean("links_in_app", true);
         adaptJs = readAsset("android-adapt.js");
         themeColor = isNight() ? COLOR_NIGHT : COLOR_DAY;
 
@@ -366,6 +368,8 @@ public class MainActivity extends Activity {
         s.setGeolocationEnabled(false);
         if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
 
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -379,14 +383,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-                if (("http".equals(scheme) || "https".equals(scheme)) && HOST.equals(host)) {
-                    return false;
-                }
-                openExternal(uri);
-                return true;
+                return route(request.getUrl());
             }
 
             @Override
@@ -454,6 +451,34 @@ public class MainActivity extends Activity {
             public void onPermissionRequest(PermissionRequest request) {
                 request.deny();
             }
+
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
+                                          android.os.Message resultMsg) {
+                // target=_blank и window.open: перехватываем адрес и открываем своё окно
+                final WebView probe = new WebView(MainActivity.this);
+                probe.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                        openLinkWindow(request.getUrl().toString());
+                        v.postDelayed(() -> {
+                            try {
+                                v.destroy();
+                            } catch (Throwable ignored) {
+                            }
+                        }, 1500);
+                        return true;
+                    }
+                });
+                try {
+                    WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                    transport.setWebView(probe);
+                    resultMsg.sendToTarget();
+                    return true;
+                } catch (Throwable t) {
+                    return false;
+                }
+            }
         });
 
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
@@ -504,6 +529,47 @@ public class MainActivity extends Activity {
             }
             return false;
         });
+    }
+
+    /**
+     * Куда отдавать ссылку:
+     *  - не http(s) (mailto, tel, intent) — во внешнее приложение;
+     *  - /browser/ (noVNC) — всегда в отдельное окно: внутри превью DSH
+     *    страница не открывает WebSocket;
+     *  - свой домен — остаётся в текущем WebView (интерфейс DSH);
+     *  - остальное — в отдельное окно приложения (или в системный браузер, если так выбрано).
+     */
+    private boolean route(Uri uri) {
+        if (uri == null) return false;
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        String path = uri.getPath() == null ? "" : uri.getPath();
+
+        if (!"http".equals(scheme) && !"https".equals(scheme)) {
+            openExternal(uri);
+            return true;
+        }
+        if (path.startsWith("/browser")) {
+            openLinkWindow(uri.toString());
+            return true;
+        }
+        if (HOST.equals(host)) return false;
+        if (linksInApp) {
+            openLinkWindow(uri.toString());
+        } else {
+            openExternal(uri);
+        }
+        return true;
+    }
+
+    private void openLinkWindow(String url) {
+        try {
+            Intent i = new Intent(this, LinkActivity.class);
+            i.putExtra(LinkActivity.EXTRA_URL, url);
+            startActivity(i);
+        } catch (Throwable t) {
+            openExternal(Uri.parse(url));
+        }
     }
 
     private void injectAdaptation() {
@@ -638,6 +704,7 @@ public class MainActivity extends Activity {
                 "Размер текста",
                 "Управление с сервера",
                 fullscreen ? "Показать статус-бар" : "Полный экран (без статус-бара)",
+                linksInApp ? "Ссылки: в приложении" : "Ссылки: в браузере",
                 "Скачать обновление",
                 barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
                 "О приложении"
@@ -665,20 +732,26 @@ public class MainActivity extends Activity {
                             applyFullscreen();
                             break;
                         case 5:
-                            openExternal(Uri.parse("https://x1o.ru/dsh-app.html"));
+                            linksInApp = !linksInApp;
+                            prefs.edit().putBoolean("links_in_app", linksInApp).apply();
+                            toast(linksInApp ? "Ссылки открываются в приложении" : "Ссылки открываются в браузере");
                             break;
                         case 6:
+                            openExternal(Uri.parse("https://x1o.ru/dsh-app.html"));
+                            break;
+                        case 7:
                             setBarVisible(!barVisible);
                             break;
                         default:
                             new AlertDialog.Builder(this)
                                     .setTitle("DSH для Android")
-                                    .setMessage("Версия 1.0.0\nОбёртка веб-интерфейса DeepSeek Harness.\n\n"
+                                    .setMessage("Версия " + AppInfo.VERSION + "\nОбёртка веб-интерфейса DeepSeek Harness.\n\n"
                                             + "• сохраняет сессию входа\n"
                                             + "• не перезагружается при складывании экрана\n"
                                             + "• шапка скрыта: свайп вниз от верхней кромки открывает меню\n"
                                             + "• учитывает вырез камеры, навбар и клавиатуру\n"
-                                            + "• увеличивает зоны нажатия мелких кнопок")
+                                            + "• увеличивает зоны нажатия мелких кнопок\n"
+                                            + "• ссылки открываются в отдельном окне приложения")
                                     .setPositiveButton("ОК", null)
                                     .show();
                             break;
