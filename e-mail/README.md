@@ -44,7 +44,7 @@ mailctl accounts list
 
 ## Подключение нового ящика
 
-Провайдеры определяются по домену: Яндекс, Mail.ru, Gmail, Outlook, `isk-areal.ru`.
+Провайдеры определяются по домену: Яндекс, Mail.ru, Gmail, Outlook.
 Для остальных укажите `--imap-host` и `--smtp-host`.
 
 ```bash

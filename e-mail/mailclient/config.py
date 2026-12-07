@@ -46,11 +46,6 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "smtp": {"host": "smtp.office365.com", "port": 587, "ssl": False, "starttls": True},
         "domains": ("outlook.com", "hotmail.com", "live.com", "msn.com"),
     },
-    "isk-areal": {
-        "imap": {"host": "mx1.isk-areal.ru", "port": 993, "ssl": True},
-        "smtp": {"host": "mx1.isk-areal.ru", "port": 465, "ssl": True},
-        "domains": ("isk-areal.ru",),
-    },
 }
 
 

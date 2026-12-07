@@ -9,13 +9,9 @@
 |---|---|---|
 | `amn-control-info` | АМН — контроль (Символ 36,39,40) | **подключён**, проверен на живом IMAP |
 | `er-ka-mail-ru` | основной ящик Mail.ru | ждёт пароль приложения Mail.ru |
-| `ka-h4s` | домен h4s.ru | ждёт пароль приложения Mail.ru |
-| `info-h4s` | общая почта h4s.ru | ждёт пароль приложения Mail.ru |
 | `er-ka-yandex` | ящик Яндекса | ждёт пароль приложения Яндекса |
 | `rukazax-gmail` | личный Google | ждёт application password Google |
 | `erkapost-gmail` | Google для сервисов | ждёт application password Google |
-| `eremin-marksgroup` | корпоративный Marks Group | ждёт пароль приложения Mail.ru |
-| `k-eremin-isk-areal` | корпоративный «Ареал» | ждёт пароль и проверку host/порта |
 
 Посмотреть актуальный список:
 
