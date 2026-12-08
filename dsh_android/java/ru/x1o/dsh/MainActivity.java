@@ -47,6 +47,7 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -293,12 +294,11 @@ public class MainActivity extends Activity {
 
         TextView menu = new TextView(this);
         menu.setText("Настройки DSH");
-        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        menu.setTypeface(menu.getTypeface(), android.graphics.Typeface.BOLD);
+        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         menu.setGravity(Gravity.CENTER);
-        menu.setTextColor(Color.WHITE);
-        menu.setPadding(dp(16), 0, dp(16), 0);
-        menu.setBackground(settingsPill(darkTheme));
+        menu.setTextColor(darkTheme ? Color.parseColor("#E7E9EC") : Color.parseColor("#2F333B"));
+        menu.setPadding(dp(14), 0, dp(14), 0);
+        menu.setBackground(settingsChip(darkTheme));
         menu.setOnClickListener(v -> {
             setBarVisible(false);      // панель сворачивается сразу, как только открыли настройки
             showMenu();
@@ -1138,9 +1138,14 @@ public class MainActivity extends Activity {
             }
         }));
 
+        ScrollView scroller = new ScrollView(this);
+        scroller.setFillViewport(false);
+        scroller.addView(box, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         new AlertDialog.Builder(this)
                 .setTitle("Управление с сервера")
-                .setView(box)
+                .setView(scroller)
                 .setPositiveButton("Сохранить и включить", (d, w) -> {
                     prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
                     if (prefs.getString("ctrl_token", "").isEmpty()) {
@@ -1162,12 +1167,16 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    /** Контрастная «таблетка» для кнопки настроек: акцентный фон + белый текст. */
-    private android.graphics.drawable.Drawable settingsPill(boolean dark) {
+    /**
+     * Кнопка настроек в стиле DSH: нейтральная поверхность, тонкая рамка,
+     * скругление 8 dp (--dsw-radius-sm) — без акцентного синего.
+     */
+    private android.graphics.drawable.Drawable settingsChip(boolean dark) {
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(14));
-        bg.setColor(Color.parseColor(dark ? "#3B82F6" : "#1D4ED8"));
+        bg.setCornerRadius(dp(8));
+        bg.setColor(Color.parseColor(dark ? "#1E222A" : "#F1F2F4"));
+        bg.setStroke(dp(1), Color.parseColor(dark ? "#2C313B" : "#D8DBE0"));
         return bg;
     }
 
