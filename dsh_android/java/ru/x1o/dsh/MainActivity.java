@@ -1083,11 +1083,12 @@ public class MainActivity extends Activity {
     private void showControlDialog() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        box.setPadding(dp(20), dp(4), dp(20), dp(4));
 
         TextView status = new TextView(this);
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        status.setText(controlStatus());
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        status.setTextColor(darkTheme ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
+        status.setText("Версия " + AppInfo.VERSION + " · устройство " + Build.MODEL);
         box.addView(status);
 
         final EditText tokenField = new EditText(this);
@@ -1096,46 +1097,142 @@ public class MainActivity extends Activity {
         tokenField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         box.addView(tokenField);
 
+        final AlertDialog[] holder = new AlertDialog[1];
+
+        // 1. Сама служба
+        box.addView(switchRow("Служба управления",
+                ControlService.isRunning() ? "работает, телефон на связи" : "выключена — команды не приходят",
+                ControlService.isRunning(), (btn, on) -> {
+                    if (on) {
+                        prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim())
+                                .putBoolean("ctrl_autostart", true).apply();
+                        if (prefs.getString("ctrl_token", "").isEmpty()) {
+                            toast("Сначала вставьте токен в поле выше");
+                            dismissQuietly(holder);
+                            return;
+                        }
+                        ensureNotificationPermission();
+                        startControl();
+                        toast("Управление включено");
+                    } else {
+                        prefs.edit().putBoolean("ctrl_autostart", false).apply();
+                        stopService(new Intent(this, ControlService.class));
+                        toast("Управление выключено");
+                    }
+                    dismissQuietly(holder);
+                }));
+
+        // 2. Honor: экономия батареи
+        box.addView(switchRow("Не экономить батарею",
+                ignoresBattery() ? "система не выгружает службу" : "MagicOS выгрузит службу — включите",
+                ignoresBattery(), (btn, on) -> {
+                    dismissQuietly(holder);
+                    if (on) askIgnoreBattery();
+                    else {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                        } catch (Throwable t) {
+                            toast("Раздел не открылся");
+                        }
+                    }
+                }));
+
+        // 3. Поверх других приложений (нужно для запуска приложений из фона)
+        boolean overlay = Settings.canDrawOverlays(this);
+        box.addView(switchRow("Поверх других приложений",
+                overlay ? "разрешено — phone open работает в фоне" : "нужно, чтобы открывать приложения с сервера",
+                overlay, (btn, on) -> {
+                    dismissQuietly(holder);
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (Throwable t) {
+                        toast("Раздел не открылся");
+                    }
+                }));
+
+        // 4. Специальные возможности
+        boolean a11y = AccessibilityAgent.get() != null;
+        box.addView(switchRow("Специальные возможности",
+                a11y ? "включены — жесты и ввод работают" : "выключены — tap/swipe/text не работают",
+                a11y, (btn, on) -> {
+                    dismissQuietly(holder);
+                    try {
+                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    } catch (Throwable t) {
+                        toast("Раздел не открылся");
+                    }
+                }));
+
+        // 5. Доступ к уведомлениям
+        boolean notif = NotificationAgent.connected();
+        box.addView(switchRow("Доступ к уведомлениям",
+                notif ? "есть — phone notif работает" : "нет — уведомления не читаются",
+                notif, (btn, on) -> {
+                    dismissQuietly(holder);
+                    try {
+                        startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                    } catch (Throwable t) {
+                        toast("Раздел не открылся");
+                    }
+                }));
+
+        // 6. Захват экрана
+        boolean shot = ScreenCapture.ready();
+        box.addView(switchRow("Захват экрана",
+                shot ? "разрешён — phone shot работает" : "нет — скриншоты недоступны",
+                shot, (btn, on) -> {
+                    if (on) {
+                        dismissQuietly(holder);
+                        requestProjection();
+                    } else {
+                        ScreenCapture.release();
+                        toast("Захват экрана отключён");
+                    }
+                }));
+
+        // 7. Все файлы
+        boolean allFiles = Build.VERSION.SDK_INT < 30
+                || android.os.Environment.isExternalStorageManager();
+        box.addView(switchRow("Все файлы",
+                allFiles ? "разрешено — filehash/pull читают напрямую" : "нет — работает только выбранная папка SAF",
+                allFiles, (btn, on) -> {
+                    dismissQuietly(holder);
+                    openAllFilesSettings();
+                }));
+
+        // 8. Папка SAF
+        boolean saf = !prefs.getString("saf_tree", "").isEmpty();
+        box.addView(switchRow("Папка для файлов (SAF)",
+                saf ? "подключена: " + prefs.getString("saf_tree", "")
+                        .substring(Math.max(0, prefs.getString("saf_tree", "").length() - 24))
+                        : "не выбрана — можно обойтись без «Все файлы»",
+                saf, (btn, on) -> {
+                    if (on) {
+                        dismissQuietly(holder);
+                        pickSafTree();
+                    } else {
+                        prefs.edit().putString("saf_tree", "").apply();
+                        toast("Папка отключена");
+                    }
+                }));
+
+        box.addView(link("Автозапуск в Honor (открыть настройки)",
+                v -> {
+                    dismissQuietly(holder);
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + getPackageName())));
+                        toast("Включите «Запуск приложений»/«Автозапуск» для DSH");
+                    } catch (Throwable t) {
+                        toast("Раздел не открылся");
+                    }
+                }));
         box.addView(link("Перезапустить службу", v -> {
+            dismissQuietly(holder);
             stopService(new Intent(this, ControlService.class));
             startControl();
             toast("Служба перезапущена");
-        }));
-        box.addView(link("Разрешить захват экрана", v -> requestProjection()));
-        box.addView(link("Специальные возможности", v -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            } catch (Exception e) {
-                toast("Раздел не открылся");
-            }
-        }));
-        box.addView(link("Доступ ко всем файлам", v -> openAllFilesSettings()));
-        box.addView(link(ignoresBattery() ? "Батарея: без ограничений ✓" : "Не экономить батарею (важно для Honor)",
-                v -> askIgnoreBattery()));
-        box.addView(link("Автозапуск в Honor", v -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + getPackageName())));
-                toast("Включите «Запуск приложений»/«Автозапуск» для DSH");
-            } catch (Throwable t) {
-                toast("Раздел не открылся");
-            }
-        }));
-        box.addView(link("Поверх других приложений", v -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:" + getPackageName())));
-            } catch (Throwable t) {
-                toast("Раздел не открылся");
-            }
-        }));
-        box.addView(link("Выбрать папку для файлов (SAF)", v -> pickSafTree()));
-        box.addView(link("Доступ к уведомлениям", v -> {
-            try {
-                startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
-            } catch (Exception e) {
-                toast("Раздел не открылся");
-            }
         }));
 
         ScrollView scroller = new ScrollView(this);
@@ -1143,10 +1240,10 @@ public class MainActivity extends Activity {
         scroller.addView(box, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        new AlertDialog.Builder(this)
-                .setTitle("Управление с сервера")
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Настройки DSH")
                 .setView(scroller)
-                .setPositiveButton("Сохранить и включить", (d, w) -> {
+                .setPositiveButton("Сохранить", (d, w) -> {
                     prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
                     if (prefs.getString("ctrl_token", "").isEmpty()) {
                         toast("Нужен токен");
@@ -1155,16 +1252,25 @@ public class MainActivity extends Activity {
                     prefs.edit().putBoolean("ctrl_autostart", true).apply();
                     ensureNotificationPermission();
                     startControl();
-                    toast("Управление включено");
+                    toast("Токен сохранён, управление включено");
                 })
-                .setNegativeButton("Выключить", (d, w) -> {
-                    prefs.edit().putString("ctrl_token", "").apply();
-                    prefs.edit().putBoolean("ctrl_autostart", false).apply();
+                .setNegativeButton("Выключить всё", (d, w) -> {
+                    prefs.edit().putString("ctrl_token", "").putBoolean("ctrl_autostart", false).apply();
                     stopService(new Intent(this, ControlService.class));
                     toast("Управление выключено");
                 })
                 .setNeutralButton("Закрыть", null)
-                .show();
+                .create();
+        holder[0] = dialog;
+        dialog.show();
+    }
+
+    /** Закрывает диалог, если он ещё открыт (переключатели уводят в системные настройки). */
+    private void dismissQuietly(AlertDialog[] holder) {
+        try {
+            if (holder != null && holder[0] != null && holder[0].isShowing()) holder[0].dismiss();
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
@@ -1178,6 +1284,42 @@ public class MainActivity extends Activity {
         bg.setColor(Color.parseColor(dark ? "#1E222A" : "#F1F2F4"));
         bg.setStroke(dp(1), Color.parseColor(dark ? "#2C313B" : "#D8DBE0"));
         return bg;
+    }
+
+    /** Строка настройки: заголовок и пояснение слева, переключатель справа. */
+    private View switchRow(String title, String subtitle, boolean checked,
+                           android.widget.CompoundButton.OnCheckedChangeListener onChange) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(10));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setTextColor(darkTheme ? Color.WHITE : Color.parseColor("#2F333B"));
+        texts.addView(t);
+
+        TextView sub = new TextView(this);
+        sub.setText(subtitle);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        sub.setTextColor(darkTheme ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
+        sub.setPadding(0, dp(2), dp(8), 0);
+        texts.addView(sub);
+
+        row.addView(texts, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        android.widget.Switch sw = new android.widget.Switch(this);
+        sw.setChecked(checked);
+        sw.setShowText(false);
+        sw.setOnCheckedChangeListener(onChange);
+        row.addView(sw, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
     }
 
     private TextView link(String text, View.OnClickListener click) {
