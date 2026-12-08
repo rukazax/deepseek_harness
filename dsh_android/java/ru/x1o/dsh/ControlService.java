@@ -32,12 +32,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import android.os.Environment;
 import java.util.List;
 import java.util.Locale;
 
@@ -249,6 +253,15 @@ public class ControlService extends Service {
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentIntent(pi)
                 .setOngoing(true);
+        if (!ScreenCapture.ready()) {
+            Intent ask = new Intent(this, MainActivity.class)
+                    .putExtra("ask_projection", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent piAsk = PendingIntent.getActivity(this, 2, ask,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_camera,
+                    "Разрешить захват экрана", piAsk).build());
+        }
         return b.build();
     }
 
@@ -447,15 +460,66 @@ public class ControlService extends Service {
                 }
                 case "close": {
                     ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-                    String pkg = a.optString("package");
+                    String pkg = a.optString("package").trim();
                     if (am == null || pkg.isEmpty()) {
                         res.put("ok", false);
                         res.put("error", "нужен package");
                         break;
                     }
+                    if (!installed(pkg)) {
+                        res.put("ok", false);
+                        res.put("error", "пакет не установлен: " + pkg);
+                        break;
+                    }
                     am.killBackgroundProcesses(pkg);
                     res.put("ok", true);
-                    res.put("data", "процессы " + pkg + " остановлены");
+                    res.put("data", "фоновые процессы " + pkg + " остановлены");
+                    break;
+                }
+                case "filehash": {
+                    File f = requireFile(a.optString("path"));
+                    res.put("ok", true);
+                    res.put("data", fileInfo(f, false));
+                    break;
+                }
+                case "ls": {
+                    File dir = requireFile(a.optString("path"));
+                    if (!dir.isDirectory()) {
+                        res.put("ok", true);
+                        res.put("data", fileInfo(dir, false));
+                        break;
+                    }
+                    JSONArray items = new JSONArray();
+                    File[] list = dir.listFiles();
+                    if (list != null) {
+                        java.util.Arrays.sort(list, (x, y) -> Long.compare(y.lastModified(), x.lastModified()));
+                        for (File child : list) {
+                            items.put(fileInfo(child, true));
+                            if (items.length() >= 500) break;
+                        }
+                    }
+                    res.put("ok", true);
+                    res.put("data", items);
+                    break;
+                }
+                case "pull": {
+                    File f = requireFile(a.optString("path"));
+                    if (f.isDirectory()) {
+                        res.put("ok", false);
+                        res.put("error", "это папка: " + f.getAbsolutePath());
+                        break;
+                    }
+                    if (f.length() > 24L * 1024 * 1024) {
+                        res.put("ok", false);
+                        res.put("error", "файл больше 24 МБ — не выгружаем");
+                        break;
+                    }
+                    JSONObject info = fileInfo(f, false);
+                    byte[] bytes = readAllBytes(f);
+                    info.put("name", f.getName());
+                    info.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP));
+                    res.put("ok", true);
+                    res.put("data", info);
                     break;
                 }
                 case "notif": {
@@ -529,6 +593,67 @@ public class ControlService extends Service {
             }
         }
         return res;
+    }
+
+    private boolean installed(String pkg) {
+        try {
+            getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Проверка доступа к общей памяти: без «Все файлы» File API видит только песочницу. */
+    private File requireFile(String path) throws Exception {
+        if (path == null || path.trim().isEmpty()) {
+            throw new Exception("нужен path");
+        }
+        File f = new File(path.trim());
+        if (!f.exists()) {
+            String hint = "";
+            if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                hint = " (нет доступа ко всем файлам: приложение → ⋮ → Управление с сервера → "
+                        + "Доступ ко всем файлам)";
+            }
+            throw new Exception("не найдено: " + f.getAbsolutePath() + hint);
+        }
+        return f;
+    }
+
+    private JSONObject fileInfo(File f, boolean shortForm) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("path", f.getAbsolutePath());
+        o.put("name", f.getName());
+        o.put("dir", f.isDirectory());
+        o.put("size", f.isDirectory() ? 0 : f.length());
+        o.put("mtime", f.lastModified());
+        if (!shortForm && f.isFile()) {
+            o.put("sha256", sha256(f));
+        }
+        return o;
+    }
+
+    private String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (FileInputStream in = new FileInputStream(f)) {
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    private byte[] readAllBytes(File f) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.max(1024, f.length()));
+        try (FileInputStream in = new FileInputStream(f)) {
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+        return out.toByteArray();
     }
 
     private AccessibilityAgent requireA11y(JSONObject res) throws Exception {

@@ -124,6 +124,10 @@ public class MainActivity extends Activity {
         applyNightToWebView();
         applyFullscreen();
 
+        if (getIntent() != null && getIntent().getBooleanExtra("ask_projection", false)) {
+            webView.postDelayed(this::requestProjection, 400);
+        }
+
         boolean restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null;
         if (!restored) webView.loadUrl(BASE_URL);
     }
@@ -181,6 +185,15 @@ public class MainActivity extends Activity {
         if (webView != null) webView.requestLayout();
         applyNightToWebView();
         if (zoomMode < 0) applyTextZoom(zoomMode);   // масштаб шрифта системы мог измениться
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("ask_projection", false) && webView != null) {
+            webView.postDelayed(this::requestProjection, 300);
+        }
     }
 
     @Override
@@ -865,6 +878,19 @@ public class MainActivity extends Activity {
         box.addView(link("Специальные возможности", v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            } catch (Exception e) {
+                toast("Раздел не открылся");
+            }
+        }));
+        box.addView(link("Доступ ко всем файлам", v -> {
+            try {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    startActivity(new Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + getPackageName())));
+                } else {
+                    requestPermissions(new String[]{"android.permission.READ_EXTERNAL_STORAGE"}, 1004);
+                }
             } catch (Exception e) {
                 toast("Раздел не открылся");
             }

@@ -10,7 +10,7 @@
 
 | Готовый файл | Скачать |
 |---|---|
-| `dist/dsh-1.3.0.apk` (223 КБ, подписан) | <https://x1o.ru/android/dsh-1.3.0.apk> |
+| `dist/dsh-1.4.0.apk` (227 КБ, подписан) | <https://x1o.ru/android/dsh-1.4.0.apk> |
 | Страница установки | <https://x1o.ru/dsh-app.html> |
 
 ![Внешний экран](docs/screens/outer.png)
@@ -180,6 +180,9 @@ DSH (VPS) --HTTP--> phone (CLI) --> bridge.py :9097 <--long-poll-- прилож�
 | `phone ui [--path f.json]` | дерево экрана (узлы доступности) |
 | `phone notif [--clear]` | активные уведомления / смахнуть все |
 | `phone clip get` / `phone clip set "текст"` | буфер обмена |
+| `phone filehash <путь>` | размер, mtime и sha256 файла на телефоне |
+| `phone ls <путь>` | содержимое папки (имя, размер, время) |
+| `phone pull <путь> [--out f]` | скачать файл с телефона на сервер |
 | `phone shell <команда>` | задел под ADB (сейчас отвечает, что недоступно) |
 
 **Как включить.** Меню ⋮ → «Управление с сервера» → вставить токен
@@ -224,3 +227,15 @@ Honor/MagicOS выгружает foreground-службы, и мост «проп
 
 Плюс тип foreground-службы `dataSync|mediaProjection|specialUse`: Android 15 ограничивает
 `dataSync` шестью часами в сутки, `specialUse` этого лимита не имеет.
+
+### 8.3 Видимость пакетов, файлы и скриншоты (1.4.0)
+
+- `QUERY_ALL_PACKAGES` — без него `getLaunchIntentForPackage` на Android 11+ возвращает
+  `null` для чужих пакетов, и `phone open` отвечал «приложение не найдено».
+- `close` проверяет `getPackageInfo` и честно отвечает «пакет не установлен».
+- `filehash`/`ls`/`pull` работают через `File` API и требуют «Все файлы»
+  (`MANAGE_EXTERNAL_STORAGE`, ссылка в диалоге «Управление с сервера»); хеш считается
+  потоково SHA-256, `pull` ограничен 24 МБ и сохраняется в `/var/lib/x1o-phone/files`.
+- Скриншоты: если разрешение на захват не выдано, в постоянном уведомлении есть кнопка
+  «Разрешить захват экрана» (`PendingIntent` → `MainActivity` c `ask_projection`), плюс ссылка
+  в диалоге. Окна с `FLAG_SECURE` (KeePassDX) остаются чёрными — это поведение системы.
