@@ -73,3 +73,12 @@
   not published (for example, the GitHub token lives in a local store, never in git).
 - The user explicitly cancelled publication.
 - Publication is technically impossible (no network/token) — the block and reason are recorded.
+
+## 19. Ключи и секреты приложений — в KeePass, папка «Разработка»
+
+Все ключи и секреты приложений (APK, desktop, CLI, плагины) хранятся в KeePass
+`/root/ka_baza/x1o_vps.kdbx`, группа **«Разработка»**: ключи подписи и пароли keystore,
+токены сборки/публикации, API-ключи. В той же группе — карточка приложения: название,
+описание, ссылка на приложение и на репозиторий с исходниками, команда сборки.
+Секреты не попадают в git, runbook и переписку — только пути и имена записей.
+Для нового приложения карточка и ключ создаются до первой публикации.

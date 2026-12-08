@@ -73,3 +73,12 @@
   но не публикуются (например, токен GitHub живёт в локальном хранилище, не в git).
 - Пользователь явно отменил публикацию.
 - Публикация технически невозможна (нет сети/токена) — тогда фиксируется блокировка и причина.
+
+## 19. Application keys and secrets live in KeePass, group "Разработка"
+
+Every key or secret belonging to an application (APK, desktop, CLI, plugin) is stored in
+KeePass `/root/ka_baza/x1o_vps.kdbx` under the **"Разработка"** group: signing keys and
+keystore passwords, build/publish tokens, application API keys. The same group holds the
+application card — name, description, link to the app, link to its source repository and the
+build command. Secrets never go to git, the runbook or chat — only paths and entry names.
+For a new application the card and the key are created before the first publication.
