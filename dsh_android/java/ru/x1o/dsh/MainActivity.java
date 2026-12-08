@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
     private boolean pendingAttach = false;
     private boolean pendingShareAsk = false;
     private boolean pageReady = false;
-    private static final long MAX_SHARE_BYTES = 30L * 1024 * 1024;
+    private static final long MAX_SHARE_BYTES = 15L * 1024 * 1024;
 
     private long lastBackAt = 0L;
     private float touchStartY = 0f;
@@ -176,6 +176,17 @@ public class MainActivity extends Activity {
                 startControl();
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW && webView != null) {
+            try {
+                webView.freeMemory();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -282,19 +293,20 @@ public class MainActivity extends Activity {
 
         TextView menu = new TextView(this);
         menu.setText("Настройки DSH");
-        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        menu.setTypeface(menu.getTypeface(), android.graphics.Typeface.BOLD);
         menu.setGravity(Gravity.CENTER);
-        menu.setTextColor(darkTheme ? Color.WHITE : Color.parseColor("#2F333B"));
-        menu.setPadding(dp(12), 0, dp(12), 0);
-        menu.setBackgroundColor(darkTheme ? Color.parseColor("#22FFFFFF") : Color.parseColor("#11000000"));
+        menu.setTextColor(Color.WHITE);
+        menu.setPadding(dp(16), 0, dp(16), 0);
+        menu.setBackground(settingsPill(darkTheme));
         menu.setOnClickListener(v -> {
             setBarVisible(false);      // панель сворачивается сразу, как только открыли настройки
             showMenu();
         });
-        topBar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(26)));
+        topBar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)));
 
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(30));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
         root.addView(topBar, barLp);
         topBar.setVisibility(barVisible ? View.VISIBLE : View.GONE);
 
@@ -490,7 +502,13 @@ public class MainActivity extends Activity {
                 try {
                     Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType("*/*");
+                    String[] accept = params == null ? null : params.getAcceptTypes();
+                    String type = "*/*";
+                    if (accept != null && accept.length > 0 && accept[0] != null
+                            && accept[0].contains("/")) {
+                        type = accept[0].split(",")[0].trim();
+                    }
+                    intent.setType(type);
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                     startActivityForResult(Intent.createChooser(intent, "Выбор файла"), REQ_FILE);
                     return true;
@@ -527,6 +545,12 @@ public class MainActivity extends Activity {
                     WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
                     transport.setWebView(probe);
                     resultMsg.sendToTarget();
+                    webView.postDelayed(() -> {
+                        try {
+                            probe.destroy();
+                        } catch (Throwable ignored) {
+                        }
+                    }, 15000);                 // страховка от утечки, если окно так и не открылось
                     return true;
                 } catch (Throwable t) {
                     return false;
@@ -598,6 +622,9 @@ public class MainActivity extends Activity {
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         String path = uri.getPath() == null ? "" : uri.getPath();
 
+        if ("data".equals(scheme) || "blob".equals(scheme) || "about".equals(scheme)) {
+            return false;                      // отдаём WebView, наружу такое не открыть
+        }
         if (!"http".equals(scheme) && !"https".equals(scheme)) {
             openExternal(uri);
             return true;
@@ -667,6 +694,15 @@ public class MainActivity extends Activity {
             }
             if (root != null) root.requestApplyInsets();
         } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean ignoresBattery() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            return Build.VERSION.SDK_INT < 23 || (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName()));
+        } catch (Throwable t) {
+            return true;
         }
     }
 
@@ -906,6 +942,13 @@ public class MainActivity extends Activity {
             toast("Нет места для приёма файлов");
             return;
         }
+        long now = System.currentTimeMillis();
+        File[] old = dir.listFiles();
+        if (old != null) {
+            for (File f : old) {
+                if (now - f.lastModified() > 24L * 60 * 60 * 1000) f.delete();
+            }
+        }
         long total = 0;
         for (Uri uri : uris) {
             String name = displayName(uri);
@@ -1032,7 +1075,8 @@ public class MainActivity extends Activity {
                 + "Токен: " + (token.isEmpty() ? "не задан" : "задан") + "\n"
                 + "Спец. возможности: " + (a11y ? "включены" : "выключены") + "\n"
                 + "Доступ к уведомлениям: " + (notif ? "есть" : "нет") + "\n"
-                + "Захват экрана: " + (shot ? "разрешён" : "нет");
+                + "Захват экрана: " + (shot ? "разрешён" : "нет") + "\n"
+                + "Батарея: " + (ignoresBattery() ? "без ограничений" : "оптимизируется (Honor выгрузит)");
     }
 
     /** Диалог подключения телефона к мосту x1o.ru (паринг токеном). */
@@ -1066,6 +1110,25 @@ public class MainActivity extends Activity {
             }
         }));
         box.addView(link("Доступ ко всем файлам", v -> openAllFilesSettings()));
+        box.addView(link(ignoresBattery() ? "Батарея: без ограничений ✓" : "Не экономить батарею (важно для Honor)",
+                v -> askIgnoreBattery()));
+        box.addView(link("Автозапуск в Honor", v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+                toast("Включите «Запуск приложений»/«Автозапуск» для DSH");
+            } catch (Throwable t) {
+                toast("Раздел не открылся");
+            }
+        }));
+        box.addView(link("Поверх других приложений", v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Throwable t) {
+                toast("Раздел не открылся");
+            }
+        }));
         box.addView(link("Выбрать папку для файлов (SAF)", v -> pickSafTree()));
         box.addView(link("Доступ к уведомлениям", v -> {
             try {
@@ -1097,6 +1160,15 @@ public class MainActivity extends Activity {
                 })
                 .setNeutralButton("Закрыть", null)
                 .show();
+    }
+
+    /** Контрастная «таблетка» для кнопки настроек: акцентный фон + белый текст. */
+    private android.graphics.drawable.Drawable settingsPill(boolean dark) {
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(dp(14));
+        bg.setColor(Color.parseColor(dark ? "#3B82F6" : "#1D4ED8"));
+        return bg;
     }
 
     private TextView link(String text, View.OnClickListener click) {
@@ -1140,6 +1212,25 @@ public class MainActivity extends Activity {
             prefs.edit().putLong("proj_asked_at", System.currentTimeMillis()).apply();
             if (webView != null) webView.postDelayed(this::requestProjection, 600);
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** Honor/MagicOS: исключение из оптимизации батареи, иначе службу выгружают. */
+    private void askIgnoreBattery() {
+        try {
+            if (ignoresBattery()) {
+                toast("Уже без ограничений");
+                return;
+            }
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Throwable t) {
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (Throwable t2) {
+                toast("Раздел не открылся");
+            }
         }
     }
 

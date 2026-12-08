@@ -12,6 +12,8 @@ import android.media.ImageReader;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.WindowManager;
@@ -39,6 +41,9 @@ public class ScreenCapture {
     private static int width = 0;
     private static int height = 0;
     private static int density = 0;
+    private static boolean surfaceAttached = false;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static Runnable pendingDetach;
 
     public static boolean ready() {
         synchronized (LOCK) {
@@ -73,7 +78,8 @@ public class ScreenCapture {
                 reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3);
                 display = projection.createVirtualDisplay("dsh-shot", width, height, density,
                         DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                        reader.getSurface(), null, null);
+                        null, null, null);
+                surfaceAttached = false;
                 Log.i(TAG, "projection ready " + width + "x" + height);
             } catch (Throwable t) {
                 Log.w(TAG, "init failed", t);
@@ -88,7 +94,40 @@ public class ScreenCapture {
         }
     }
 
+    /** Включает зеркалирование только на время снимка: в простое экран не кодируется. */
+    private static void attachSurfaceLocked() {
+        if (display == null || reader == null) return;
+        if (surfaceAttached) return;
+        try {
+            display.setSurface(reader.getSurface());
+            surfaceAttached = true;
+        } catch (Throwable t) {
+            Log.w(TAG, "attach failed", t);
+        }
+    }
+
+    private static void scheduleDetachLocked() {
+        if (pendingDetach != null) MAIN.removeCallbacks(pendingDetach);
+        pendingDetach = () -> {
+            synchronized (LOCK) {
+                if (display != null && surfaceAttached) {
+                    try {
+                        display.setSurface(null);
+                    } catch (Throwable ignored) {
+                    }
+                    surfaceAttached = false;
+                }
+            }
+        };
+        MAIN.postDelayed(pendingDetach, 10000);
+    }
+
     private static void releaseLocked() {
+        if (pendingDetach != null) {
+            MAIN.removeCallbacks(pendingDetach);
+            pendingDetach = null;
+        }
+        surfaceAttached = false;
         if (display != null) {
             try {
                 display.release();
@@ -128,10 +167,36 @@ public class ScreenCapture {
         return dm;
     }
 
+    /** JPEG последнего кадра: кодируется быстрее PNG и весит меньше (важно для 2156×2344). */
+    public static byte[] grabJpeg(Context ctx, int quality) {
+        Bitmap bmp = grabBitmap();
+        if (bmp == null) return null;
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, Math.max(50, Math.min(95, quality)), out);
+            return out.toByteArray();
+        } finally {
+            bmp.recycle();
+        }
+    }
+
     /** PNG последнего кадра; null, если разрешение не выдано или кадр не пришёл. */
     public static byte[] grabPng(Context ctx) {
+        Bitmap bmp = grabBitmap();
+        if (bmp == null) return null;
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+            return out.toByteArray();
+        } finally {
+            bmp.recycle();
+        }
+    }
+
+    private static Bitmap grabBitmap() {
         synchronized (LOCK) {
             if (projection == null || reader == null) return null;
+            attachSurfaceLocked();
             Image image = null;
             try {
                 long deadline = System.currentTimeMillis() + 4000;
@@ -143,14 +208,12 @@ public class ScreenCapture {
                 Bitmap bitmap = toBitmap(image, width, height);
                 image.close();
                 image = null;
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
-                bitmap.recycle();
-                return out.toByteArray();
+                return bitmap;
             } catch (Throwable t) {
                 Log.w(TAG, "grab failed", t);
                 return null;
             } finally {
+                scheduleDetachLocked();
                 if (image != null) {
                     try {
                         image.close();

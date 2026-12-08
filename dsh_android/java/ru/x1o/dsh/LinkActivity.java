@@ -88,13 +88,6 @@ public class LinkActivity extends Activity {
             }
         });
 
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onPermissionRequest(android.webkit.PermissionRequest request) {
-                request.deny();
-            }
-        });
-
         web.setDownloadListener((url, userAgent, disposition, mime, length) -> {
             try {
                 if (url.startsWith("blob:") || url.startsWith("data:")) {

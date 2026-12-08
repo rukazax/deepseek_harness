@@ -311,15 +311,15 @@ public class ControlService extends Service {
                 PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
                 if (pm != null) {
                     lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dsh:poll");
-                    lock.acquire(40000);
+                    lock.acquire(70000);
                 }
                 String info = URLEncoder.encode(deviceInfo().toString(), "UTF-8");
-                URL url = new URL(BASE + "/poll?wait=25&v=" + AppInfo.VERSION + "&info=" + info);
+                URL url = new URL(BASE + "/poll?wait=50&v=" + AppInfo.VERSION + "&info=" + info);
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
                 conn.setRequestProperty("X-Token", tok);
                 conn.setConnectTimeout(15000);
-                conn.setReadTimeout(40000);
+                conn.setReadTimeout(70000);
                 current = conn;
                 int code = conn.getResponseCode();
                 backoff = 2000;
@@ -597,7 +597,7 @@ public class ControlService extends Service {
                     break;
                 }
                 case "shot": {
-                    byte[] png = ScreenCapture.grabPng(this);
+                    byte[] png = ScreenCapture.grabJpeg(this, 85);
                     if (png == null) {
                         res.put("ok", false);
                         res.put("error", ScreenCapture.ready()
@@ -606,6 +606,7 @@ public class ControlService extends Service {
                         break;
                     }
                     res.put("ok", true);
+                    res.put("format", "jpeg");
                     res.put("image", Base64.encodeToString(png, Base64.NO_WRAP));
                     break;
                 }
@@ -836,7 +837,7 @@ public class ControlService extends Service {
         PackageManager pm = getPackageManager();
         JSONArray out = new JSONArray();
         String f = filter == null ? "" : filter.toLowerCase(Locale.ROOT);
-        List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
+        List<ApplicationInfo> apps = pm.getInstalledApplications(0);
         for (ApplicationInfo ai : apps) {
             String label = String.valueOf(pm.getApplicationLabel(ai));
             if (!f.isEmpty() && !label.toLowerCase(Locale.ROOT).contains(f)
@@ -869,7 +870,16 @@ public class ControlService extends Service {
         }
         if (intent == null) return "приложение не найдено: " + target;
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(intent);
+        try {
+            startActivity(intent);
+        } catch (Throwable t) {
+            // Android 10+ не даёт стартовать активити из фона без оверлея
+            if (Build.VERSION.SDK_INT < 23 || !android.provider.Settings.canDrawOverlays(this)) {
+                return "не удалось открыть " + pkg
+                        + ": разрешите «Поверх других приложений» в настройках приложения";
+            }
+            throw t;
+        }
         SystemClock.sleep(300);
         return "открыто: " + pkg;
     }

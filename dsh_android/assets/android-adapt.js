@@ -92,14 +92,19 @@
   }
 
   var pending = null;
+  function runScan() {
+    if (doc.hidden) return;                 // в фоне не жжём процессор
+    scan(doc);
+    reportTheme();
+    syncNight();
+  }
   function scheduleScan() {
     if (pending) return;
     pending = setTimeout(function () {
       pending = null;
-      scan(doc);
-      reportTheme();
-      syncNight();
-    }, 350);
+      if (window.requestIdleCallback) requestIdleCallback(runScan, { timeout: 2000 });
+      else runScan();
+    }, 1500);
   }
 
   if (window.MutationObserver) {
@@ -234,10 +239,11 @@
 
   var ticks = 0;
   var timer = setInterval(function () {
+    ticks++;
+    if (ticks > 40) { clearInterval(timer); return; }
+    if (doc.hidden) return;
     scan(doc);
     reportTheme();
     syncNight();
-    if (++ticks > 60) clearInterval(timer);
-  }, 1000);
-  setTimeout(function () { clearInterval(timer); }, 65000);
+  }, 1500);
 })();
