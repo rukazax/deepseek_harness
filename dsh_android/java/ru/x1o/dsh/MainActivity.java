@@ -155,6 +155,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (webView != null) webView.onResume();
+        maybeAskProjection();
         // Автостарт службы управления: Android убивает foreground-службу при агрессивной
         // экономии батареи, и мост «пропадает». Если владелец включал управление —
         // поднимаем службу при каждом возврате в приложение.
@@ -944,6 +945,23 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+        }
+    }
+
+    /**
+     * Токен MediaProjection умирает при выгрузке службы/перезагрузке, и скриншоты
+     * начинают просить разрешение. Если служба включена, а захват не разрешён —
+     * предлагаем системный диалог при возврате в приложение, но не чаще раза в 30 минут.
+     */
+    private void maybeAskProjection() {
+        try {
+            if (!ControlService.isRunning() || ScreenCapture.ready()) return;
+            if (prefs.getString("ctrl_token", "").isEmpty()) return;
+            long last = prefs.getLong("proj_asked_at", 0L);
+            if (System.currentTimeMillis() - last < 30L * 60L * 1000L) return;
+            prefs.edit().putLong("proj_asked_at", System.currentTimeMillis()).apply();
+            if (webView != null) webView.postDelayed(this::requestProjection, 600);
+        } catch (Throwable ignored) {
         }
     }
 

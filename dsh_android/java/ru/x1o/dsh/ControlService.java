@@ -794,6 +794,7 @@ public class ControlService extends Service {
         o.put("dir", f.isDirectory());
         o.put("size", f.isDirectory() ? 0 : f.length());
         o.put("mtime", f.lastModified());
+        o.put("via", "direct");
         if (!shortForm && f.isFile()) {
             o.put("sha256", sha256(f));
         }

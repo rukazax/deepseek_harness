@@ -10,7 +10,7 @@
 
 | Готовый файл | Скачать |
 |---|---|
-| `dist/dsh-1.4.1.apk` (227 КБ, подписан) | <https://x1o.ru/android/dsh-1.4.1.apk> |
+| `dist/dsh-1.4.2.apk` (227 КБ, подписан) | <https://x1o.ru/android/dsh-1.4.2.apk> |
 | Страница установки | <https://x1o.ru/dsh-app.html> |
 
 ![Внешний экран](docs/screens/outer.png)
@@ -254,3 +254,12 @@ Honor/MagicOS выгружает foreground-службы, и мост «проп
    CLI печатает подсказку.
 
 Пакеты KeePassDX различаются: `com.kunzisoft.keepass.free`, `…libre`, `…donate` — проверять `phone apps keepass`.
+
+### 8.5 Скриншоты: один VirtualDisplay на токен (1.4.2)
+
+Android 14+ разрешает ровно один `MediaProjection.createVirtualDisplay()` на выданный токен:
+второй вызов бросает исключение, и служба отвечала «разрешите захват экрана». Теперь
+`ScreenCapture.init()` один раз создаёт `VirtualDisplay` + `ImageReader`, а `grabPng()` только
+забирает последний кадр (`acquireLatestImage`); повторные `phone shot` работают, пока жив токен.
+Токен умирает при выгрузке службы или перезагрузке — тогда `MainActivity.onResume` предлагает
+системный диалог заново (не чаще раза в 30 минут), плюс остаётся кнопка в уведомлении.
