@@ -10,7 +10,7 @@
 
 | Готовый файл | Скачать |
 |---|---|
-| `dist/dsh-1.4.0.apk` (227 КБ, подписан) | <https://x1o.ru/android/dsh-1.4.0.apk> |
+| `dist/dsh-1.4.1.apk` (227 КБ, подписан) | <https://x1o.ru/android/dsh-1.4.1.apk> |
 | Страница установки | <https://x1o.ru/dsh-app.html> |
 
 ![Внешний экран](docs/screens/outer.png)
@@ -239,3 +239,18 @@ Honor/MagicOS выгружает foreground-службы, и мост «проп
 - Скриншоты: если разрешение на захват не выдано, в постоянном уведомлении есть кнопка
   «Разрешить захват экрана» (`PendingIntent` → `MainActivity` c `ask_projection`), плюс ссылка
   в диалоге. Окна с `FLAG_SECURE` (KeePassDX) остаются чёрными — это поведение системы.
+
+### 8.4 Доступ к файлам: MANAGE или SAF (1.4.1)
+
+`File` API на Android 11+ без `MANAGE_EXTERNAL_STORAGE` даёт листинг папки, но не чтение:
+`ls` работает, `filehash` падает с `EACCES`. Поэтому:
+
+1. основной путь — «Доступ ко всем файлам» (ссылка в диалоге и кнопка в уведомлении службы);
+2. резервный — SAF: «Выбрать папку для файлов» (`ACTION_OPEN_DOCUMENT_TREE`),
+   `takePersistableUriPermission`, URI хранится в prefs `saf_tree`. Дальше путь
+   `/storage/emulated/0/ka_baza/rukazax.kdbx` переводится в document id
+   (`primary:ka_baza/rukazax.kdbx`) и читается через `ContentResolver.openInputStream`;
+3. если нет ни того, ни другого — ответ `{ok:false, code:"NEED_ALL_FILES", error:…}`,
+   CLI печатает подсказку.
+
+Пакеты KeePassDX различаются: `com.kunzisoft.keepass.free`, `…libre`, `…donate` — проверять `phone apps keepass`.

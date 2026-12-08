@@ -42,6 +42,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import android.os.Environment;
+import android.net.Uri;
+import android.provider.DocumentsContract;
 import java.util.List;
 import java.util.Locale;
 
@@ -253,6 +255,22 @@ public class ControlService extends Service {
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentIntent(pi)
                 .setOngoing(true);
+        boolean filesOk = true;
+        try {
+            filesOk = (Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager())
+                    || !getSharedPreferences("dsh", Context.MODE_PRIVATE)
+                        .getString("saf_tree", "").isEmpty();
+        } catch (Throwable ignored) {
+        }
+        if (!filesOk) {
+            Intent files = new Intent(this, MainActivity.class)
+                    .putExtra("ask_files", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent piFiles = PendingIntent.getActivity(this, 3, files,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_save,
+                    "Доступ к файлам", piFiles).build());
+        }
         if (!ScreenCapture.ready()) {
             Intent ask = new Intent(this, MainActivity.class)
                     .putExtra("ask_projection", true)
@@ -477,9 +495,11 @@ public class ControlService extends Service {
                     break;
                 }
                 case "filehash": {
-                    File f = requireFile(a.optString("path"));
-                    res.put("ok", true);
-                    res.put("data", fileInfo(f, false));
+                    JSONObject info = readFileInfo(a.optString("path"));
+                    res.put("ok", info.optBoolean("ok"));
+                    if (info.optBoolean("ok")) res.put("data", info.getJSONObject("data"));
+                    else res.put("error", info.optString("error"));
+                    if (!info.optBoolean("ok") && info.has("code")) res.put("code", info.getString("code"));
                     break;
                 }
                 case "ls": {
@@ -503,23 +523,37 @@ public class ControlService extends Service {
                     break;
                 }
                 case "pull": {
-                    File f = requireFile(a.optString("path"));
-                    if (f.isDirectory()) {
-                        res.put("ok", false);
-                        res.put("error", "это папка: " + f.getAbsolutePath());
-                        break;
+                    String path = a.optString("path").trim();
+                    try {
+                        File f = new File(path);
+                        if (!f.exists() || !f.canRead()) throw new SecurityException("EACCES");
+                        if (f.isDirectory()) {
+                            res.put("ok", false);
+                            res.put("error", "это папка: " + f.getAbsolutePath());
+                            break;
+                        }
+                        if (f.length() > MAX_PULL) {
+                            res.put("ok", false);
+                            res.put("error", "файл больше 24 МБ — не выгружаем");
+                            break;
+                        }
+                        JSONObject info = fileInfo(f, false);
+                        info.put("name", f.getName());
+                        info.put("data", Base64.encodeToString(readAllBytes(f), Base64.NO_WRAP));
+                        res.put("ok", true);
+                        res.put("data", info);
+                    } catch (Throwable direct) {
+                        JSONObject saf = safRead(path);
+                        if (saf == null) {
+                            res.put("ok", false);
+                            res.put("code", "NEED_ALL_FILES");
+                            res.put("error", "нет доступа к файлу " + path
+                                    + ": выдайте «Все файлы» или выберите папку через SAF");
+                            break;
+                        }
+                        res.put("ok", true);
+                        res.put("data", saf);
                     }
-                    if (f.length() > 24L * 1024 * 1024) {
-                        res.put("ok", false);
-                        res.put("error", "файл больше 24 МБ — не выгружаем");
-                        break;
-                    }
-                    JSONObject info = fileInfo(f, false);
-                    byte[] bytes = readAllBytes(f);
-                    info.put("name", f.getName());
-                    info.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP));
-                    res.put("ok", true);
-                    res.put("data", info);
                     break;
                 }
                 case "notif": {
@@ -593,6 +627,138 @@ public class ControlService extends Service {
             }
         }
         return res;
+    }
+
+    private static final long MAX_PULL = 24L * 1024 * 1024;
+
+    /**
+     * Информация о файле: сначала напрямую (нужен «Все файлы»), при EACCES —
+     * через сохранённое SAF-дерево (пользователь один раз выбрал папку).
+     * Возвращает {ok, data|error, code}.
+     */
+    private JSONObject readFileInfo(String path) throws Exception {
+        JSONObject out = new JSONObject();
+        try {
+            File f = new File(path.trim());
+            if (!f.exists()) {
+                out.put("ok", false);
+                out.put("error", "не найдено: " + f.getAbsolutePath());
+                return out;
+            }
+            if (f.isFile() && !f.canRead()) throw new SecurityException("EACCES");
+            out.put("ok", true);
+            out.put("data", fileInfo(f, false));
+            return out;
+        } catch (Throwable direct) {
+            JSONObject saf = safInfo(path);
+            if (saf != null) {
+                out.put("ok", true);
+                out.put("data", saf);
+                return out;
+            }
+            try {
+                out.put("ok", false);
+                out.put("code", "NEED_ALL_FILES");
+                out.put("error", "нет доступа к " + path + ": " + direct.getMessage());
+            } catch (Throwable ignored) {
+            }
+            return out;
+        }
+    }
+
+    /** Сохранённое SAF-дерево (пользователь выбрал папку через системный диалог). */
+    private Uri safTree() {
+        String raw = getSharedPreferences("dsh", Context.MODE_PRIVATE).getString("saf_tree", "");
+        return raw.isEmpty() ? null : Uri.parse(raw);
+    }
+
+    /** /storage/emulated/0/ka_baza/rukazax.kdbx -> primary:ka_baza/rukazax.kdbx (в границах дерева). */
+    private String safDocId(Uri tree, String absPath) {
+        String rel = absPath;
+        for (String prefix : new String[]{"/storage/emulated/0/", "/sdcard/"}) {
+            if (rel.startsWith(prefix)) {
+                rel = rel.substring(prefix.length());
+                break;
+            }
+        }
+        String treeId = DocumentsContract.getTreeDocumentId(tree);
+        int colon = treeId.indexOf(':');
+        String root = colon >= 0 ? treeId.substring(colon + 1) : "";
+        if (root.isEmpty()) return treeId + rel;
+        if (!rel.startsWith(root + "/")) return null;
+        return treeId.substring(0, colon + 1) + rel;
+    }
+
+    private android.net.Uri safDocUri(String absPath) {
+        Uri tree = safTree();
+        if (tree == null) return null;
+        try {
+            String docId = safDocId(tree, absPath.trim());
+            if (docId == null) return null;
+            return DocumentsContract.buildDocumentUriUsingTree(tree, docId);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private JSONObject safInfo(String absPath) {
+        Uri doc = safDocUri(absPath);
+        if (doc == null) return null;
+        try (android.database.Cursor c = getContentResolver().query(doc, new String[]{
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED}, null, null, null)) {
+            if (c == null || !c.moveToFirst()) return null;
+            JSONObject o = new JSONObject();
+            o.put("path", absPath.trim());
+            o.put("name", c.getString(0));
+            o.put("size", c.isNull(1) ? 0 : c.getLong(1));
+            o.put("mtime", c.isNull(2) ? 0 : c.getLong(2));
+            o.put("via", "saf");
+            byte[] bytes = safBytes(doc);
+            if (bytes == null) return null;
+            o.put("sha256", sha256(bytes));
+            return o;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private JSONObject safRead(String absPath) {
+        Uri doc = safDocUri(absPath);
+        if (doc == null) return null;
+        try {
+            JSONObject info = safInfo(absPath);
+            if (info == null) return null;
+            byte[] bytes = safBytes(doc);
+            if (bytes == null || bytes.length > MAX_PULL) return null;
+            info.put("name", info.optString("name", new File(absPath).getName()));
+            info.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP));
+            return info;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private byte[] safBytes(Uri doc) {
+        try (java.io.InputStream in = getContentResolver().openInputStream(doc)) {
+            if (in == null) return null;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toByteArray();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private String sha256(byte[] bytes) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        md.update(bytes);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
     }
 
     private boolean installed(String pkg) {

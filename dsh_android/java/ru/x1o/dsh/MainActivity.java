@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 1001;
     private static final int REQ_PROJECTION = 1002;
     private static final int REQ_NOTIFY = 1003;
+    private static final int REQ_SAF = 1005;
     private static final String PREFS = "dsh";
 
     private WebView webView;
@@ -126,6 +127,9 @@ public class MainActivity extends Activity {
 
         if (getIntent() != null && getIntent().getBooleanExtra("ask_projection", false)) {
             webView.postDelayed(this::requestProjection, 400);
+        }
+        if (getIntent() != null && getIntent().getBooleanExtra("ask_files", false)) {
+            webView.postDelayed(this::openAllFilesSettings, 500);
         }
 
         boolean restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null;
@@ -882,19 +886,8 @@ public class MainActivity extends Activity {
                 toast("Раздел не открылся");
             }
         }));
-        box.addView(link("Доступ ко всем файлам", v -> {
-            try {
-                if (Build.VERSION.SDK_INT >= 30) {
-                    startActivity(new Intent(
-                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                            Uri.parse("package:" + getPackageName())));
-                } else {
-                    requestPermissions(new String[]{"android.permission.READ_EXTERNAL_STORAGE"}, 1004);
-                }
-            } catch (Exception e) {
-                toast("Раздел не открылся");
-            }
-        }));
+        box.addView(link("Доступ ко всем файлам", v -> openAllFilesSettings()));
+        box.addView(link("Выбрать папку для файлов (SAF)", v -> pickSafTree()));
         box.addView(link("Доступ к уведомлениям", v -> {
             try {
                 startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
@@ -951,6 +944,35 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+        }
+    }
+
+    /** SAF: пользователь выбирает папку (например, ka_baza) — доступ без «Все файлы». */
+    private void pickSafTree() {
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+            startActivityForResult(i, REQ_SAF);
+        } catch (Throwable t) {
+            toast("Системный выбор папки недоступен");
+        }
+    }
+
+    /** Открыть системный экран «Доступ ко всем файлам». */
+    private void openAllFilesSettings() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                startActivity(new Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } else {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+            }
+        } catch (Throwable t) {
+            toast("Раздел не открылся");
         }
     }
 
@@ -1013,6 +1035,20 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_SAF) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri tree = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(tree,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    prefs.edit().putString("saf_tree", tree.toString()).apply();
+                    toast("Папка подключена: " + tree.getLastPathSegment());
+                } catch (Throwable t) {
+                    toast("Не удалось сохранить доступ к папке");
+                }
+            }
+            return;
+        }
         if (requestCode == REQ_PROJECTION) {
             if (resultCode == RESULT_OK && data != null) {
                 ScreenCapture.init(this, resultCode, data);
