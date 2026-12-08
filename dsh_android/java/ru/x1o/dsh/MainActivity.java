@@ -51,6 +51,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
@@ -100,6 +101,13 @@ public class MainActivity extends Activity {
     private boolean fullscreen = false;
     private boolean linksInApp = true;
 
+    /** Файлы, присланные через «Поделиться»: {name, type, path}. */
+    private final java.util.List<String[]> shareItems = new java.util.ArrayList<>();
+    private boolean pendingAttach = false;
+    private boolean pendingShareAsk = false;
+    private boolean pageReady = false;
+    private static final long MAX_SHARE_BYTES = 30L * 1024 * 1024;
+
     private long lastBackAt = 0L;
     private float touchStartY = 0f;
     private boolean edgeTracking = false;
@@ -131,6 +139,7 @@ public class MainActivity extends Activity {
         if (getIntent() != null && getIntent().getBooleanExtra("ask_files", false)) {
             webView.postDelayed(this::openAllFilesSettings, 500);
         }
+        if (getIntent() != null) handleShareIntent(getIntent());
 
         boolean restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null;
         if (!restored) webView.loadUrl(BASE_URL);
@@ -199,6 +208,7 @@ public class MainActivity extends Activity {
         if (intent != null && intent.getBooleanExtra("ask_projection", false) && webView != null) {
             webView.postDelayed(this::requestProjection, 300);
         }
+        if (intent != null) handleShareIntent(intent);
     }
 
     @Override
@@ -271,14 +281,17 @@ public class MainActivity extends Activity {
         topBar.addView(statusView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView menu = new TextView(this);
-        menu.setText("⋮");
-        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        menu.setText("Настройки DSH");
+        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         menu.setGravity(Gravity.CENTER);
         menu.setTextColor(darkTheme ? Color.WHITE : Color.parseColor("#2F333B"));
-        menu.setContentDescription("Меню");
-        menu.setPadding(dp(10), 0, dp(10), 0);
-        menu.setOnClickListener(v -> showMenu());
-        topBar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        menu.setPadding(dp(12), 0, dp(12), 0);
+        menu.setBackgroundColor(darkTheme ? Color.parseColor("#22FFFFFF") : Color.parseColor("#11000000"));
+        menu.setOnClickListener(v -> {
+            setBarVisible(false);      // панель сворачивается сразу, как только открыли настройки
+            showMenu();
+        });
+        topBar.addView(menu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(26)));
 
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(30));
@@ -419,6 +432,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 progress.setVisibility(View.VISIBLE);
+                pageReady = false;
             }
 
             @Override
@@ -432,6 +446,15 @@ public class MainActivity extends Activity {
                 injectAdaptation();
                 applyNightToWebView();
                 CookieManager.getInstance().flush();
+                pageReady = true;
+                if (pendingShareAsk) {
+                    pendingShareAsk = false;
+                    webView.postDelayed(MainActivity.this::askShareTarget, 700);
+                }
+                if (pendingAttach) {
+                    pendingAttach = false;
+                    webView.postDelayed(MainActivity.this::attachSharedFiles, 1200);
+                }
             }
 
             @Override
@@ -841,6 +864,161 @@ public class MainActivity extends Activity {
         if (!visible) toast("Панель скрыта: свайп вниз от верхней кромки вернёт её");
     }
 
+    // ------------------------------------------------------------------ «Поделиться» из других приложений
+
+    private void handleShareIntent(Intent intent) {
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri one = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (one != null) uris.add(one);
+        } else {
+            java.util.ArrayList<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (many != null) uris.addAll(many);
+        }
+        if (uris.isEmpty() && intent.getClipData() != null) {
+            for (int i = 0; i < intent.getClipData().getItemCount(); i++) {
+                uris.add(intent.getClipData().getItemAt(i).getUri());
+            }
+        }
+        if (uris.isEmpty()) return;
+        copyShared(uris);
+        if (shareItems.isEmpty()) return;
+        if (pageReady) askShareTarget();
+        else pendingShareAsk = true;      // страница ещё грузится — спросим после onPageFinished
+    }
+
+    private String displayName(Uri uri) {
+        try (android.database.Cursor c = getContentResolver().query(uri,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
+        } catch (Throwable ignored) {
+        }
+        String last = uri.getLastPathSegment();
+        return last == null ? "file" : last;
+    }
+
+    private void copyShared(java.util.List<Uri> uris) {
+        shareItems.clear();
+        File dir = new File(getCacheDir(), "share");
+        if (!dir.exists() && !dir.mkdirs()) {
+            toast("Нет места для приёма файлов");
+            return;
+        }
+        long total = 0;
+        for (Uri uri : uris) {
+            String name = displayName(uri);
+            File out = new File(dir, System.currentTimeMillis() + "-" + name.replace('/', '_'));
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                 java.io.FileOutputStream os = new java.io.FileOutputStream(out)) {
+                if (in == null) throw new java.io.IOException("пустой поток");
+                byte[] buf = new byte[128 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > MAX_SHARE_BYTES) throw new java.io.IOException("больше 30 МБ");
+                    os.write(buf, 0, n);
+                }
+                shareItems.add(new String[]{name, getContentResolver().getType(uri), out.getAbsolutePath()});
+            } catch (Throwable t) {
+                out.delete();
+                toast("Не удалось прочитать «" + name + "»: " + t.getMessage());
+            }
+        }
+    }
+
+    /** Список чатов DSH и выбор, куда отправить присланные файлы. */
+    private void askShareTarget() {
+        String js = "(async()=>{const r=await fetch(new URL('api/session/list', location.href),"
+                + "{method:'POST',headers:{'content-type':'application/json'},"
+                + "body:JSON.stringify({type:'client-request',rpcId:'share-'+Date.now(),method:'session/list',"
+                + "payload:{args:{_request:{}}}})});const j=await r.json();"
+                + "const it=(j.result&&j.result.value&&j.result.value.items)||[];"
+                + "return JSON.stringify(it.map(i=>({id:i.sessionId,"
+                + "title:(i.projections&&i.projections.values&&i.projections.values.title)||i.sessionId})));})()";
+        webView.evaluateJavascript(js, value -> {
+            java.util.List<String[]> sessions = new java.util.ArrayList<>();
+            try {
+                Object inner = new org.json.JSONTokener(value).nextValue();
+                org.json.JSONArray arr = new org.json.JSONArray(String.valueOf(inner));
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject o = arr.getJSONObject(i);
+                    sessions.add(new String[]{o.optString("id"), o.optString("title")});
+                }
+            } catch (Throwable ignored) {
+            }
+            if (sessions.isEmpty()) {
+                toast("Не удалось получить список чатов");
+                return;
+            }
+            String[] titles = new String[sessions.size()];
+            for (int i = 0; i < sessions.size(); i++) {
+                titles[i] = sessions.get(i)[1];
+            }
+            String what = shareItems.size() == 1 ? shareItems.get(0)[0]
+                    : shareItems.size() + " файла(ов)";
+            new AlertDialog.Builder(this)
+                    .setTitle("Куда отправить: " + what)
+                    .setItems(titles, (d, which) -> {
+                        String target = sessions.get(which)[0];
+                        switchSessionAndAttach(target);
+                    })
+                    .setNegativeButton("Отмена", null)
+                    .show();
+        });
+    }
+
+    private void switchSessionAndAttach(String sessionId) {
+        String js = "(function(){try{var cur=JSON.parse(localStorage.getItem('dsh.sessions.current')||'{}');"
+                + "if(cur.sessionId==='" + sessionId + "'){return 'same';}"
+                + "localStorage.setItem('dsh.sessions.current',JSON.stringify({sessionId:'" + sessionId + "'}));"
+                + "location.reload();return 'reload';}catch(e){return 'err:'+e;}})()";
+        webView.evaluateJavascript(js, value -> {
+            boolean reloading = value != null && value.contains("reload");
+            pendingAttach = true;
+            if (!reloading) webView.postDelayed(this::attachSharedFiles, 400);
+            else toast("Открываю чат…");
+        });
+    }
+
+    /** Вкладывает присланные файлы в поле ввода DSH (input[type=file] + change). */
+    private void attachSharedFiles() {
+        if (shareItems.isEmpty() || webView == null) return;
+        StringBuilder list = new StringBuilder("[");
+        for (int i = 0; i < shareItems.size(); i++) {
+            String[] it = shareItems.get(i);
+            if (i > 0) list.append(',');
+            try {
+                list.append(new org.json.JSONObject()
+                        .put("name", it[0])
+                        .put("type", it[1] == null ? "application/octet-stream" : it[1]));
+            } catch (Throwable ignored) {
+            }
+        }
+        list.append(']');
+        String js = "(async()=>{const list=" + list + ";"
+                + "const waitFor=(sel)=new Promise(res=>{let n=0;const t=setInterval(()=>{"
+                + "const el=document.querySelector(sel);if(el||++n>40){clearInterval(t);res(el);}},200);});"
+                + "const input=await waitFor('input[type=file]');if(!input)return 'no-input';"
+                + "const dt=new DataTransfer();"
+                + "for(let i=0;i<list.length;i++){const b64=window.DshAndroid.readSharedFile(i);"
+                + "const bin=atob(b64);const bytes=new Uint8Array(bin.length);"
+                + "for(let k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);"
+                + "dt.items.add(new File([bytes],list[i].name,{type:list[i].type}));}"
+                + "input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));"
+                + "return 'ok:'+list.length;})()";
+        webView.evaluateJavascript(js, value -> {
+            String v = value == null ? "" : value;
+            if (v.contains("ok:")) {
+                toast("Файлы вложены — проверьте текст и нажмите «Отправить»");
+                shareItems.clear();
+            } else if (v.contains("no-input")) {
+                toast("Поле вложения не найдено — откройте чат и повторите");
+            }
+        });
+    }
+
     // ------------------------------------------------------------------ управление с сервера
 
     private String controlStatus() {
@@ -1197,6 +1375,30 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String readClipboard() {
             return getClipboardText();
+        }
+
+        @JavascriptInterface
+        public String getSharedFiles() {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (String[] it : shareItems) {
+                try {
+                    arr.put(new org.json.JSONObject().put("name", it[0])
+                            .put("type", it[1] == null ? "application/octet-stream" : it[1]));
+                } catch (Throwable ignored) {
+                }
+            }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public String readSharedFile(int index) {
+            try {
+                String[] it = shareItems.get(index);
+                byte[] bytes = java.nio.file.Files.readAllBytes(new File(it[2]).toPath());
+                return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
+            } catch (Throwable t) {
+                return "";
+            }
         }
 
         @JavascriptInterface

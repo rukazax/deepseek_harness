@@ -1,0 +1,11 @@
+import pc from '/usr/lib/node_modules/@playwright/mcp/node_modules/playwright-core/index.js';
+const TOKEN = process.env.DSH_TOKEN, BASE = 'http://127.0.0.1:3080';
+const b = await pc.chromium.launch({ headless: true, channel: 'chrome', args: ['--no-sandbox'] });
+const ctx = await b.newContext({ viewport: { width: 900, height: 900 }, ignoreHTTPSErrors: true });
+const p = await ctx.newPage();
+const seen = new Map();
+p.on('request', r => { const u = new URL(r.url()); if (u.pathname.includes('/api/')) seen.set(u.pathname, (r.method()||'GET')); });
+await p.goto(`${BASE}/?token=${TOKEN}`, { waitUntil: 'networkidle' }).catch(()=>{});
+await p.waitForTimeout(4000);
+console.log([...seen.entries()].map(([k,v])=>`${v} ${k}`).join('\n'));
+await b.close();

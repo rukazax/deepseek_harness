@@ -10,7 +10,7 @@
 
 | Готовый файл | Скачать |
 |---|---|
-| `dist/dsh-1.4.2.apk` (227 КБ, подписан) | <https://x1o.ru/android/dsh-1.4.2.apk> |
+| `dist/dsh-1.5.0.apk` (231 КБ, подписан) | <https://x1o.ru/android/dsh-1.5.0.apk> |
 | Страница установки | <https://x1o.ru/dsh-app.html> |
 
 ![Внешний экран](docs/screens/outer.png)
@@ -263,3 +263,20 @@ Android 14+ разрешает ровно один `MediaProjection.createVirtua
 забирает последний кадр (`acquireLatestImage`); повторные `phone shot` работают, пока жив токен.
 Токен умирает при выгрузке службы или перезагрузке — тогда `MainActivity.onResume` предлагает
 системный диалог заново (не чаще раза в 30 минут), плюс остаётся кнопка в уведомлении.
+
+### 8.6 «Поделиться» из других приложений (1.5.0)
+
+`ACTION_SEND` / `ACTION_SEND_MULTIPLE` (`*/*`) принимаются в `MainActivity` (singleTask,
+поэтому работает и при уже открытом приложении):
+
+1. вложения копируются в `cache/share` (лимит 30 МБ на всё);
+2. приложение через WebView запрашивает `POST api/session/list` с RPC-конвертом
+   `{type:"client-request", method:"session/list", payload:{args:{_request:{}}}}` и показывает
+   список чатов с названиями;
+3. выбранный чат открывается через `localStorage['dsh.sessions.current']` + `location.reload()`
+   (проверено: после перезагрузки UI открывает нужную сессию);
+4. после `onPageFinished` скрипт ждёт `input[type=file]`, собирает `File` из base64
+   (мост `DshAndroid.readSharedFile`) и подставляет в `input.files`, затем `change` —
+   DSH показывает вложения чипами; отправляет пользователь.
+
+Верхняя панель: вместо «⋮» кнопка **«Настройки DSH»**, при нажатии панель сразу сворачивается.
