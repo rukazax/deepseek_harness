@@ -10,7 +10,7 @@
 
 | Готовый файл | Скачать |
 |---|---|
-| `dist/dsh-1.2.0.apk` (218 КБ, подписан) | <https://x1o.ru/android/dsh-1.2.0.apk> |
+| `dist/dsh-1.3.0.apk` (223 КБ, подписан) | <https://x1o.ru/android/dsh-1.3.0.apk> |
 | Страница установки | <https://x1o.ru/dsh-app.html> |
 
 ![Внешний экран](docs/screens/outer.png)
@@ -209,3 +209,18 @@ nginx-локация `/phone/` (`snippets/x1o-phone.conf`), токен в
 в отдельном окне (`LinkActivity`, топ-level WebView) — как обычная страница
 браузера. Popup-окна перехватываются через `onCreateWindow` (временный WebView
 ловит адрес и передаёт его в `LinkActivity`).
+
+### 8.2 Живучесть службы управления (1.3.0)
+
+Honor/MagicOS выгружает foreground-службы, и мост «пропадал» до ручного включения.
+Теперь службу поднимают четыре механизма:
+
+| Механизм | Когда срабатывает |
+|---|---|
+| `MainActivity.onResume` | любое открытие приложения, если токен сохранён (`ctrl_autostart` или непустой `ctrl_token`) |
+| `BootReceiver` | `BOOT_COMPLETED`, `LOCKED_BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `QUICKBOOT_POWERON` |
+| `ControlWatchdog` | раз в 6 часов по `AlarmManager` (мягкая попытка: Android 12+ может запретить старт из фона) |
+| сетевой колбэк + сторож потока | смена сети рвёт зависший long-poll; если поток опроса умер, он поднимается заново (без дублей) |
+
+Плюс тип foreground-службы `dataSync|mediaProjection|specialUse`: Android 15 ограничивает
+`dataSync` шестью часами в сутки, `specialUse` этого лимита не имеет.

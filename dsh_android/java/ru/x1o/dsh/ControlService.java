@@ -6,6 +6,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -13,7 +15,13 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Base64;
@@ -54,6 +62,11 @@ public class ControlService extends Service {
     private static volatile ControlService instance;
     private volatile boolean running = false;
     private Thread worker;
+    private volatile long lastPollAt = 0L;
+    private volatile HttpURLConnection current;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private Handler watchdog;
+    private Runnable watchdogTask;
 
     public static boolean isRunning() {
         return instance != null && instance.running;
@@ -81,26 +94,10 @@ public class ControlService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        Notification n = buildNotification("Ожидание команд");
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                int type = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                        | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
-                startForeground(NOTIF_ID, n, type);
-            } else {
-                startForeground(NOTIF_ID, n);
-            }
-        } catch (Throwable t) {
-            // Android 14 запрещает тип mediaProjection при старте из фона — откатываемся на dataSync
-            try {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-                } else {
-                    startForeground(NOTIF_ID, n);
-                }
-            } catch (Throwable ignored) {
-            }
-        }
+        startForegroundSafely();
+        ControlWatchdog.cancel(this);
+        registerNetwork();
+        startThreadWatchdog();
         if (!running) {
             running = true;
             worker = new Thread(this::loop, "dsh-control");
@@ -114,7 +111,17 @@ public class ControlService extends Service {
         running = false;
         instance = null;
         if (worker != null) worker.interrupt();
+        if (watchdog != null && watchdogTask != null) watchdog.removeCallbacks(watchdogTask);
+        watchdog = null;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm != null && networkCallback != null) cm.unregisterNetworkCallback(networkCallback);
+        } catch (Throwable ignored) {
+        }
+        networkCallback = null;
+        boolean hadToken = !token().isEmpty();
         stopForeground(true);
+        if (hadToken) ControlWatchdog.schedule(this);   // страховка на случай выгрузки
         super.onDestroy();
     }
 
@@ -129,6 +136,105 @@ public class ControlService extends Service {
         ch.setDescription("DSH принимает команды от агента x1o.ru");
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
+    }
+
+    /**
+     * Android 15 ограничивает dataSync шестью часами в сутки, а мост живёт
+     * постоянно — поэтому просим ещё и specialUse, а при отказе откатываемся
+     * по цепочке. Исключение при старте из фона (после BOOT_COMPLETED) тоже
+     * ловим: служба останется жить с тем типом, который система разрешила.
+     */
+    private void startForegroundSafely() {
+        Notification n = buildNotification("Ожидание команд");
+        int[] types;
+        if (Build.VERSION.SDK_INT >= 34) {
+            types = new int[]{
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                            | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                            | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                            | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                    0
+            };
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            types = new int[]{
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                            | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                    0
+            };
+        } else {
+            types = new int[]{0};
+        }
+        for (int type : types) {
+            try {
+                if (type == 0) startForeground(NOTIF_ID, n);
+                else startForeground(NOTIF_ID, n, type);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Сеть пропала/сменилась — рвём текущий long-poll, чтобы цикл переподключился сразу. */
+    private void registerNetwork() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null || networkCallback != null) return;
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    kickPoll();
+                }
+
+                @Override
+                public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                    if (caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                        kickPoll();
+                    }
+                }
+            };
+            NetworkRequest request = new NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build();
+            cm.registerNetworkCallback(request, networkCallback);
+        } catch (Throwable t) {
+            Log.w(TAG, "network callback failed: " + t);
+        }
+    }
+
+    private void kickPoll() {
+        if (!running) return;
+        boolean stale = System.currentTimeMillis() - lastPollAt > 40000L;
+        if (!stale) return;
+        HttpURLConnection conn = current;
+        if (conn != null) {
+            try {
+                conn.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Если поток опроса умер (OOM, сбой TLS), поднимаем его заново без дублей. */
+    private void startThreadWatchdog() {
+        if (watchdog != null) return;
+        watchdog = new Handler(Looper.getMainLooper());
+        watchdogTask = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (running && (worker == null || !worker.isAlive())) {
+                        worker = new Thread(ControlService.this::loop, "dsh-control");
+                        worker.start();
+                    }
+                } catch (Throwable ignored) {
+                }
+                if (watchdog != null) watchdog.postDelayed(this, 60000);
+            }
+        };
+        watchdog.postDelayed(watchdogTask, 60000);
     }
 
     private Notification buildNotification(String text) {
@@ -183,9 +289,11 @@ public class ControlService extends Service {
                 conn.setRequestProperty("X-Token", tok);
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(40000);
+                current = conn;
                 int code = conn.getResponseCode();
                 backoff = 2000;
                 if (code == 204) {
+                    lastPollAt = System.currentTimeMillis();
                     continue;                      // команд нет, сразу следующий круг
                 }
                 if (code == 403) {
@@ -198,6 +306,7 @@ public class ControlService extends Service {
                     backoff = Math.min(30000, backoff * 2);
                     continue;
                 }
+                lastPollAt = System.currentTimeMillis();
                 String body = readAll(conn.getInputStream());
                 JSONObject cmd = new JSONObject(body);
                 String id = cmd.optString("id");
@@ -214,6 +323,7 @@ public class ControlService extends Service {
                 sleep(backoff);
                 backoff = Math.min(30000, backoff * 2);
             } finally {
+                current = null;
                 if (conn != null) conn.disconnect();
                 if (lock != null && lock.isHeld()) lock.release();
             }

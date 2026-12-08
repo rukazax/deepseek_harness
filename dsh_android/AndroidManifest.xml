@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="ru.x1o.dsh"
-    android:versionCode="5"
-    android:versionName="1.2.0">
+    android:versionCode="7"
+    android:versionName="1.3.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Foldable-friendly: no telephony/gps/camera requirements, no hardware filters -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
@@ -60,7 +62,33 @@
         <service
             android:name=".ControlService"
             android:exported="false"
-            android:foregroundServiceType="dataSync|mediaProjection" />
+            android:foregroundServiceType="dataSync|mediaProjection|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="long-poll bridge to the owner's server (phone control)" />
+        </service>
+
+        <!-- После перезагрузки и обновления APK служба поднимается сама -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Сторож: раз в 6 часов проверяет, жива ли служба -->
+        <receiver
+            android:name=".ControlWatchdog"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="ru.x1o.dsh.WATCHDOG" />
+            </intent-filter>
+        </receiver>
 
         <!-- Руки агента: жесты, ввод, разбор экрана -->
         <service

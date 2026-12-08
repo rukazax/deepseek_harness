@@ -147,6 +147,18 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (webView != null) webView.onResume();
+        // Автостарт службы управления: Android убивает foreground-службу при агрессивной
+        // экономии батареи, и мост «пропадает». Если владелец включал управление —
+        // поднимаем службу при каждом возврате в приложение.
+        try {
+            boolean autostart = prefs != null
+                    && (prefs.getBoolean("ctrl_autostart", false)
+                        || !prefs.getString("ctrl_token", "").isEmpty());   // миграция: токен уже был
+            if (autostart && !ControlService.isRunning()) {
+                startControl();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -702,7 +714,7 @@ public class MainActivity extends Activity {
                 "Обновить страницу",
                 "Открыть в браузере",
                 "Размер текста",
-                "Управление с сервера",
+                ControlService.isRunning() ? "Управление с сервера · включено" : "Управление с сервера",
                 fullscreen ? "Показать статус-бар" : "Полный экран (без статус-бара)",
                 linksInApp ? "Ссылки: в приложении" : "Ссылки: в браузере",
                 "Скачать обновление",
@@ -818,7 +830,9 @@ public class MainActivity extends Activity {
         boolean notif = NotificationAgent.connected();
         boolean shot = ScreenCapture.ready();
         String token = prefs.getString("ctrl_token", "");
+        boolean auto = prefs.getBoolean("ctrl_autostart", false) || !token.isEmpty();
         return "Служба: " + (ControlService.isRunning() ? "включена" : "выключена") + "\n"
+                + "Автозапуск: " + (auto ? "включён" : "выключен") + "\n"
                 + "Токен: " + (token.isEmpty() ? "не задан" : "задан") + "\n"
                 + "Спец. возможности: " + (a11y ? "включены" : "выключены") + "\n"
                 + "Доступ к уведомлениям: " + (notif ? "есть" : "нет") + "\n"
@@ -842,6 +856,11 @@ public class MainActivity extends Activity {
         tokenField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         box.addView(tokenField);
 
+        box.addView(link("Перезапустить службу", v -> {
+            stopService(new Intent(this, ControlService.class));
+            startControl();
+            toast("Служба перезапущена");
+        }));
         box.addView(link("Разрешить захват экрана", v -> requestProjection()));
         box.addView(link("Специальные возможности", v -> {
             try {
@@ -867,12 +886,14 @@ public class MainActivity extends Activity {
                         toast("Нужен токен");
                         return;
                     }
+                    prefs.edit().putBoolean("ctrl_autostart", true).apply();
                     ensureNotificationPermission();
                     startControl();
                     toast("Управление включено");
                 })
                 .setNegativeButton("Выключить", (d, w) -> {
                     prefs.edit().putString("ctrl_token", "").apply();
+                    prefs.edit().putBoolean("ctrl_autostart", false).apply();
                     stopService(new Intent(this, ControlService.class));
                     toast("Управление выключено");
                 })
