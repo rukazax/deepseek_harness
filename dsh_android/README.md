@@ -10,7 +10,7 @@
 
 | Готовый файл | Скачать |
 |---|---|
-| `dist/dsh-1.6.3.apk` (235 КБ, подписан) | <https://x1o.ru/android/dsh-1.6.3.apk> |
+| `dist/dsh-1.7.0.apk` (235 КБ, подписан) | <https://x1o.ru/android/dsh-1.7.0.apk> |
 | Страница установки | <https://x1o.ru/dsh-app.html> |
 
 ![Внешний экран](docs/screens/outer.png)
@@ -321,3 +321,17 @@ Android 14+ разрешает ровно один `MediaProjection.createVirtua
 
 Диалог закрывается при переходе в системные настройки, чтобы состояние не «залипало»;
 при следующем открытии переключатели показывают актуальные значения.
+
+### 8.10 «Рабочий стол» и VNC — только внешний Chrome (1.7.0)
+
+Кнопка «Рабочий стол» в шапке DSH ведёт на `https://x1o.ru/_auth/auto?k=…&next=/browser/`.
+Внутри WebView этот путь не работает: `/_auth/auto` выдаёт одноразовый cookie, а noVNC требует
+полноценный движок и WebSocket — в WebView страница загружается, но соединения нет.
+
+Правило маршрутизации (`needsChrome`): путь начинается с `/browser`, `/_auth/` или равен `/_auth`
+→ `Intent.ACTION_VIEW` с `setPackage("com.android.chrome")`, фолбэк — системный выбор браузера
+(`FLAG_ACTIVITY_REQUIRE_NON_BROWSER`, чтобы не вернуться в свой WebView).
+
+Дополнительно `android-adapt.js` перехватывает `window.open` для тех же путей и передаёт адрес
+в мост `DshAndroid.openInBrowser(url)` — иначе DSH-кнопка, открывающая окно через JS, терялась
+(WebView создавал пустое окно и оставался на месте).

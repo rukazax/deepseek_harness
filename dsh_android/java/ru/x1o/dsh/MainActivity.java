@@ -629,8 +629,10 @@ public class MainActivity extends Activity {
             openExternal(uri);
             return true;
         }
-        if (path.startsWith("/browser")) {
-            openLinkWindow(uri.toString());
+        if (needsChrome(path)) {
+            // noVNC и одноразовый вход /_auth/auto требуют полноценного движка Chrome:
+            // внутри WebView websockify не поднимается, а редирект «съедается» молча
+            openInChrome(uri);
             return true;
         }
         if (HOST.equals(host)) return false;
@@ -642,7 +644,49 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    /** Ссылки, которые обязаны открываться в системном Chrome, а не внутри WebView. */
+    private boolean needsChrome(String path) {
+        if (path == null) return false;
+        String p = path.toLowerCase(Locale.ROOT);
+        return p.startsWith("/browser") || p.startsWith("/_auth/") || p.equals("/_auth");
+    }
+
+    /**
+     * Открывает ссылку в Chrome. Именно внешний браузер: noVNC требует отдельного
+     * процесса и WebSocket, а /_auth/auto выдаёт одноразовый cookie — в WebView
+     * это ломается (кнопка «Рабочий стол» в шапке DSH).
+     */
+    private void openInChrome(Uri uri) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, uri);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            i.setPackage("com.android.chrome");
+            startActivity(i);
+            return;
+        } catch (Throwable ignored) {
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, uri);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (Build.VERSION.SDK_INT >= 24) {
+                i.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER);   // не наш WebView
+            }
+            startActivity(Intent.createChooser(i, "Открыть в браузере"));
+        } catch (Throwable t) {
+            toast("Не нашёл браузер для этой ссылки");
+        }
+    }
+
     private void openLinkWindow(String url) {
+        try {
+            Uri u = Uri.parse(url);
+            String p = u.getPath() == null ? "" : u.getPath();
+            if (needsChrome(p)) {
+                openInChrome(u);
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
         try {
             Intent i = new Intent(this, LinkActivity.class);
             i.putExtra(LinkActivity.EXTRA_URL, url);
@@ -1617,6 +1661,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String readClipboard() {
             return getClipboardText();
+        }
+
+        /** Открыть ссылку во внешнем Chrome (кнопка «Рабочий стол», /_auth/auto). */
+        @JavascriptInterface
+        public void openInBrowser(final String url) {
+            runOnUiThread(() -> {
+                if (!trustedPage()) return;
+                try {
+                    Uri u = Uri.parse(url);
+                    String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+                    if (!"http".equals(scheme) && !"https".equals(scheme)) return;
+                    openInChrome(u);
+                } catch (Throwable ignored) {
+                }
+            });
         }
 
         @JavascriptInterface

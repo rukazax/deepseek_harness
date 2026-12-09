@@ -166,6 +166,26 @@
     } catch (e2) {}
   }
 
+  /* ------------------------------------------------ 5a. ссылки в Chrome ---- */
+  /* Кнопка «Рабочий стол» в шапке DSH открывает /_auth/auto?…&next=/browser/ через
+     window.open. Внутри WebView noVNC не поднимается (нет WebSocket-движка), поэтому
+     такие ссылки сразу уводим в системный Chrome, не теряя адрес. */
+  (function () {
+    var nativeOpen = window.open;
+    window.open = function (url) {
+      try {
+        if (url && bridge && bridge.openInBrowser) {
+          var u = new URL(String(url), location.href);
+          if (u.origin === location.origin && /^\/(browser|_auth)/i.test(u.pathname)) {
+            bridge.openInBrowser(u.href);
+            return null;
+          }
+        }
+      } catch (e) {}
+      return nativeOpen ? nativeOpen.apply(window, arguments) : null;
+    };
+  })();
+
   /* ------------------------------------------------ 6. тема/размер ------- */
   function parseRgb(color) {
     var m = /rgba?\(([^)]+)\)/.exec(color || '');
