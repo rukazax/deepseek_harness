@@ -95,6 +95,11 @@ public class LinkActivity extends Activity {
                     return;
                 }
                 String name = URLUtil.guessFileName(url, disposition, mime);
+                if (url.toLowerCase().endsWith(".apk") || name.toLowerCase().endsWith(".apk")) {
+                    Toast.makeText(this, "Загружаю " + name + "…", Toast.LENGTH_SHORT).show();
+                    Updater.downloadAndInstall(this, url, name);
+                    return;
+                }
                 DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
                 String cookies = CookieManager.getInstance().getCookie(url);
                 if (cookies != null) req.addRequestHeader("Cookie", cookies);

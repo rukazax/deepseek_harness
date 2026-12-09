@@ -370,3 +370,20 @@ Android 14+ разрешает ровно один `MediaProjection.createVirtua
    «DSH: управление выключено — нажмите, чтобы включить».
 4. `ControlWatchdog.scheduleRetry(context, 2 мин)` — повторная попытка после загрузки.
 5. Захват экрана запрашивается отдельно, когда приложение открыто (кнопка в настройках/уведомлении).
+
+### 8.13 Обновления из приложения (1.8.2)
+
+`Updater` читает статику `https://x1o.ru/android/version.json`
+(`versionCode`, `versionName`, `apk`, `sha256`, `notes`, `notesHtml`, `mandatory`) и умеет:
+
+- **проверять** версию вручную (меню «Обновить приложение») и автоматически — при `onResume`,
+  не чаще раза в сутки (`update_last_check`), с учётом `update_skipped`;
+- **скачивать** APK в `cache/updates` с прогрессом в уведомлении;
+- **ставить** через `PackageInstaller` (тот же путь, что у моста `phone install`),
+  результат — в `InstallResultReceiver`;
+- **предлагать** обновление диалогом: «Обновить» / «Пропустить версию» / «Позже»,
+  для `mandatory: true` кнопки пропуска нет.
+
+Ссылки `*.apk` из чата больше не теряются: `DownloadListener` главного WebView, попапов и
+`LinkActivity` распознаёт APK (по расширению или MIME) и отдаёт его в `Updater`, остальные
+файлы идут через системный `DownloadManager`.

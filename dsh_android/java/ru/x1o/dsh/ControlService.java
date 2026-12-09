@@ -866,29 +866,7 @@ public class ControlService extends Service {
     private String installApk(String path) throws Exception {
         File apk = new File(path == null ? "" : path.trim());
         if (!apk.isFile()) return "нет файла: " + apk.getAbsolutePath();
-        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            return "разрешите «Установка неизвестных приложений» для DSH "
-                    + "(Настройки DSH → пункт появляется после первой попытки)";
-        }
-        PackageInstaller installer = getPackageManager().getPackageInstaller();
-        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
-                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        params.setAppPackageName(getPackageName());
-        int id = installer.createSession(params);
-        try (PackageInstaller.Session session = installer.openSession(id);
-             java.io.FileInputStream in = new java.io.FileInputStream(apk)) {
-            try (java.io.OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
-                byte[] buf = new byte[128 * 1024];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                session.fsync(out);
-            }
-            Intent result = new Intent(ACTION_INSTALL_RESULT).setPackage(getPackageName());
-            PendingIntent pi = PendingIntent.getBroadcast(this, id, result,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
-            session.commit(pi.getIntentSender());
-        }
-        return "сессия установки " + id + " отправлена, подтвердите диалог на телефоне";
+        return Updater.installSync(this, apk);
     }
 
     private boolean installed(String pkg) {

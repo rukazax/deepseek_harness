@@ -165,6 +165,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (webView != null) webView.onResume();
+        maybeCheckUpdates(false);
         maybeAskProjection();
         // Автостарт службы управления: Android убивает foreground-службу при агрессивной
         // экономии батареи, и мост «пропадает». Если владелец включал управление —
@@ -541,6 +542,7 @@ public class MainActivity extends Activity {
                         return true;
                     }
                 });
+                attachDownloadListener(probe);
                 try {
                     WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
                     transport.setWebView(probe);
@@ -558,33 +560,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
-            if (url.startsWith("blob:") || url.startsWith("data:")) {
-                toast("Такие ссылки не скачиваются в приложении");
-                return;
-            }
-            try {
-                String name = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-                String cookies = CookieManager.getInstance().getCookie(url);
-                if (cookies != null) req.addRequestHeader("Cookie", cookies);
-                if (userAgent != null) req.addRequestHeader("User-Agent", userAgent);
-                req.setTitle(name);
-                req.setDescription("Загрузка из DSH");
-                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                if (Build.VERSION.SDK_INT >= 29) {
-                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                } else {
-                    java.io.File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                    req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS,
-                            dir == null ? name : new java.io.File(dir, name).getName());
-                }
-                ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(req);
-                toast("Скачивание: " + name);
-            } catch (Exception e) {
-                toast("Не удалось скачать файл");
-            }
-        });
+        attachDownloadListener(webView);
 
         // Скрытая верхняя панель: свайп вниз от верхней кромки возвращает её.
         webView.setOnTouchListener((v, event) -> {
@@ -627,6 +603,11 @@ public class MainActivity extends Activity {
         }
         if (!"http".equals(scheme) && !"https".equals(scheme)) {
             openExternal(uri);
+            return true;
+        }
+        if (path.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+            toast("Загружаю APK…");
+            Updater.downloadAndInstall(this, uri.toString(), "dsh.apk");
             return true;
         }
         if (needsChrome(path)) {
@@ -697,6 +678,45 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             openExternal(Uri.parse(url));
         }
+    }
+
+    /** Скачивание: APK — сразу в установщик, остальное — системным DownloadManager. */
+    private void attachDownloadListener(final WebView view) {
+        view.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+            if (url.startsWith("blob:") || url.startsWith("data:")) {
+                toast("Такие ссылки не скачиваются в приложении");
+                return;
+            }
+            String name = URLUtil.guessFileName(url, contentDisposition, mimeType);
+            boolean isApk = url.toLowerCase(Locale.ROOT).endsWith(".apk")
+                    || name.toLowerCase(Locale.ROOT).endsWith(".apk")
+                    || (mimeType != null && mimeType.contains("android.package"));
+            if (isApk) {
+                toast("Загружаю " + name + "…");
+                Updater.downloadAndInstall(this, url, name);
+                return;
+            }
+            try {
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                String cookies = CookieManager.getInstance().getCookie(url);
+                if (cookies != null) req.addRequestHeader("Cookie", cookies);
+                if (userAgent != null) req.addRequestHeader("User-Agent", userAgent);
+                req.setTitle(name);
+                req.setDescription("Загрузка из DSH");
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                } else {
+                    java.io.File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS,
+                            dir == null ? name : new java.io.File(dir, name).getName());
+                }
+                ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(req);
+                toast("Скачивание: " + name);
+            } catch (Exception e) {
+                toast("Не удалось скачать файл");
+            }
+        });
     }
 
     private void injectAdaptation() {
@@ -841,7 +861,7 @@ public class MainActivity extends Activity {
                 ControlService.isRunning() ? "Управление с сервера · включено" : "Управление с сервера",
                 fullscreen ? "Показать статус-бар" : "Полный экран (без статус-бара)",
                 linksInApp ? "Ссылки: в приложении" : "Ссылки: в браузере",
-                "Скачать обновление",
+                "Обновить приложение",
                 barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
                 "О приложении"
         };
@@ -873,7 +893,7 @@ public class MainActivity extends Activity {
                             toast(linksInApp ? "Ссылки открываются в приложении" : "Ссылки открываются в браузере");
                             break;
                         case 6:
-                            openExternal(Uri.parse("https://x1o.ru/dsh-app.html"));
+                            maybeCheckUpdates(true);
                             break;
                         case 7:
                             setBarVisible(!barVisible);
@@ -1337,6 +1357,76 @@ public class MainActivity extends Activity {
                 .create();
         holder[0] = dialog;
         dialog.show();
+    }
+
+    // ------------------------------------------------------------------ обновления
+
+    /** Проверка манифеста версии: вручную — всегда, автоматически — не чаще раза в сутки. */
+    private void maybeCheckUpdates(final boolean manual) {
+        long last = prefs.getLong("update_last_check", 0L);
+        if (!manual && System.currentTimeMillis() - last < 24L * 60L * 60L * 1000L) return;
+        prefs.edit().putLong("update_last_check", System.currentTimeMillis()).apply();
+        if (manual) toast("Проверяю обновления…");
+        new Thread(() -> {
+            try {
+                org.json.JSONObject m = Updater.fetch();
+                int remote = m.optInt("versionCode", 0);
+                int current = Updater.currentVersionCode(this);
+                int skipped = prefs.getInt("update_skipped", 0);
+                if (remote <= current) {
+                    if (manual) runOnUiThread(() -> toast("У вас последняя версия " + AppInfo.VERSION));
+                    return;
+                }
+                if (!manual && remote == skipped) return;
+                runOnUiThread(() -> showUpdateDialog(m));
+            } catch (Throwable t) {
+                if (manual) runOnUiThread(() -> toast("Не удалось проверить: " + t.getMessage()));
+            }
+        }, "dsh-check").start();
+    }
+
+    private void showUpdateDialog(final org.json.JSONObject m) {
+        final int code = m.optInt("versionCode", 0);
+        final String name = m.optString("versionName", String.valueOf(code));
+        final String apk = m.optString("apk", "");
+        final boolean mandatory = m.optBoolean("mandatory", false);
+        CharSequence text = m.optString("notesHtml", "");
+        if (text.length() > 0) {
+            text = android.text.Html.fromHtml(text.toString(), android.text.Html.FROM_HTML_MODE_LEGACY);
+        } else {
+            StringBuilder sb = new StringBuilder();
+            org.json.JSONArray notes = m.optJSONArray("notes");
+            if (notes != null) {
+                for (int i = 0; i < notes.length(); i++) {
+                    sb.append("• ").append(notes.optString(i)).append('\n');
+                }
+            }
+            text = sb.length() == 0 ? "Новая версия приложения." : sb.toString();
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle("Доступно обновление " + name)
+                .setMessage(text)
+                .setPositiveButton("Обновить", (d, w) -> {
+                    if (apk.isEmpty()) {
+                        toast("В манифесте нет ссылки на APK");
+                        return;
+                    }
+                    if (!Updater.canInstall(this)) {
+                        toast("Разрешите «Установка неизвестных приложений» для DSH");
+                        Updater.openInstallSettings(this);
+                        return;
+                    }
+                    Updater.downloadAndInstall(this, apk, "dsh-" + name + ".apk");
+                    toast("Загрузка обновления пошла — подтвердите установку");
+                })
+                .setNegativeButton("Позже", null);
+        if (!mandatory) {
+            b.setNeutralButton("Пропустить версию", (d, w) -> {
+                Updater.skip(this, code);
+                toast("Версия " + name + " пропущена");
+            });
+        }
+        b.show();
     }
 
     /** Вставка из системного буфера в поле: coerceToText работает и с content-URI. */
