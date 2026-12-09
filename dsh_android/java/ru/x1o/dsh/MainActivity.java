@@ -1139,7 +1139,34 @@ public class MainActivity extends Activity {
         tokenField.setHint("Токен из сообщения «DSH: управление»");
         tokenField.setText(prefs.getString("ctrl_token", ""));
         tokenField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        box.addView(tokenField);
+        // обычное поле: выделение и контекстное меню «Вставить» должны работать всегда
+        tokenField.setTextIsSelectable(true);
+        tokenField.setLongClickable(true);
+        tokenField.setFocusableInTouchMode(true);
+        tokenField.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        tokenField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+
+        LinearLayout tokenRow = new LinearLayout(this);
+        tokenRow.setOrientation(LinearLayout.HORIZONTAL);
+        tokenRow.setGravity(Gravity.CENTER_VERTICAL);
+        tokenRow.addView(tokenField, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // на MagicOS long-press в диалоге иногда не показывает «Вставить» — даём кнопку
+        TextView pasteBtn = new TextView(this);
+        pasteBtn.setText("Вставить");
+        pasteBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        pasteBtn.setGravity(Gravity.CENTER);
+        pasteBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
+        pasteBtn.setTextColor(darkTheme ? Color.parseColor("#E7E9EC") : Color.parseColor("#2F333B"));
+        pasteBtn.setBackground(settingsChip(darkTheme));
+        pasteBtn.setOnClickListener(v -> pasteInto(tokenField));
+        LinearLayout.LayoutParams pasteLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pasteLp.leftMargin = dp(8);
+        tokenRow.addView(pasteBtn, pasteLp);
+        box.addView(tokenRow);
 
         final AlertDialog[] holder = new AlertDialog[1];
 
@@ -1307,6 +1334,30 @@ public class MainActivity extends Activity {
                 .create();
         holder[0] = dialog;
         dialog.show();
+    }
+
+    /** Вставка из системного буфера в поле: coerceToText работает и с content-URI. */
+    private void pasteInto(EditText field) {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null
+                    || cm.getPrimaryClip().getItemCount() == 0) {
+                toast("Буфер пуст");
+                return;
+            }
+            CharSequence text = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            String value = text == null ? "" : text.toString().trim();
+            if (value.isEmpty()) {
+                toast("Буфер пуст");
+                return;
+            }
+            field.setText(value);
+            field.setSelection(value.length());
+            toast("Вставлено из буфера");
+        } catch (Throwable t) {
+            toast("Не удалось прочитать буфер");
+        }
     }
 
     /** Закрывает диалог, если он ещё открыт (переключатели уводят в системные настройки). */
