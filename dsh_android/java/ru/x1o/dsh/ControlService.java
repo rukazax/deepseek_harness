@@ -13,6 +13,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.net.ConnectivityManager;
@@ -64,6 +65,7 @@ public class ControlService extends Service {
     public static final int NOTIF_ID = 4211;
     public static final String ACTION_START = "ru.x1o.dsh.CONTROL_START";
     public static final String ACTION_STOP = "ru.x1o.dsh.CONTROL_STOP";
+    public static final String ACTION_INSTALL_RESULT = "ru.x1o.dsh.INSTALL_RESULT";
 
     private static volatile ControlService instance;
     private volatile boolean running = false;
@@ -414,6 +416,8 @@ public class ControlService extends Service {
             o.put("a11y", AccessibilityAgent.get() != null);
             o.put("notif", NotificationAgent.connected());
             o.put("shot", ScreenCapture.ready());
+            int inst = getSharedPreferences("dsh", Context.MODE_PRIVATE).getInt("install_status", -99);
+            if (inst != -99) o.put("install", inst);
         } catch (Throwable ignored) {
         }
         return o;
@@ -610,6 +614,34 @@ public class ControlService extends Service {
                     res.put("image", Base64.encodeToString(png, Base64.NO_WRAP));
                     break;
                 }
+                case "push": {
+                    String path = a.optString("path").trim();
+                    String b64 = a.optString("data");
+                    if (path.isEmpty() || b64.isEmpty()) {
+                        res.put("ok", false);
+                        res.put("error", "нужны path и data(base64)");
+                        break;
+                    }
+                    File out = new File(path);
+                    File parent = out.getParentFile();
+                    if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                        res.put("ok", false);
+                        res.put("error", "не создать каталог: " + parent);
+                        break;
+                    }
+                    byte[] bytes = Base64.decode(b64, Base64.NO_WRAP);
+                    try (java.io.FileOutputStream os = new java.io.FileOutputStream(out)) {
+                        os.write(bytes);
+                    }
+                    res.put("ok", true);
+                    res.put("data", fileInfo(out, false));
+                    break;
+                }
+                case "install": {
+                    res.put("ok", true);
+                    res.put("data", installApk(a.optString("path")));
+                    break;
+                }
                 case "shell": {
                     res.put("ok", false);
                     res.put("error", "ADB-shell недоступен: телефон за NAT, нужен туннель или Wi-Fi с ПК");
@@ -760,6 +792,39 @@ public class ControlService extends Service {
         StringBuilder sb = new StringBuilder();
         for (byte b : md.digest()) sb.append(String.format("%02x", b));
         return sb.toString();
+    }
+
+    /**
+     * Ставит APK через PackageInstaller: файл копируется в сессию, дальше система
+     * показывает обычный диалог установки. Нужно «Установка неизвестных приложений»
+     * для DSH — иначе вернём понятную ошибку.
+     */
+    private String installApk(String path) throws Exception {
+        File apk = new File(path == null ? "" : path.trim());
+        if (!apk.isFile()) return "нет файла: " + apk.getAbsolutePath();
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            return "разрешите «Установка неизвестных приложений» для DSH "
+                    + "(Настройки DSH → пункт появляется после первой попытки)";
+        }
+        PackageInstaller installer = getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(getPackageName());
+        int id = installer.createSession(params);
+        try (PackageInstaller.Session session = installer.openSession(id);
+             java.io.FileInputStream in = new java.io.FileInputStream(apk)) {
+            try (java.io.OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
+                byte[] buf = new byte[128 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                session.fsync(out);
+            }
+            Intent result = new Intent(ACTION_INSTALL_RESULT).setPackage(getPackageName());
+            PendingIntent pi = PendingIntent.getBroadcast(this, id, result,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+            session.commit(pi.getIntentSender());
+        }
+        return "сессия установки " + id + " отправлена, подтвердите диалог на телефоне";
     }
 
     private boolean installed(String pkg) {
