@@ -646,9 +646,12 @@ public class MainActivity extends Activity {
 
     /** Ссылки, которые обязаны открываться в системном Chrome, а не внутри WebView. */
     private boolean needsChrome(String path) {
+        // 1.8.1: noVNC собран без ES-модулей (/browser/viewer.html) и работает в WebView,
+        // поэтому /browser/* оставляем внутри приложения. Но одноразовый вход /_auth/auto
+        // в WebView бесполезен (cookie выдаётся редиректом и «съедается») — такие ссылки
+        // по-прежнему уходят во внешний Chrome.
         if (path == null) return false;
-        String p = path.toLowerCase(Locale.ROOT);
-        return p.startsWith("/browser") || p.startsWith("/_auth/") || p.equals("/_auth");
+        return path.toLowerCase(Locale.ROOT).startsWith("/_auth");
     }
 
     /**
