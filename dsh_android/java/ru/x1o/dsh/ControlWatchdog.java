@@ -36,6 +36,17 @@ public class ControlWatchdog extends BroadcastReceiver {
         }
     }
 
+    /** Одна повторная попытка через delayMs (после загрузки системы). */
+    public static void scheduleRetry(Context context, long delayMs) {
+        try {
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            am.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delayMs, pending(context));
+        } catch (Throwable t) {
+            Log.w(TAG, "retry schedule failed: " + t);
+        }
+    }
+
     public static void cancel(Context context) {
         try {
             AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);

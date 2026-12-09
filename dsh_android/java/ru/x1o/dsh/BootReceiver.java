@@ -35,10 +35,19 @@ public class BootReceiver extends BroadcastReceiver {
             ControlWatchdog.schedule(context);
             if (!autostart) return;
 
-            Intent service = new Intent(context, ControlService.class);
-            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service);
-            else context.startService(service);
-            Log.i(TAG, "control service started after " + action);
+            // after boot: только dataSync, без mediaProjection — иначе Android 15/16
+            // отклоняет запуск foreground-службы и мост молча пропадает
+            Intent service = new Intent(context, ControlService.class)
+                    .putExtra(ControlService.EXTRA_BOOT, true);
+            try {
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service);
+                else context.startService(service);
+                Log.i(TAG, "control service started after " + action);
+            } catch (Throwable t) {
+                Log.w(TAG, "boot start rejected: " + t);
+            }
+            // страховка: одна повторная попытка через 2 минуты (система бывает занята)
+            ControlWatchdog.scheduleRetry(context, 2L * 60L * 1000L);
         } catch (Throwable t) {
             Log.w(TAG, "boot start failed: " + t);
         }

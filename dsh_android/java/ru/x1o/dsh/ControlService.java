@@ -66,11 +66,13 @@ public class ControlService extends Service {
     public static final String ACTION_START = "ru.x1o.dsh.CONTROL_START";
     public static final String ACTION_STOP = "ru.x1o.dsh.CONTROL_STOP";
     public static final String ACTION_INSTALL_RESULT = "ru.x1o.dsh.INSTALL_RESULT";
+    public static final String EXTRA_BOOT = "control_boot";
 
     private static volatile ControlService instance;
     private volatile boolean running = false;
     private Thread worker;
     private volatile long lastPollAt = 0L;
+    private long bootAt = 0L;
     private volatile HttpURLConnection current;
     private ConnectivityManager.NetworkCallback networkCallback;
     private Handler watchdog;
@@ -102,7 +104,9 @@ public class ControlService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        startForegroundSafely();
+        boolean boot = intent != null && intent.getBooleanExtra(EXTRA_BOOT, false);
+        if (boot) bootAt = System.currentTimeMillis();
+        startForegroundSafely(boot);
         ControlWatchdog.cancel(this);
         registerNetwork();
         startThreadWatchdog();
@@ -152,36 +156,80 @@ public class ControlService extends Service {
      * по цепочке. Исключение при старте из фона (после BOOT_COMPLETED) тоже
      * ловим: служба останется жить с тем типом, который система разрешила.
      */
-    private void startForegroundSafely() {
+    /**
+     * Запуск foreground-службы с явным типом.
+     *
+     * После перезагрузки Android 15/16 запрещает поднимать FGS с типом mediaProjection
+     * (токен проекции всё равно недействителен), а вызов без типа наследует ВСЕ типы из
+     * манифеста и падает так же — из-за этого служба молча не стартовала и мост пропадал.
+     * Поэтому при старте из BOOT_COMPLETED берём только dataSync (и specialUse как запас),
+     * а проекцию запрашиваем отдельно, когда приложение открыто.
+     */
+    private void startForegroundSafely(boolean boot) {
         Notification n = buildNotification("Ожидание команд");
-        int[] types;
-        if (Build.VERSION.SDK_INT >= 34) {
-            types = new int[]{
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                            | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                            | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                            | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-                    0
-            };
-        } else if (Build.VERSION.SDK_INT >= 29) {
-            types = new int[]{
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                            | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-                    0
-            };
-        } else {
-            types = new int[]{0};
-        }
-        for (int type : types) {
+        for (int type : foregroundTypes(boot)) {
             try {
-                if (type == 0) startForeground(NOTIF_ID, n);
-                else startForeground(NOTIF_ID, n, type);
+                if (type > 0) startForeground(NOTIF_ID, n, type);
+                else startForeground(NOTIF_ID, n);
+                logFgs("started type=" + type + (boot ? " boot" : ""));
                 return;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                logFgs("startForeground type=" + type + (boot ? " boot" : "") + " failed: " + t);
             }
+        }
+        logFgs("all foreground types failed" + (boot ? " at boot" : ""));
+        notifyManualRecovery();
+        stopSelf();
+    }
+
+    private int[] foregroundTypes(boolean boot) {
+        int dataSync = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+        int special = Build.VERSION.SDK_INT >= 34
+                ? android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;
+        int projection = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+        if (Build.VERSION.SDK_INT < 29) return new int[]{0};
+        if (boot) {
+            return special > 0
+                    ? new int[]{dataSync, dataSync | special}
+                    : new int[]{dataSync};
+        }
+        if (special > 0) {
+            return new int[]{dataSync | projection | special, dataSync | projection,
+                    dataSync | special, dataSync};
+        }
+        return new int[]{dataSync | projection, dataSync};
+    }
+
+    /** Пишем отказы в файл: без этого «служба не поднялась» выглядело как тишина. */
+    private void logFgs(String line) {
+        String text = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+                .format(new java.util.Date()) + " " + line + "\n";
+        Log.w(TAG, "FGS " + line);
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(
+                new File(getFilesDir(), "fgs.log"), true)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Если старт не удался — обычное уведомление, по нажатию приложение поднимет службу. */
+    private void notifyManualRecovery() {
+        try {
+            Intent open = new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pi = PendingIntent.getActivity(this, 5, open,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, CHANNEL)
+                    : new Notification.Builder(this);
+            b.setContentTitle("DSH: управление выключено")
+                    .setContentText("Нажмите, чтобы включить мост заново")
+                    .setSmallIcon(android.R.drawable.stat_notify_sync)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true);
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(NOTIF_ID + 1, b.build());
+        } catch (Throwable ignored) {
         }
     }
 
@@ -416,6 +464,7 @@ public class ControlService extends Service {
             o.put("a11y", AccessibilityAgent.get() != null);
             o.put("notif", NotificationAgent.connected());
             o.put("shot", ScreenCapture.ready());
+            o.put("boot_at", bootAt);
             int inst = getSharedPreferences("dsh", Context.MODE_PRIVATE).getInt("install_status", -99);
             if (inst != -99) o.put("install", inst);
         } catch (Throwable ignored) {
@@ -640,6 +689,21 @@ public class ControlService extends Service {
                 case "install": {
                     res.put("ok", true);
                     res.put("data", installApk(a.optString("path")));
+                    break;
+                }
+                case "diag": {
+                    StringBuilder sb = new StringBuilder();
+                    try (java.io.FileInputStream in = new java.io.FileInputStream(
+                            new File(getFilesDir(), "fgs.log"))) {
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) sb.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                    } catch (Throwable ignored) {
+                    }
+                    String text = sb.toString();
+                    if (text.length() > 4000) text = text.substring(text.length() - 4000);
+                    res.put("ok", true);
+                    res.put("data", text.isEmpty() ? "журнал пуст" : text);
                     break;
                 }
                 case "shell": {
