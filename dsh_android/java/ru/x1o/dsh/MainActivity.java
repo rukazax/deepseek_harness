@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppLog.i("activity", "onCreate");
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         barVisible = prefs.getBoolean("bar", false);   // по умолчанию экран без шапки
         zoomMode = prefs.getInt("zoom", -1);
@@ -155,6 +156,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        AppLog.i("activity", "onPause");
         if (webView != null) {
             webView.onPause();
             CookieManager.getInstance().flush();
@@ -164,6 +166,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        AppLog.i("activity", "onResume");
         if (webView != null) webView.onResume();
         maybeCheckUpdates(false);
         showFirstRunHint();
@@ -474,6 +477,8 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
+                    AppLog.e("webview", "error " + error.getErrorCode() + " " + error.getDescription()
+                            + " url=" + request.getUrl());
                     showError();
                 }
             }
@@ -523,6 +528,14 @@ public class MainActivity extends Activity {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
                 request.deny();
+            }
+
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                if (m != null && m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                    AppLog.w("js", m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
+                }
+                return false;
             }
 
             @Override
@@ -1241,6 +1254,11 @@ public class MainActivity extends Activity {
             }
         });
 
+        box.addView(link("Журнал: поделиться — " + AppLog.describe(), v -> shareLogs()));
+        box.addView(link("Журнал: очистить", v -> {
+            AppLog.clear();
+            toast("Журнал очищен");
+        }));
         box.addView(link("Автозапуск в Honor (настройки)", v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -1401,6 +1419,27 @@ public class MainActivity extends Activity {
                 if (!prefs.getBoolean("bar", false)) setBarVisible(false);
             }, 5000);
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** Отдаёт журнал в шаринг (и копию в «Загрузки»). */
+    private void shareLogs() {
+        try {
+            java.io.File f = AppLog.export();
+            Uri uri = Updater.saveToDownloads(this, f, "text/plain");
+            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "DSH logs " + AppInfo.VERSION);
+            if (uri != null) {
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } else {
+                send.putExtra(Intent.EXTRA_TEXT, "файл: " + f.getAbsolutePath());
+            }
+            AppLog.i("log", "share " + f.getName() + " " + f.length() + "B");
+            startActivity(Intent.createChooser(send, "Поделиться журналом"));
+        } catch (Throwable t) {
+            AppLog.e("log", "share failed", t);
+            toast("Не удалось поделиться журналом");
         }
     }
 

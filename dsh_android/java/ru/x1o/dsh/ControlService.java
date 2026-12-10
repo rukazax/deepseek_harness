@@ -106,6 +106,7 @@ public class ControlService extends Service {
         }
         boolean boot = intent != null && intent.getBooleanExtra(EXTRA_BOOT, false);
         if (boot) bootAt = System.currentTimeMillis();
+        AppLog.i("service", "start boot=" + boot + " running=" + running);
         startForegroundSafely(boot);
         ControlWatchdog.cancel(this);
         registerNetwork();
@@ -131,6 +132,7 @@ public class ControlService extends Service {
         } catch (Throwable ignored) {
         }
         networkCallback = null;
+        AppLog.i("service", "stop, hadToken=" + !token().isEmpty());
         boolean hadToken = !token().isEmpty();
         stopForeground(true);
         if (hadToken) ControlWatchdog.schedule(this);   // страховка на случай выгрузки
@@ -202,6 +204,7 @@ public class ControlService extends Service {
 
     /** Пишем отказы в файл: без этого «служба не поднялась» выглядело как тишина. */
     private void logFgs(String line) {
+        AppLog.w("fgs", line);
         String text = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
                 .format(new java.util.Date()) + " " + line + "\n";
         Log.w(TAG, "FGS " + line);
@@ -371,7 +374,9 @@ public class ControlService extends Service {
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(70000);
                 current = conn;
+                long t0 = System.currentTimeMillis();
                 int code = conn.getResponseCode();
+                AppLog.i("bridge", "GET /poll code=" + code + " " + (System.currentTimeMillis() - t0) + "ms");
                 backoff = 2000;
                 if (code == 204) {
                     lastPollAt = System.currentTimeMillis();
@@ -394,6 +399,7 @@ public class ControlService extends Service {
                 String name = cmd.optString("cmd");
                 JSONObject args = cmd.optJSONObject("args");
                 updateNotification("Команда: " + name);
+                AppLog.i("cmd", name);
                 JSONObject result = execute(name, args == null ? new JSONObject() : args);
                 result.put("id", id);
                 post(tok, result);
@@ -427,9 +433,10 @@ public class ControlService extends Service {
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(payload);
             }
-            conn.getResponseCode();
+            int code = conn.getResponseCode();
+            AppLog.i("bridge", "POST /result code=" + code);
         } catch (Throwable t) {
-            Log.w(TAG, "result post failed: " + t);
+            AppLog.e("bridge", "result post failed", t);
         } finally {
             if (conn != null) conn.disconnect();
         }

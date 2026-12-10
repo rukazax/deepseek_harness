@@ -246,6 +246,7 @@ public class LinkActivity extends Activity {
             title.setText(String.valueOf(Uri.parse(url).getHost()));
         } catch (Throwable ignored) {
         }
+        AppLog.i("vnc", "open " + url);
         web.loadUrl(url);
     }
 
@@ -275,6 +276,7 @@ public class LinkActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        AppLog.i("vnc", "close");
         if (web != null) {
             web.removeJavascriptInterface("DshClipboard");
             web.removeJavascriptInterface("DshTopInset");

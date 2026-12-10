@@ -97,10 +97,12 @@ public final class Updater {
             try {
                 File apk = download(app, url, label);
                 notify(app, "Установка " + label, "Открываю системный диалог…", 100, false, null);
+                AppLog.i("update", "downloaded " + apk.getName() + " " + apk.length() + "B");
                 String result = installSync(app, apk);
+                AppLog.i("update", "install: " + result);
                 notify(app, "DSH: установка", result, 0, true, null);
             } catch (Throwable t) {
-                Log.w(TAG, "update failed", t);
+                AppLog.e("update", "download/install failed", t);
                 notify(app, "DSH: обновление не удалось", String.valueOf(t.getMessage()), 0, true, null);
             }
         }, "dsh-update").start();
@@ -180,6 +182,7 @@ public final class Updater {
                 return "разрешите «Установка неизвестных приложений» для DSH";
             }
             String viaView = installViaView(ctx, apk);
+            AppLog.i("install", "viaView=" + (viaView != null ? viaView : "fallback"));
             if (viaView != null) return viaView;
             PackageInstaller installer = ctx.getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
@@ -228,6 +231,32 @@ public final class Updater {
             if (content != null) b.setContentIntent(content);
             nm.notify(NOTIF_ID, b.build());
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** Копия файла в общие «Загрузки» (MediaStore) — наружу отдаём content://. */
+    public static Uri saveToDownloads(Context ctx, File src, String mime) {
+        try {
+            if (Build.VERSION.SDK_INT < 29) return null;
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, src.getName());
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_DOWNLOADS);
+            Uri uri = ctx.getContentResolver().insert(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) return null;
+            try (java.io.OutputStream out = ctx.getContentResolver().openOutputStream(uri);
+                 java.io.InputStream in = new java.io.FileInputStream(src)) {
+                if (out == null) return null;
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            return uri;
+        } catch (Throwable t) {
+            Log.w(TAG, "saveToDownloads failed: " + t);
+            return null;
         }
     }
 
