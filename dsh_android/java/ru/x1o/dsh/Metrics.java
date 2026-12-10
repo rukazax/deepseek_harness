@@ -113,6 +113,8 @@ public final class Metrics {
         } catch (Throwable ignored) {
         }
 
+        if ("-".equals(cpu)) cpu = "0.0";
+        if (rx < 0) { rx = 0; tx = 0; }
         String line = "pss=" + pssKb + "KB cpu=" + cpu + "% rx=" + rx + "B tx=" + tx + "B batt="
                 + level + "% temp=" + (Float.isNaN(temp) ? "-" : String.format(java.util.Locale.US, "%.1f", temp))
                 + "C screen=" + (isScreenOn(ctx) ? "on" : "off");

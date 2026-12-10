@@ -10,6 +10,9 @@ public class DshApp extends Application {
     public void onCreate() {
         super.onCreate();
         AppLog.init(this);
+        // после перезапуска процесса токен MediaProjection недействителен —
+        // разрешаем приложению снова спросить разрешение на захват экрана
+        getSharedPreferences("dsh", MODE_PRIVATE).edit().putLong("proj_asked_at", 0L).apply();
         Metrics.start(this);
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, ex) -> {

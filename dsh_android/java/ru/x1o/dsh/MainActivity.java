@@ -1109,20 +1109,22 @@ public class MainActivity extends Activity {
         final String safe = paths.replace("\\", "\\\\").replace("'", "\\'");
         webView.postDelayed(() -> {
             if (webView == null) return;
-            String js = "(function(){var text='" + safe + " ';"
+            String js = "(function(){var text='" + safe + " ';var res='';"
                     + "var el=document.querySelector('[contenteditable=\"true\"]')"
                     + "||document.querySelector('[role=\"textbox\"]')"
                     + "||document.querySelector('textarea');"
                     + "if(!el) return 'no-composer';"
                     + "try{el.focus();}catch(e){}"
-                    + "var ok=false;try{ok=document.execCommand('insertText',false,text);}catch(e){}"
+                    + "try{var sel=window.getSelection();var r=document.createRange();"
+                    + "r.selectNodeContents(el);r.collapse(false);sel.removeAllRanges();sel.addRange(r);}catch(e){}"
+                    + "var ok=false;try{ok=document.execCommand('insertText',false,text);}catch(e){res='exc:'+e;}"
                     + "var val=(el.innerText||el.value||'');"
                     + "if(!ok || val.indexOf('" + safe + "')<0){"
                     + "if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){el.value=(el.value||'')+text;}"
                     + "else{el.innerText=(el.innerText||'')+text;}"
                     + "try{el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));}catch(e){}}"
                     + "var now=(el.innerText||el.value||'');"
-                    + "return now.indexOf('" + safe + "')>=0 ? 'ok' : 'clipboard';})()";
+                    + "return (now.indexOf('" + safe + "')>=0 ? 'ok' : 'clipboard')+':'+ok+':'+res;})()";
             webView.evaluateJavascript(js, v -> {
                 AppLog.i("share", "path hint " + v);
                 if (v != null && v.contains("ok")) {
