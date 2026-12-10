@@ -1148,21 +1148,35 @@ public class MainActivity extends Activity {
 
     /** Диалог подключения телефона к мосту x1o.ru (паринг токеном). */
     private void showControlDialog() {
+        final String token = prefs.getString("ctrl_token", "");
+        final boolean safOn = !prefs.getString("saf_tree", "").isEmpty();
+        final boolean allFiles = allFilesGranted();
+
+        // локальное состояние: меняется переключателями, применяется только «Сохранить»
+        final boolean[] stService = {ControlService.isRunning() || !token.isEmpty()};
+        final boolean[] stBattery = {ignoresBattery()};
+        final boolean[] stOverlay = {Settings.canDrawOverlays(this)};
+        final boolean[] stA11y = {AccessibilityAgent.get() != null};
+        final boolean[] stNotif = {NotificationAgent.connected()};
+        final boolean[] stShot = {ScreenCapture.ready()};
+        final boolean[] stFiles = {allFiles};
+        final boolean[] stSaf = {safOn};
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(4), dp(20), dp(4));
 
-        TextView status = new TextView(this);
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        status.setTextColor(darkTheme ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
-        status.setText("Версия " + AppInfo.VERSION + " · устройство " + Build.MODEL);
-        box.addView(status);
+        TextView hint = new TextView(this);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        hint.setTextColor(darkTheme ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
+        hint.setText("Переключайте пункты и нажмите «Сохранить» — диалог не закроется. Версия "
+                + AppInfo.VERSION);
+        box.addView(hint);
 
         final EditText tokenField = new EditText(this);
         tokenField.setHint("Токен из сообщения «DSH: управление»");
-        tokenField.setText(prefs.getString("ctrl_token", ""));
+        tokenField.setText(token);
         tokenField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        // обычное поле: выделение и контекстное меню «Вставить» должны работать всегда
         tokenField.setTextIsSelectable(true);
         tokenField.setLongClickable(true);
         tokenField.setFocusableInTouchMode(true);
@@ -1176,7 +1190,6 @@ public class MainActivity extends Activity {
         tokenRow.addView(tokenField, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // на MagicOS long-press в диалоге иногда не показывает «Вставить» — даём кнопку
         TextView pasteBtn = new TextView(this);
         pasteBtn.setText("Вставить");
         pasteBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -1191,142 +1204,45 @@ public class MainActivity extends Activity {
         tokenRow.addView(pasteBtn, pasteLp);
         box.addView(tokenRow);
 
-        final AlertDialog[] holder = new AlertDialog[1];
+        final java.util.List<android.widget.Switch> switches = new java.util.ArrayList<>();
 
-        // 1. Сама служба
-        box.addView(switchRow("Служба управления",
-                ControlService.isRunning() ? "работает, телефон на связи" : "выключена — команды не приходят",
-                ControlService.isRunning(), (btn, on) -> {
-                    if (on) {
-                        prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim())
-                                .putBoolean("ctrl_autostart", true).apply();
-                        if (prefs.getString("ctrl_token", "").isEmpty()) {
-                            toast("Сначала вставьте токен в поле выше");
-                            dismissQuietly(holder);
-                            return;
-                        }
-                        ensureNotificationPermission();
-                        startControl();
-                        toast("Управление включено");
-                    } else {
-                        prefs.edit().putBoolean("ctrl_autostart", false).apply();
-                        stopService(new Intent(this, ControlService.class));
-                        toast("Управление выключено");
-                    }
-                    dismissQuietly(holder);
-                }));
+        final android.widget.Switch service = addSwitchRow(box, switches, "Служба управления",
+                "мост с сервером: команды, скриншоты, файлы", stService[0],
+                (b, on) -> stService[0] = on);
+        final android.widget.Switch battery = addSwitchRow(box, switches, "Не экономить батарею",
+                "без этого MagicOS выгружает службу", stBattery[0], (b, on) -> stBattery[0] = on);
+        final android.widget.Switch overlay = addSwitchRow(box, switches, "Поверх других приложений",
+                "нужно, чтобы открывать приложения с сервера", stOverlay[0],
+                (b, on) -> stOverlay[0] = on);
+        final android.widget.Switch a11y = addSwitchRow(box, switches, "Специальные возможности",
+                "жесты, ввод текста, разбор экрана", stA11y[0], (b, on) -> stA11y[0] = on);
+        final android.widget.Switch notif = addSwitchRow(box, switches, "Доступ к уведомлениям",
+                "чтение и сброс уведомлений", stNotif[0], (b, on) -> stNotif[0] = on);
+        final android.widget.Switch shot = addSwitchRow(box, switches, "Захват экрана",
+                "скриншоты по команде phone shot", stShot[0], (b, on) -> stShot[0] = on);
+        final android.widget.Switch files = addSwitchRow(box, switches, "Все файлы",
+                "прямое чтение filehash/pull", stFiles[0], (b, on) -> stFiles[0] = on);
+        final android.widget.Switch saf = addSwitchRow(box, switches, "Папка для файлов (SAF)",
+                "альтернатива «Все файлы» без широкого доступа", stSaf[0],
+                (b, on) -> stSaf[0] = on);
 
-        // 2. Honor: экономия батареи
-        box.addView(switchRow("Не экономить батарею",
-                ignoresBattery() ? "система не выгружает службу" : "MagicOS выгрузит службу — включите",
-                ignoresBattery(), (btn, on) -> {
-                    dismissQuietly(holder);
-                    if (on) askIgnoreBattery();
-                    else {
-                        try {
-                            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-                        } catch (Throwable t) {
-                            toast("Раздел не открылся");
-                        }
-                    }
-                }));
+        // мастер-переключатель: включает/выключает все пункты, диалог остаётся открытым
+        final android.widget.Switch master = addSwitchRow(box, switches, "Включить все",
+                "сразу включить все пункты выше", false, (b, on) -> {
+                });
+        master.setOnCheckedChangeListener((b, on) -> {
+            for (android.widget.Switch sw : switches) {
+                if (sw != master) sw.setChecked(on);
+            }
+        });
 
-        // 3. Поверх других приложений (нужно для запуска приложений из фона)
-        boolean overlay = Settings.canDrawOverlays(this);
-        box.addView(switchRow("Поверх других приложений",
-                overlay ? "разрешено — phone open работает в фоне" : "нужно, чтобы открывать приложения с сервера",
-                overlay, (btn, on) -> {
-                    dismissQuietly(holder);
-                    try {
-                        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:" + getPackageName())));
-                    } catch (Throwable t) {
-                        toast("Раздел не открылся");
-                    }
-                }));
-
-        // 4. Специальные возможности
-        boolean a11y = AccessibilityAgent.get() != null;
-        box.addView(switchRow("Специальные возможности",
-                a11y ? "включены — жесты и ввод работают" : "выключены — tap/swipe/text не работают",
-                a11y, (btn, on) -> {
-                    dismissQuietly(holder);
-                    try {
-                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    } catch (Throwable t) {
-                        toast("Раздел не открылся");
-                    }
-                }));
-
-        // 5. Доступ к уведомлениям
-        boolean notif = NotificationAgent.connected();
-        box.addView(switchRow("Доступ к уведомлениям",
-                notif ? "есть — phone notif работает" : "нет — уведомления не читаются",
-                notif, (btn, on) -> {
-                    dismissQuietly(holder);
-                    try {
-                        startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
-                    } catch (Throwable t) {
-                        toast("Раздел не открылся");
-                    }
-                }));
-
-        // 6. Захват экрана
-        boolean shot = ScreenCapture.ready();
-        box.addView(switchRow("Захват экрана",
-                shot ? "разрешён — phone shot работает" : "нет — скриншоты недоступны",
-                shot, (btn, on) -> {
-                    if (on) {
-                        dismissQuietly(holder);
-                        requestProjection();
-                    } else {
-                        ScreenCapture.release();
-                        toast("Захват экрана отключён");
-                    }
-                }));
-
-        // 7. Все файлы
-        boolean allFiles = Build.VERSION.SDK_INT < 30
-                || android.os.Environment.isExternalStorageManager();
-        box.addView(switchRow("Все файлы",
-                allFiles ? "разрешено — filehash/pull читают напрямую" : "нет — работает только выбранная папка SAF",
-                allFiles, (btn, on) -> {
-                    dismissQuietly(holder);
-                    openAllFilesSettings();
-                }));
-
-        // 8. Папка SAF
-        boolean saf = !prefs.getString("saf_tree", "").isEmpty();
-        box.addView(switchRow("Папка для файлов (SAF)",
-                saf ? "подключена: " + prefs.getString("saf_tree", "")
-                        .substring(Math.max(0, prefs.getString("saf_tree", "").length() - 24))
-                        : "не выбрана — можно обойтись без «Все файлы»",
-                saf, (btn, on) -> {
-                    if (on) {
-                        dismissQuietly(holder);
-                        pickSafTree();
-                    } else {
-                        prefs.edit().putString("saf_tree", "").apply();
-                        toast("Папка отключена");
-                    }
-                }));
-
-        box.addView(link("Автозапуск в Honor (открыть настройки)",
-                v -> {
-                    dismissQuietly(holder);
-                    try {
-                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:" + getPackageName())));
-                        toast("Включите «Запуск приложений»/«Автозапуск» для DSH");
-                    } catch (Throwable t) {
-                        toast("Раздел не открылся");
-                    }
-                }));
-        box.addView(link("Перезапустить службу", v -> {
-            dismissQuietly(holder);
-            stopService(new Intent(this, ControlService.class));
-            startControl();
-            toast("Служба перезапущена");
+        box.addView(link("Автозапуск в Honor (настройки)", v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Throwable t) {
+                toast("Раздел не открылся");
+            }
         }));
 
         ScrollView scroller = new ScrollView(this);
@@ -1334,29 +1250,138 @@ public class MainActivity extends Activity {
         scroller.addView(box, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this)
                 .setTitle("Настройки DSH")
                 .setView(scroller)
                 .setPositiveButton("Сохранить", (d, w) -> {
                     prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
-                    if (prefs.getString("ctrl_token", "").isEmpty()) {
-                        toast("Нужен токен");
-                        return;
-                    }
-                    prefs.edit().putBoolean("ctrl_autostart", true).apply();
-                    ensureNotificationPermission();
-                    startControl();
-                    toast("Токен сохранён, управление включено");
+                    applyControlSettings(stService[0], stBattery[0], stOverlay[0], stA11y[0],
+                            stNotif[0], stShot[0], stFiles[0], stSaf[0], safOn);
                 })
-                .setNegativeButton("Выключить всё", (d, w) -> {
-                    prefs.edit().putString("ctrl_token", "").putBoolean("ctrl_autostart", false).apply();
-                    stopService(new Intent(this, ControlService.class));
-                    toast("Управление выключено");
-                })
-                .setNeutralButton("Закрыть", null)
-                .create();
-        holder[0] = dialog;
-        dialog.show();
+                .setNegativeButton("Отмена", null)
+                .create()
+                .show();
+    }
+
+    /** Применяет выбранное в диалоге: служба и SAF — сразу, системные разрешения — экранами. */
+    private void applyControlSettings(boolean service, boolean battery, boolean overlay,
+                                      boolean a11y, boolean notif, boolean shot,
+                                      boolean files, boolean saf, boolean safWasOn) {
+        if (service) {
+            if (!prefs.getString("ctrl_token", "").isEmpty()) {
+                prefs.edit().putBoolean("ctrl_autostart", true).apply();
+                ensureNotificationPermission();
+                startControl();
+            } else {
+                toast("Для службы нужен токен");
+            }
+        } else {
+            prefs.edit().putBoolean("ctrl_autostart", false).apply();
+            stopService(new Intent(this, ControlService.class));
+        }
+
+        if (saf != safWasOn) {
+            if (saf) pickSafTree();
+            else prefs.edit().putString("saf_tree", "").apply();
+        }
+
+        if (shot && !ScreenCapture.ready()) {
+            webView.postDelayed(this::requestProjection, 400);
+        } else if (!shot && ScreenCapture.ready()) {
+            ScreenCapture.release();
+        }
+
+        java.util.List<String> todo = new java.util.ArrayList<>();
+        if (battery && !ignoresBattery()) todo.add("battery");
+        if (overlay && !Settings.canDrawOverlays(this)) todo.add("overlay");
+        if (a11y && AccessibilityAgent.get() == null) todo.add("a11y");
+        if (notif && !NotificationAgent.connected()) todo.add("notif");
+        if (files && !allFilesGranted()) todo.add("files");
+
+        if (!todo.isEmpty()) {
+            toast("Открою настройки: " + todo.size() + " пункт(а) — включите их и вернитесь");
+            String first = todo.get(0);
+            if ("battery".equals(first)) askIgnoreBattery();
+            else if ("overlay".equals(first)) openOverlaySettings();
+            else if ("a11y".equals(first)) openAccessibilitySettings();
+            else if ("notif".equals(first)) openNotificationAccessSettings();
+            else openAllFilesSettings();
+        } else {
+            toast("Настройки сохранены");
+        }
+    }
+
+    private boolean allFilesGranted() {
+        try {
+            return Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private void openOverlaySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Throwable t) {
+            toast("Раздел не открылся");
+        }
+    }
+
+    private void openAccessibilitySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (Throwable t) {
+            toast("Раздел не открылся");
+        }
+    }
+
+    private void openNotificationAccessSettings() {
+        try {
+            startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+        } catch (Throwable t) {
+            toast("Раздел не открылся");
+        }
+    }
+
+    /** Строка настройки со переключателем; возвращает Switch для мастера. */
+    private android.widget.Switch addSwitchRow(LinearLayout parent,
+                                               java.util.List<android.widget.Switch> all,
+                                               String title, String subtitle, boolean checked,
+                                               android.widget.CompoundButton.OnCheckedChangeListener onChange) {
+        View row = switchRow(title, subtitle, checked, onChange);
+        parent.addView(row);
+        android.widget.Switch sw = null;
+        try {
+            sw = (android.widget.Switch) ((ViewGroup) row).getChildAt(1);
+            all.add(sw);
+        } catch (Throwable ignored) {
+        }
+        return sw;
+    }
+
+    /** Вставка из системного буфера в поле: coerceToText работает и с content-URI. */
+    private void pasteInto(EditText field) {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null
+                    || cm.getPrimaryClip().getItemCount() == 0) {
+                toast("Буфер пуст");
+                return;
+            }
+            CharSequence text = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            String value = text == null ? "" : text.toString().trim();
+            if (value.isEmpty()) {
+                toast("Буфер пуст");
+                return;
+            }
+            field.setText(value);
+            field.setSelection(value.length());
+            toast("Вставлено из буфера");
+        } catch (Throwable t) {
+            toast("Не удалось прочитать буфер");
+        }
     }
 
     // ------------------------------------------------------------------ обновления
@@ -1427,30 +1452,6 @@ public class MainActivity extends Activity {
             });
         }
         b.show();
-    }
-
-    /** Вставка из системного буфера в поле: coerceToText работает и с content-URI. */
-    private void pasteInto(EditText field) {
-        try {
-            android.content.ClipboardManager cm = (android.content.ClipboardManager)
-                    getSystemService(CLIPBOARD_SERVICE);
-            if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null
-                    || cm.getPrimaryClip().getItemCount() == 0) {
-                toast("Буфер пуст");
-                return;
-            }
-            CharSequence text = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
-            String value = text == null ? "" : text.toString().trim();
-            if (value.isEmpty()) {
-                toast("Буфер пуст");
-                return;
-            }
-            field.setText(value);
-            field.setSelection(value.length());
-            toast("Вставлено из буфера");
-        } catch (Throwable t) {
-            toast("Не удалось прочитать буфер");
-        }
     }
 
     /** Закрывает диалог, если он ещё открыт (переключатели уводят в системные настройки). */

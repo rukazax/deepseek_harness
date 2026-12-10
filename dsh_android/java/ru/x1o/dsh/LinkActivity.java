@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -11,47 +13,87 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
-import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Отдельное окно для «дополнительных» ссылок: внешние сайты, всплывающие окна
- * (target=_blank, window.open) и просмотрщик /browser/ (noVNC).
+ * Отдельное окно для «дополнительных» ссылок: внешние сайты, всплывающие окна,
+ * просмотрщик /browser/viewer.html (noVNC).
  *
- * Зачем отдельное активити: DSH показывает такие ссылки внутри своего превью,
- * а там вложенная страница не может открыть WebSocket — в логах видно, что
- * vnc.html и скрипты скачиваются, но апгрейда на /browser/websockify нет.
- * Топ-level WebView в этом окне работает так же, как обычный браузер.
+ * В 1.8.3 сверху закреплён собственный тулбар (адрес + «✕»): раньше страница
+ * перекрывала его, и закрыть окно было нечем. Веб-странице отдаётся высота
+ * тулбара (DshTopInset.topPx) и мост буфера (DshClipboard), а сам WebView
+ * получает фокус, чтобы системная клавиатура поднималась по вызову из JS.
  */
 public class LinkActivity extends Activity {
 
     public static final String EXTRA_URL = "url";
+    private static final int TOOLBAR_DP = 44;
 
     private WebView web;
-    private FrameLayout root;
+    private LinearLayout root;
+    private LinearLayout toolbar;
+    private TextView title;
+    private ProgressBar progress;
     private String lastUrl = "";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        int bg = Color.parseColor("#151517");
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
-        root = new FrameLayout(this);
+        int bg = Color.parseColor("#151517");
+        int chrome = Color.parseColor("#1B1F27");
+
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(bg);
+
+        toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setBackgroundColor(chrome);
+        toolbar.setPadding(dp(12), 0, dp(4), 0);
+
+        title = new TextView(this);
+        title.setText("Ссылка");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        title.setTextColor(Color.parseColor("#C9CED6"));
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        toolbar.addView(title, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView close = new TextView(this);
+        close.setText("✕");
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        close.setGravity(Gravity.CENTER);
+        close.setTextColor(Color.WHITE);
+        close.setContentDescription("Закрыть");
+        close.setOnClickListener(v -> finish());
+        toolbar.addView(close, new LinearLayout.LayoutParams(dp(44), dp(40)));
+
+        root.addView(toolbar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOLBAR_DP)));
 
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -67,9 +109,18 @@ public class LinkActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        web.requestFocus(View.FOCUS_DOWN);
+
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
+
+        web.addJavascriptInterface(new ClipboardBridge(), "DshClipboard");
+        web.addJavascriptInterface(new InsetBridge(), "DshTopInset");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -84,22 +135,48 @@ public class LinkActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 lastUrl = url;
+                try {
+                    title.setText(String.valueOf(Uri.parse(url).getHost()));
+                } catch (Throwable ignored) {
+                }
                 CookieManager.getInstance().flush();
             }
         });
 
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setVisibility(View.GONE);
+        root.addView(progress, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
+
+        root.addView(web, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int p) {
+                progress.setProgress(p);
+                progress.setVisibility(p >= 100 ? View.GONE : View.VISIBLE);
+            }
+
+            @Override
+            public void onPermissionRequest(android.webkit.PermissionRequest request) {
+                request.deny();
+            }
+        });
+
         web.setDownloadListener((url, userAgent, disposition, mime, length) -> {
+            if (url.startsWith("blob:") || url.startsWith("data:")) {
+                Toast.makeText(this, "Такие ссылки не скачиваются", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String name = URLUtil.guessFileName(url, disposition, mime);
+            if (url.toLowerCase().endsWith(".apk") || name.toLowerCase().endsWith(".apk")) {
+                Toast.makeText(this, "Загружаю " + name + "…", Toast.LENGTH_SHORT).show();
+                Updater.downloadAndInstall(this, url, name);
+                return;
+            }
             try {
-                if (url.startsWith("blob:") || url.startsWith("data:")) {
-                    Toast.makeText(this, "Такие ссылки не скачиваются", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                String name = URLUtil.guessFileName(url, disposition, mime);
-                if (url.toLowerCase().endsWith(".apk") || name.toLowerCase().endsWith(".apk")) {
-                    Toast.makeText(this, "Загружаю " + name + "…", Toast.LENGTH_SHORT).show();
-                    Updater.downloadAndInstall(this, url, name);
-                    return;
-                }
                 DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
                 String cookies = CookieManager.getInstance().getCookie(url);
                 if (cookies != null) req.addRequestHeader("Cookie", cookies);
@@ -116,41 +193,6 @@ public class LinkActivity extends Activity {
                 Toast.makeText(this, "Не удалось скачать файл", Toast.LENGTH_SHORT).show();
             }
         });
-
-        root.addView(web, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100);
-        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(2));
-        barLp.gravity = Gravity.TOP;
-        root.addView(bar, barLp);
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onProgressChanged(WebView view, int p) {
-                bar.setProgress(p);
-                bar.setVisibility(p >= 100 ? View.GONE : View.VISIBLE);
-            }
-
-            @Override
-            public void onPermissionRequest(android.webkit.PermissionRequest request) {
-                request.deny();
-            }
-        });
-
-        TextView close = new TextView(this);
-        close.setText("✕");
-        close.setTextSize(18);
-        close.setGravity(Gravity.CENTER);
-        close.setTextColor(Color.WHITE);
-        close.setBackgroundColor(Color.parseColor("#66000000"));
-        close.setOnClickListener(v -> finish());
-        FrameLayout.LayoutParams closeLp = new FrameLayout.LayoutParams(dp(38), dp(38));
-        closeLp.gravity = Gravity.TOP | Gravity.END;
-        closeLp.topMargin = dp(8);
-        closeLp.rightMargin = dp(8);
-        root.addView(close, closeLp);
 
         setContentView(root);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -178,10 +220,20 @@ public class LinkActivity extends Activity {
         });
         root.requestApplyInsets();
 
+        if (Build.VERSION.SDK_INT >= 21) {
+            Window w = getWindow();
+            w.setStatusBarColor(chrome);
+            w.setNavigationBarColor(bg);
+        }
+
         String url = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_URL);
         if (url == null || url.isEmpty()) {
             finish();
             return;
+        }
+        try {
+            title.setText(String.valueOf(Uri.parse(url).getHost()));
+        } catch (Throwable ignored) {
         }
         web.loadUrl(url);
     }
@@ -213,6 +265,8 @@ public class LinkActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (web != null) {
+            web.removeJavascriptInterface("DshClipboard");
+            web.removeJavascriptInterface("DshTopInset");
             web.destroy();
             web = null;
         }
@@ -221,8 +275,7 @@ public class LinkActivity extends Activity {
 
     private void openExternal(Uri uri) {
         try {
-            Intent i = new Intent(Intent.ACTION_VIEW, uri);
-            startActivity(i);
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (ActivityNotFoundException e) {
             Toast.makeText(this, "Нет приложения для этой ссылки", Toast.LENGTH_SHORT).show();
         }
@@ -230,5 +283,45 @@ public class LinkActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(getResources().getDisplayMetrics().density * v);
+    }
+
+    /** Буфер обмена для страницы: navigator.clipboard в WebView часто недоступен. */
+    private class ClipboardBridge {
+        @JavascriptInterface
+        public String get() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null
+                        || cm.getPrimaryClip().getItemCount() == 0) {
+                    return "";
+                }
+                CharSequence text = cm.getPrimaryClip().getItemAt(0).coerceToText(LinkActivity.this);
+                return text == null ? "" : text.toString();
+            } catch (Throwable t) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void set(final String text) {
+            runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("DSH", text == null ? "" : text));
+                        Toast.makeText(LinkActivity.this, "Скопировано", Toast.LENGTH_SHORT).show();
+                    }
+                } catch (Throwable ignored) {
+                }
+            });
+        }
+    }
+
+    /** Высота тулбара в пикселях — страница добавляет её к padding-top. */
+    private class InsetBridge {
+        @JavascriptInterface
+        public int topPx() {
+            return dp(TOOLBAR_DP);
+        }
     }
 }

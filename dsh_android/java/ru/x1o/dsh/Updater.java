@@ -136,6 +136,41 @@ public final class Updater {
         }
     }
 
+    /**
+     * Установка через системный просмотрщик APK: файл кладём в Downloads через MediaStore
+     * и открываем ACTION_VIEW. На Honor/MagicOS только этот путь даёт видимый диалог
+     * «Установить»; сессия PackageInstaller остаётся в STATUS_PENDING без UI.
+     */
+    private static String installViaView(Context ctx, File apk) {
+        try {
+            if (Build.VERSION.SDK_INT < 29) return null;
+            android.content.ContentResolver cr = ctx.getContentResolver();
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, apk.getName());
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,
+                    "application/vnd.android.package-archive");
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_DOWNLOADS);
+            Uri uri = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) return null;
+            try (java.io.OutputStream out = cr.openOutputStream(uri);
+                 java.io.InputStream in = new java.io.FileInputStream(apk)) {
+                if (out == null) return null;
+                byte[] buf = new byte[128 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            Intent view = new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ctx.startActivity(view);
+            return "открыт системный установщик — подтвердите установку";
+        } catch (Throwable t) {
+            Log.w(TAG, "view install failed: " + t);
+            return null;
+        }
+    }
+
     /** Синхронная установка файла (используется и мостом `phone install`). */
     public static String installSync(Context ctx, File apk) {
         try {
@@ -144,6 +179,8 @@ public final class Updater {
                 openInstallSettings(ctx.getApplicationContext());
                 return "разрешите «Установка неизвестных приложений» для DSH";
             }
+            String viaView = installViaView(ctx, apk);
+            if (viaView != null) return viaView;
             PackageInstaller installer = ctx.getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                     PackageInstaller.SessionParams.MODE_FULL_INSTALL);
