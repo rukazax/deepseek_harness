@@ -470,7 +470,7 @@ public class MainActivity extends Activity {
                 }
                 if (pendingAttach) {
                     pendingAttach = false;
-                    webView.postDelayed(MainActivity.this::attachSharedFiles, 1200);
+                    webView.postDelayed(MainActivity.this::shareToChat, 800);
                 }
             }
 
@@ -1031,7 +1031,7 @@ public class MainActivity extends Activity {
         File[] old = dir.listFiles();
         if (old != null) {
             for (File f : old) {
-                if (now - f.lastModified() > 24L * 60 * 60 * 1000) f.delete();
+                if (now - f.lastModified() > 7L * 24L * 60 * 60 * 1000) f.delete();
             }
         }
         long total = 0;
@@ -1058,93 +1058,101 @@ public class MainActivity extends Activity {
 
     /** Список чатов DSH и выбор, куда отправить присланные файлы. */
     private void askShareTarget() {
-        String js = "(async()=>{const r=await fetch(new URL('api/session/list', location.href),"
-                + "{method:'POST',headers:{'content-type':'application/json'},"
-                + "body:JSON.stringify({type:'client-request',rpcId:'share-'+Date.now(),method:'session/list',"
-                + "payload:{args:{_request:{}}}})});const j=await r.json();"
-                + "const it=(j.result&&j.result.value&&j.result.value.items)||[];"
-                + "return JSON.stringify(it.map(i=>({id:i.sessionId,"
-                + "title:(i.projections&&i.projections.values&&i.projections.values.title)||i.sessionId})));})()";
-        webView.evaluateJavascript(js, value -> {
-            java.util.List<String[]> sessions = new java.util.ArrayList<>();
-            try {
-                Object inner = new org.json.JSONTokener(value).nextValue();
-                org.json.JSONArray arr = new org.json.JSONArray(String.valueOf(inner));
-                for (int i = 0; i < arr.length(); i++) {
-                    org.json.JSONObject o = arr.getJSONObject(i);
-                    sessions.add(new String[]{o.optString("id"), o.optString("title")});
+        String what = shareItems.size() == 1 ? shareItems.get(0)[0] : shareItems.size() + " файла(ов)";
+        final String[] items = {
+                "В папку обмена x1o.ru",
+                "В текущий чат (вложением)"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Куда отправить: " + what)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) shareToFolder();
+                    else shareToChat();
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    /** Надёжный путь: файл уходит в /var/lib/x1o-share на сервере (кука входа уже есть). */
+    private void shareToFolder() {
+        final int[] left = {shareItems.size()};
+        final boolean[] failed = {false};
+        for (final String[] item : shareItems) {
+            final java.io.File f = new java.io.File(item[2]);
+            ShareUploader.upload(this, f, (ok, message) -> runOnUiThread(() -> {
+                if (!ok) failed[0] = true;
+                toast(message);
+                if (--left[0] == 0) {
+                    AppLog.i("share", "folder done failed=" + failed[0] + " files=" + shareItems.size());
+                    if (!failed[0]) shareItems.clear();
                 }
-            } catch (Throwable ignored) {
-            }
-            if (sessions.isEmpty()) {
-                toast("Не удалось получить список чатов");
-                return;
-            }
-            String[] titles = new String[sessions.size()];
-            for (int i = 0; i < sessions.size(); i++) {
-                titles[i] = sessions.get(i)[1];
-            }
-            String what = shareItems.size() == 1 ? shareItems.get(0)[0]
-                    : shareItems.size() + " файла(ов)";
-            new AlertDialog.Builder(this)
-                    .setTitle("Куда отправить: " + what)
-                    .setItems(titles, (d, which) -> {
-                        String target = sessions.get(which)[0];
-                        switchSessionAndAttach(target);
-                    })
-                    .setNegativeButton("Отмена", null)
-                    .show();
-        });
-    }
-
-    private void switchSessionAndAttach(String sessionId) {
-        String js = "(function(){try{var cur=JSON.parse(localStorage.getItem('dsh.sessions.current')||'{}');"
-                + "if(cur.sessionId==='" + sessionId + "'){return 'same';}"
-                + "localStorage.setItem('dsh.sessions.current',JSON.stringify({sessionId:'" + sessionId + "'}));"
-                + "location.reload();return 'reload';}catch(e){return 'err:'+e;}})()";
-        webView.evaluateJavascript(js, value -> {
-            boolean reloading = value != null && value.contains("reload");
-            pendingAttach = true;
-            if (!reloading) webView.postDelayed(this::attachSharedFiles, 400);
-            else toast("Открываю чат…");
-        });
-    }
-
-    /** Вкладывает присланные файлы в поле ввода DSH (input[type=file] + change). */
-    private void attachSharedFiles() {
-        if (shareItems.isEmpty() || webView == null) return;
-        StringBuilder list = new StringBuilder("[");
-        for (int i = 0; i < shareItems.size(); i++) {
-            String[] it = shareItems.get(i);
-            if (i > 0) list.append(',');
-            try {
-                list.append(new org.json.JSONObject()
-                        .put("name", it[0])
-                        .put("type", it[1] == null ? "application/octet-stream" : it[1]));
-            } catch (Throwable ignored) {
-            }
+            }));
         }
-        list.append(']');
-        String js = "(async()=>{const list=" + list + ";"
-                + "const waitFor=(sel)=new Promise(res=>{let n=0;const t=setInterval(()=>{"
-                + "const el=document.querySelector(sel);if(el||++n>40){clearInterval(t);res(el);}},200);});"
-                + "const input=await waitFor('input[type=file]');if(!input)return 'no-input';"
+    }
+
+    /** Второй путь: вложить в текущий чат. Кнопку «прикрепить» нажимаем сами. */
+    private void shareToChat() {
+        if (totalShareBytes() > 12L * 1024 * 1024) {
+            toast("Больше 12 МБ — отправьте в папку обмена");
+            return;
+        }
+        String js = "(async()=>{"
+                + "const list=" + shareListJson() + ";"
+                + "const pick=(sel,pred)=>{const els=[...document.querySelectorAll(sel)];"
+                + "return els.find(pred)||null;};"
+                + "let input=document.querySelector('input[type=file]');"
+                + "if(!input){const btn=pick('button,[role=button]',b=>{"
+                + "const s=((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')).toLowerCase();"
+                + "return /add files|прикреп|добав.*файл|attach|paperclip/.test(s);});"
+                + "if(btn) btn.click();"
+                + "const t0=Date.now();"
+                + "while(!input && Date.now()-t0<6000){await new Promise(r=>setTimeout(r,200));"
+                + "input=document.querySelector('input[type=file]');}}"
+                + "if(!input) return 'no-input';"
                 + "const dt=new DataTransfer();"
-                + "for(let i=0;i<list.length;i++){const b64=window.DshAndroid.readSharedFile(i);"
-                + "const bin=atob(b64);const bytes=new Uint8Array(bin.length);"
-                + "for(let k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);"
-                + "dt.items.add(new File([bytes],list[i].name,{type:list[i].type}));}"
+                + "for(let i=0;i<list.length;i++){"
+                + "const parts=[];let off=0;"
+                + "while(off<list[i].size){const chunk=DshAndroid.readSharedChunk(i,off,4194304);"
+                + "if(!chunk)break;const bin=atob(chunk);const u=new Uint8Array(bin.length);"
+                + "for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);parts.push(u);off+=u.length;}"
+                + "dt.items.add(new File(parts,list[i].name,{type:list[i].type}));}"
                 + "input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));"
                 + "return 'ok:'+list.length;})()";
         webView.evaluateJavascript(js, value -> {
             String v = value == null ? "" : value;
+            AppLog.i("share", "chat attach " + v);
             if (v.contains("ok:")) {
-                toast("Файлы вложены — проверьте текст и нажмите «Отправить»");
+                toast("Файлы вложены — нажмите «Отправить»");
                 shareItems.clear();
             } else if (v.contains("no-input")) {
-                toast("Поле вложения не найдено — откройте чат и повторите");
+                toast("Не нашёл поле вложения — отправьте в папку обмена");
             }
         });
+    }
+
+    private long totalShareBytes() {
+        long sum = 0;
+        for (String[] it : shareItems) {
+            try {
+                sum += new java.io.File(it[2]).length();
+            } catch (Throwable ignored) {
+            }
+        }
+        return sum;
+    }
+
+    private String shareListJson() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        for (String[] it : shareItems) {
+            try {
+                arr.put(new org.json.JSONObject()
+                        .put("name", it[0])
+                        .put("type", it[1] == null ? "application/octet-stream" : it[1])
+                        .put("size", new java.io.File(it[2]).length()));
+            } catch (Throwable ignored) {
+            }
+        }
+        return arr.toString();
     }
 
     // ------------------------------------------------------------------ управление с сервера
@@ -1884,23 +1892,28 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getSharedFiles() {
-            org.json.JSONArray arr = new org.json.JSONArray();
-            for (String[] it : shareItems) {
-                try {
-                    arr.put(new org.json.JSONObject().put("name", it[0])
-                            .put("type", it[1] == null ? "application/octet-stream" : it[1]));
-                } catch (Throwable ignored) {
-                }
-            }
-            return arr.toString();
+            return shareListJson();
         }
 
+        /** Чтение файла кусками: большой файл не превращается в одну base64-строку. */
         @JavascriptInterface
-        public String readSharedFile(int index) {
+        public String readSharedChunk(int index, int offset, int length) {
             try {
                 String[] it = shareItems.get(index);
-                byte[] bytes = java.nio.file.Files.readAllBytes(new File(it[2]).toPath());
-                return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
+                java.io.RandomAccessFile raf = new java.io.RandomAccessFile(it[2], "r");
+                try {
+                    long size = raf.length();
+                    if (offset >= size) return "";
+                    int len = (int) Math.min(Math.min(length, 4 * 1024 * 1024), size - offset);
+                    byte[] buf = new byte[len];
+                    raf.seek(offset);
+                    int read = raf.read(buf, 0, len);
+                    if (read <= 0) return "";
+                    return android.util.Base64.encodeToString(java.util.Arrays.copyOf(buf, read),
+                            android.util.Base64.NO_WRAP);
+                } finally {
+                    raf.close();
+                }
             } catch (Throwable t) {
                 return "";
             }
