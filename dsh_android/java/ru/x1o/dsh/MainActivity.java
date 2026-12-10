@@ -880,6 +880,7 @@ public class MainActivity extends Activity {
                 fullscreen ? "Показать статус-бар" : "Полный экран (без статус-бара)",
                 linksInApp ? "Ссылки: в приложении" : "Ссылки: в браузере",
                 "Обновить приложение",
+                "Журнал: поделиться",
                 barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
                 "О приложении"
         };
@@ -914,6 +915,9 @@ public class MainActivity extends Activity {
                             maybeCheckUpdates(true);
                             break;
                         case 7:
+                            shareLogs();
+                            break;
+                        case 8:
                             setBarVisible(!barVisible);
                             break;
                         default:
@@ -1077,17 +1081,62 @@ public class MainActivity extends Activity {
     private void shareToFolder() {
         final int[] left = {shareItems.size()};
         final boolean[] failed = {false};
+        final java.util.List<String> names = new java.util.ArrayList<>();
         for (final String[] item : shareItems) {
             final java.io.File f = new java.io.File(item[2]);
             ShareUploader.upload(this, f, (ok, message) -> runOnUiThread(() -> {
                 if (!ok) failed[0] = true;
+                else names.add(f.getName());
                 toast(message);
                 if (--left[0] == 0) {
-                    AppLog.i("share", "folder done failed=" + failed[0] + " files=" + shareItems.size());
-                    if (!failed[0]) shareItems.clear();
+                    AppLog.i("share", "folder done failed=" + failed[0] + " files=" + names.size());
+                    if (!failed[0]) {
+                        StringBuilder paths = new StringBuilder();
+                        for (String n : names) {
+                            if (paths.length() > 0) paths.append(' ');
+                            paths.append("/var/lib/x1o-share/").append(n);
+                        }
+                        insertSharePath(paths.toString());
+                        shareItems.clear();
+                    }
                 }
             }));
         }
+    }
+
+    /** Подсказка пути в поле ввода DSH — пользователь дописывает текст и жмёт «Отправить». */
+    private void insertSharePath(final String paths) {
+        final String safe = paths.replace("\\", "\\\\").replace("'", "\\'");
+        webView.postDelayed(() -> {
+            if (webView == null) return;
+            String js = "(function(){var text='" + safe + " ';"
+                    + "var el=document.querySelector('[contenteditable=\"true\"]')"
+                    + "||document.querySelector('[role=\"textbox\"]')"
+                    + "||document.querySelector('textarea');"
+                    + "if(!el) return 'no-composer';"
+                    + "try{el.focus();}catch(e){}"
+                    + "var ok=false;try{ok=document.execCommand('insertText',false,text);}catch(e){}"
+                    + "var val=(el.innerText||el.value||'');"
+                    + "if(!ok || val.indexOf('" + safe + "')<0){"
+                    + "if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){el.value=(el.value||'')+text;}"
+                    + "else{el.innerText=(el.innerText||'')+text;}"
+                    + "try{el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));}catch(e){}}"
+                    + "var now=(el.innerText||el.value||'');"
+                    + "return now.indexOf('" + safe + "')>=0 ? 'ok' : 'clipboard';})()";
+            webView.evaluateJavascript(js, v -> {
+                AppLog.i("share", "path hint " + v);
+                if (v != null && v.contains("ok")) {
+                    toast("Путь вставлен в поле ввода — нажмите «Отправить»");
+                } else {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                            getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("DSH", paths));
+                    }
+                    toast("Путь скопирован — вставьте в поле ввода кнопкой «Вставить»");
+                }
+            });
+        }, 800);
     }
 
     /** Второй путь: вложить в текущий чат. Кнопку «прикрепить» нажимаем сами. */
@@ -1118,16 +1167,8 @@ public class MainActivity extends Activity {
                 + "dt.items.add(new File(parts,list[i].name,{type:list[i].type}));}"
                 + "input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));"
                 + "return 'ok:'+list.length;})()";
-        webView.evaluateJavascript(js, value -> {
-            String v = value == null ? "" : value;
-            AppLog.i("share", "chat attach " + v);
-            if (v.contains("ok:")) {
-                toast("Файлы вложены — нажмите «Отправить»");
-                shareItems.clear();
-            } else if (v.contains("no-input")) {
-                toast("Не нашёл поле вложения — отправьте в папку обмена");
-            }
-        });
+        webView.evaluateJavascript(js + ".then(function(r){DshAndroid.shareResult(r);})"
+                + ".catch(function(e){DshAndroid.shareResult('err:'+e);})", null);
     }
 
     private long totalShareBytes() {
@@ -1886,6 +1927,21 @@ public class MainActivity extends Activity {
                     if (!"http".equals(scheme) && !"https".equals(scheme)) return;
                     openInChrome(u);
                 } catch (Throwable ignored) {
+                }
+            });
+        }
+
+        /** Результат вкладывания из JS (async-промис не возвращается в evaluateJavascript). */
+        @JavascriptInterface
+        public void shareResult(final String result) {
+            runOnUiThread(() -> {
+                String v = result == null ? "" : result;
+                AppLog.i("share", "chat attach " + v);
+                if (v.contains("ok:")) {
+                    toast("Файлы вложены — нажмите «Отправить»");
+                    shareItems.clear();
+                } else if (v.contains("no-input")) {
+                    toast("Не нашёл поле вложения — отправьте в папку обмена");
                 }
             });
         }

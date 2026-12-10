@@ -32,6 +32,7 @@ public final class ShareUploader {
 
     public static void upload(final Context ctx, final File file, final Callback cb) {
         new Thread(() -> {
+            long started = System.currentTimeMillis();
             HttpURLConnection conn = null;
             try {
                 String boundary = "----dsh" + UUID.randomUUID().toString().replace("-", "");
@@ -46,23 +47,33 @@ public final class ShareUploader {
                 if (cookies != null) conn.setRequestProperty("Cookie", cookies);
 
                 long len = file.length();
-                conn.setFixedLengthStreamingMode(len + 512);
-                try (DataOutputStream out = new DataOutputStream(conn.getOutputStream())) {
-                    out.writeBytes("--" + boundary + "\r\n");
-                    out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\""
-                            + file.getName().replace("\"", "") + "\"\r\n");
-                    out.writeBytes("Content-Type: application/octet-stream\r\n\r\n");
+                String head = "--" + boundary + "\r\n"
+                        + "Content-Disposition: form-data; name=\"file\"; filename=\""
+                        + file.getName().replace("\"", "") + "\"\r\n"
+                        + "Content-Type: application/octet-stream\r\n\r\n";
+                String tail = "\r\n--" + boundary + "--\r\n";
+                byte[] headBytes = head.getBytes("UTF-8");
+                byte[] tailBytes = tail.getBytes("UTF-8");
+                // сервер читает multipart по Content-Length, поэтому длину считаем точно
+                long total = headBytes.length + len + tailBytes.length;
+                conn.setFixedLengthStreamingMode(total);
+                try (DataOutputStream out = new DataOutputStream(
+                        new java.io.BufferedOutputStream(conn.getOutputStream(), 64 * 1024))) {
+                    out.write(headBytes);
                     try (FileInputStream in = new FileInputStream(file)) {
                         byte[] buf = new byte[128 * 1024];
                         int n;
                         while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                     }
-                    out.writeBytes("\r\n--" + boundary + "--\r\n");
+                    out.write(tailBytes);
+                    out.flush();
                 }
 
                 int code = conn.getResponseCode();
                 String body = readAll(code == 200 ? conn.getInputStream() : conn.getErrorStream());
-                AppLog.i("share", "upload " + file.getName() + " " + len + "B code=" + code);
+                long ms = System.currentTimeMillis() - started;
+                AppLog.i("share", "upload name=" + file.getName() + " size=" + len + "B code=" + code
+                        + " ms=" + ms + " ok=" + (code == 200));
                 if (code == 200) {
                     JSONObject j = new JSONObject(body);
                     boolean ok = j.optBoolean("ok", false);
@@ -72,7 +83,8 @@ public final class ShareUploader {
                     cb.done(false, "Сервер ответил " + code + (code == 302 ? " (нужен вход)" : ""));
                 }
             } catch (Throwable t) {
-                AppLog.e("share", "upload failed", t);
+                AppLog.e("share", "upload failed name=" + file.getName() + " size=" + file.length()
+                        + "B ms=" + (System.currentTimeMillis() - started), t);
                 cb.done(false, "Не удалось отправить: " + t.getMessage());
             } finally {
                 if (conn != null) conn.disconnect();
