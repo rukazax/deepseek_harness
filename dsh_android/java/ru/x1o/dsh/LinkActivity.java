@@ -46,7 +46,7 @@ import android.widget.Toast;
 public class LinkActivity extends Activity {
 
     public static final String EXTRA_URL = "url";
-    private static final int TOOLBAR_DP = 44;
+    private static final int TOOLBAR_DP = 48;
 
     private WebView web;
     private LinearLayout root;
@@ -149,8 +149,10 @@ public class LinkActivity extends Activity {
         root.addView(progress, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
 
+        web.setBackgroundColor(bg);
         root.addView(web, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.setClipChildren(true);
 
         web.setWebChromeClient(new WebChromeClient() {
             @Override

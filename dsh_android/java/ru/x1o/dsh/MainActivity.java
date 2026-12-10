@@ -166,6 +166,7 @@ public class MainActivity extends Activity {
         super.onResume();
         if (webView != null) webView.onResume();
         maybeCheckUpdates(false);
+        showFirstRunHint();
         maybeAskProjection();
         // Автостарт службы управления: Android убивает foreground-службу при агрессивной
         // экономии батареи, и мост «пропадает». Если владелец включал управление —
@@ -608,6 +609,10 @@ public class MainActivity extends Activity {
         if (path.toLowerCase(Locale.ROOT).endsWith(".apk")) {
             toast("Загружаю APK…");
             Updater.downloadAndInstall(this, uri.toString(), "dsh.apk");
+            return true;
+        }
+        if (path.startsWith("/browser")) {
+            openLinkWindow(uri.toString());
             return true;
         }
         if (needsChrome(path)) {
@@ -1381,6 +1386,21 @@ public class MainActivity extends Activity {
             toast("Вставлено из буфера");
         } catch (Throwable t) {
             toast("Не удалось прочитать буфер");
+        }
+    }
+
+    /** Первый запуск после обновления: показываем шапку и подсказываем жест. */
+    private void showFirstRunHint() {
+        try {
+            String seen = prefs.getString("last_seen_version", "");
+            if (AppInfo.VERSION.equals(seen)) return;
+            prefs.edit().putString("last_seen_version", AppInfo.VERSION).apply();
+            setBarVisible(true);
+            toast("Свайп вниз от верхней кромки — меню и настройки DSH");
+            webView.postDelayed(() -> {
+                if (!prefs.getBoolean("bar", false)) setBarVisible(false);
+            }, 5000);
+        } catch (Throwable ignored) {
         }
     }
 
