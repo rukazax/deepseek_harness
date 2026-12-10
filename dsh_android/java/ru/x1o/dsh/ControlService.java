@@ -698,6 +698,18 @@ public class ControlService extends Service {
                     res.put("data", installApk(a.optString("path")));
                     break;
                 }
+                case "logs": {
+                    // недельный цикл: сервер забирает журнал командой, без походов в UI
+                    String all = AppLog.dump();
+                    int limit = a.optInt("tail", 400 * 1024);
+                    if (limit > 0 && all.length() > limit) {
+                        all = all.substring(all.length() - limit);
+                    }
+                    res.put("ok", true);
+                    res.put("data", all);
+                    AppLog.i("log", "served to bridge bytes=" + all.length());
+                    break;
+                }
                 case "diag": {
                     StringBuilder sb = new StringBuilder();
                     try (java.io.FileInputStream in = new java.io.FileInputStream(
