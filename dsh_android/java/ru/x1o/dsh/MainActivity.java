@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
     /** Файлы, присланные через «Поделиться»: {name, type, path}. */
     private final java.util.List<String[]> shareItems = new java.util.ArrayList<>();
     private boolean pendingAttach = false;
+    private volatile String pendingPathHint = null;
     private boolean pendingShareAsk = false;
     private boolean pageReady = false;
     private static final long MAX_SHARE_BYTES = 15L * 1024 * 1024;
@@ -168,6 +169,11 @@ public class MainActivity extends Activity {
         super.onResume();
         AppLog.i("activity", "onResume");
         if (webView != null) webView.onResume();
+        if (pendingPathHint != null) {
+            final String hint = pendingPathHint;
+            pendingPathHint = null;
+            webView.postDelayed(() -> insertSharePath(hint), 600);
+        }
         maybeCheckUpdates(false);
         showFirstRunHint();
         maybeAskProjection();
@@ -532,8 +538,12 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
-                if (m != null && m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
-                    AppLog.w("js", m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
+                if (m == null) return false;
+                String msg = m.message() == null ? "" : m.message();
+                // ResizeObserver-цикл — безобидный шум самого веб-интерфейса
+                if (msg.contains("ResizeObserver loop")) return false;
+                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                    AppLog.w("js", msg + " @" + m.sourceId() + ":" + m.lineNumber());
                 }
                 return false;
             }
@@ -1096,7 +1106,10 @@ public class MainActivity extends Activity {
                             if (paths.length() > 0) paths.append(' ');
                             paths.append("/var/lib/x1o-share/").append(n);
                         }
-                        insertSharePath(paths.toString());
+                        pendingPathHint = paths.toString();
+                        runOnUiThread(() -> {
+                            if (isResumed()) insertSharePath(pendingPathHint);
+                        });
                         shareItems.clear();
                     }
                 }
@@ -1104,41 +1117,81 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Подсказка пути в поле ввода DSH — пользователь дописывает текст и жмёт «Отправить». */
+    /** Возврат в приложение после шита: только здесь WebView снова в фокусе. */
+    private boolean isResumed() {
+        return webView != null && webView.hasWindowFocus();
+    }
+
+    /**
+     * Подсказка пути в поле ввода DSH. Пробуем три способа подряд (execCommand,
+     * синтетическая вставка, beforeinput) и пишем в журнал, какой сработал —
+     * в WebView execCommand иногда возвращает true, но текст не остаётся.
+     */
     private void insertSharePath(final String paths) {
+        insertSharePath(paths, 0);
+    }
+
+    private void insertSharePath(final String paths, final int attempt) {
         final String safe = paths.replace("\\", "\\\\").replace("'", "\\'");
+        final int delay = attempt == 0 ? 800 : 1500;
         webView.postDelayed(() -> {
             if (webView == null) return;
-            String js = "(function(){var text='" + safe + " ';var res='';"
+            webView.requestFocus();
+            String js = "(function(){var text='" + safe + " ';"
                     + "var el=document.querySelector('[contenteditable=\"true\"]')"
                     + "||document.querySelector('[role=\"textbox\"]')"
                     + "||document.querySelector('textarea');"
                     + "if(!el) return 'no-composer';"
-                    + "try{el.focus();}catch(e){}"
-                    + "try{var sel=window.getSelection();var r=document.createRange();"
-                    + "r.selectNodeContents(el);r.collapse(false);sel.removeAllRanges();sel.addRange(r);}catch(e){}"
-                    + "var ok=false;try{ok=document.execCommand('insertText',false,text);}catch(e){res='exc:'+e;}"
-                    + "var val=(el.innerText||el.value||'');"
-                    + "if(!ok || val.indexOf('" + safe + "')<0){"
-                    + "if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){el.value=(el.value||'')+text;}"
-                    + "else{el.innerText=(el.innerText||'')+text;}"
-                    + "try{el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));}catch(e){}}"
-                    + "var now=(el.innerText||el.value||'');"
-                    + "return (now.indexOf('" + safe + "')>=0 ? 'ok' : 'clipboard')+':'+ok+':'+res;})()";
+                    + "if(!document.hasFocus()) return 'nofocus';"
+                    + "var before=(el.innerText||el.value||'').length;"
+                    + "function has(){return ((el.innerText||el.value||'').indexOf('" + safe + "')>=0);}"
+                    + "function put(t){"
+                    + " try{el.focus();var s=window.getSelection();var r=document.createRange();"
+                    + " r.selectNodeContents(el);r.collapse(false);s.removeAllRanges();s.addRange(r);}catch(e){}"
+                    + " try{document.execCommand('insertText',false,t);}catch(e){}"
+                    + " if(has())return 'exec';"
+                    + " try{var dt=new DataTransfer();dt.setData('text/plain',t);"
+                    + " el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));}catch(e){}"
+                    + " if(has())return 'paste';"
+                    + " try{el.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data:t}));"
+                    + " el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:t}));}catch(e){}"
+                    + " if(has())return 'beforeinput';"
+                    + " if(el.tagName==='TEXTAREA'||el.tagName==='INPUT'){el.value=(el.value||'')+t;"
+                    + " el.dispatchEvent(new Event('input',{bubbles:true}));}"
+                    + " return has()?'value':'no';}"
+                    + "var how=put(text);"
+                    + "var after=(el.innerText||el.value||'').length;"
+                    + "return how+':'+before+'->'+after+':'+el.tagName+':'+(el.className||'').toString().slice(0,24);})()";
             webView.evaluateJavascript(js, v -> {
-                AppLog.i("share", "path hint " + v);
-                if (v != null && v.contains("ok")) {
+                AppLog.i("share", "path hint[" + attempt + "] " + v);
+                boolean noFocus = v != null && v.contains("nofocus");
+                if (noFocus && attempt < 5) {
+                    insertSharePath(paths, attempt + 1);
+                    return;
+                }
+                if (v != null && (v.contains("exec") || v.contains("paste")
+                        || v.contains("beforeinput") || v.contains("value"))) {
                     toast("Путь вставлен в поле ввода — нажмите «Отправить»");
+                } else if (v != null && v.contains("no-composer")) {
+                    toast("Поле ввода не найдено — путь в буфере");
+                    copyPathToClipboard(paths);
                 } else {
-                    android.content.ClipboardManager cm = (android.content.ClipboardManager)
-                            getSystemService(CLIPBOARD_SERVICE);
-                    if (cm != null) {
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("DSH", paths));
-                    }
-                    toast("Путь скопирован — вставьте в поле ввода кнопкой «Вставить»");
+                    toast("Путь скопирован — вставьте кнопкой «Вставить»");
+                    copyPathToClipboard(paths);
                 }
             });
         }, 800);
+    }
+
+    private void copyPathToClipboard(String paths) {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("DSH", paths));
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Второй путь: вложить в текущий чат. Кнопку «прикрепить» нажимаем сами. */

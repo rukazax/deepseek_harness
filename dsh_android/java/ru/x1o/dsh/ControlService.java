@@ -203,6 +203,17 @@ public class ControlService extends Service {
     }
 
     /** Пишем отказы в файл: без этого «служба не поднялась» выглядело как тишина. */
+    /** Тихая запись успешного старта (без WARN-уровня в файле). */
+    private void logFgsQuiet(String line) {
+        String text = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+                .format(new java.util.Date()) + " " + line + "\n";
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(
+                new File(getFilesDir(), "fgs.log"), true)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void logFgs(String line) {
         AppLog.w("fgs", line);
         String text = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
