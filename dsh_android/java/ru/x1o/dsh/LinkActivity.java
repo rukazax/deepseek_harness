@@ -119,8 +119,17 @@ public class LinkActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
 
+        final String target = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_URL);
+        final boolean vnc = target != null && target.contains("/browser/");
+
         web.addJavascriptInterface(new ClipboardBridge(), "DshClipboard");
-        web.addJavascriptInterface(new InsetBridge(), "DshTopInset");
+        web.addJavascriptInterface(new InsetBridge(vnc), "DshTopInset");
+        web.addJavascriptInterface(new WindowBridge(), "DshWindow");
+
+        if (vnc) {
+            // у viewer.html своя строка с ☰ и ✕ — нативная полоса была бы второй
+            toolbar.setVisibility(View.GONE);
+        }
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -228,7 +237,7 @@ public class LinkActivity extends Activity {
             w.setNavigationBarColor(bg);
         }
 
-        String url = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_URL);
+        String url = target;
         if (url == null || url.isEmpty()) {
             finish();
             return;
@@ -319,11 +328,30 @@ public class LinkActivity extends Activity {
         }
     }
 
-    /** Высота тулбара в пикселях — страница добавляет её к padding-top. */
+    /** Высота тулбара в пикселях — страница добавляет её к padding-top (для VNC — 0). */
     private class InsetBridge {
+        private final boolean vnc;
+
+        InsetBridge(boolean vnc) {
+            this.vnc = vnc;
+        }
+
         @JavascriptInterface
         public int topPx() {
-            return dp(TOOLBAR_DP);
+            return vnc ? 0 : dp(TOOLBAR_DP);
+        }
+    }
+
+    /** Закрытие окна со страницы: viewer.html вызывает DshWindow.close() по «✕». */
+    private class WindowBridge {
+        @JavascriptInterface
+        public void close() {
+            runOnUiThread(LinkActivity.this::finish);
+        }
+
+        @JavascriptInterface
+        public boolean isNative() {
+            return true;
         }
     }
 }
