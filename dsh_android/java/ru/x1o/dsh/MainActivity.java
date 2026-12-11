@@ -1998,13 +1998,26 @@ public class MainActivity extends Activity {
      */
     private void maybeAskProjection() {
         try {
+            // служба доступности снимает экран сама (API 30+) — тогда проекция не нужна,
+            // и Honor не показывает «идёт показ экрана» и не блокирует скриншоты
+            if (AccessibilityAgent.get() != null) return;
             if (!ControlService.isRunning() || ScreenCapture.ready()) return;
             if (prefs.getString("ctrl_token", "").isEmpty()) return;
             long last = prefs.getLong("proj_asked_at", 0L);
             if (System.currentTimeMillis() - last < 30L * 60L * 1000L) return;
             prefs.edit().putLong("proj_asked_at", System.currentTimeMillis()).apply();
             AppLog.i("shot", "запрос захвата экрана (разрешалось давно или не было)");
-            if (webView != null) webView.postDelayed(this::requestProjection, 600);
+            // ждём пару секунд: служба доступности подключается чуть позже старта,
+            // и если она есть — проекция не нужна вовсе
+            if (webView != null) {
+                webView.postDelayed(() -> {
+                    if (AccessibilityAgent.get() != null) {
+                        AppLog.i("shot", "проекция не запрашивается: есть служба доступности");
+                        return;
+                    }
+                    requestProjection();
+                }, 3000);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -2132,6 +2145,11 @@ public class MainActivity extends Activity {
         }
         if (requestCode == REQ_PROJECTION) {
             if (resultCode == RESULT_OK && data != null) {
+                if (AccessibilityAgent.get() != null) {
+                    // разрешение дали, но служба доступности снимает экран без проекции
+                    AppLog.i("shot", "проекция не включается: снимает служба доступности");
+                    return;
+                }
                 ScreenCapture.init(this, resultCode, data);
                 AppLog.i("shot", "granted=" + ScreenCapture.ready());
                 toast(ScreenCapture.ready() ? "Захват экрана разрешён" : "Не удалось получить доступ");

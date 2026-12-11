@@ -36,6 +36,16 @@ public class AccessibilityAgent extends AccessibilityService {
     public void onServiceConnected() {
         instance = this;
         Log.i(TAG, "connected");
+        // Служба умеет снимать экран сама — проекция больше не нужна. Пока она жива,
+        // Honor показывает «идёт показ экрана» и блокирует системные скриншоты.
+        try {
+            if (ScreenCapture.ready()) {
+                ScreenCapture.release();
+                AppLog.i("shot", "проекция освобождена: снимает служба доступности");
+            }
+        } catch (Throwable t) {
+            AppLog.w("shot", "не удалось освободить проекцию: " + t);
+        }
     }
 
     @Override
@@ -159,6 +169,64 @@ public class AccessibilityAgent extends AccessibilityService {
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
                 text.subSequence(0, text.length() - 1));
         return focus.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+    }
+
+    // ------------------------------------------------------------- снимок экрана
+
+    /**
+     * JPEG-снимок экрана через службу доступности (API 30+).
+     *
+     * Почему не MediaProjection: пока приложение держит проекцию, Honor показывает
+     * «идёт показ экрана» и блокирует системные скриншоты («создание скриншотов в
+     * текущем интерфейсе не разрешено»), а собственный кадр иногда не приходит вовсе.
+     * Служба доступности снимает экран без уведомления и без разрешения MediaProjection.
+     */
+    public byte[] screenshotJpeg(int quality) {
+        if (Build.VERSION.SDK_INT < 30) return null;
+        final byte[][] out = new byte[1][];
+        final CountDownLatch done = new CountDownLatch(1);
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY,
+                    getMainExecutor(), new TakeScreenshotCallback() {
+                        @Override
+                        public void onSuccess(ScreenshotResult result) {
+                            try {
+                                android.hardware.HardwareBuffer buffer = result.getHardwareBuffer();
+                                android.graphics.Bitmap bmp =
+                                        android.graphics.Bitmap.wrapHardwareBuffer(
+                                                buffer, result.getColorSpace());
+                                if (bmp != null) {
+                                    android.graphics.Bitmap soft = bmp.copy(
+                                            android.graphics.Bitmap.Config.ARGB_8888, false);
+                                    bmp.recycle();
+                                    if (soft != null) {
+                                        java.io.ByteArrayOutputStream os =
+                                                new java.io.ByteArrayOutputStream();
+                                        soft.compress(android.graphics.Bitmap.CompressFormat.JPEG,
+                                                Math.max(50, Math.min(95, quality)), os);
+                                        soft.recycle();
+                                        out[0] = os.toByteArray();
+                                    }
+                                }
+                                buffer.close();
+                            } catch (Throwable t) {
+                                AppLog.w("shot", "a11y screenshot разбор не удался: " + t);
+                            } finally {
+                                done.countDown();
+                            }
+                        }
+
+                        @Override
+                        public void onFailure(int errorCode) {
+                            AppLog.w("shot", "a11y screenshot отказ, код=" + errorCode);
+                            done.countDown();
+                        }
+                    });
+            done.await(8, TimeUnit.SECONDS);
+        } catch (Throwable t) {
+            AppLog.w("shot", "a11y screenshot не запустился: " + t);
+        }
+        return out[0];
     }
 
     // ------------------------------------------------------------------ экран

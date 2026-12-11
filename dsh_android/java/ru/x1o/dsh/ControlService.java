@@ -198,11 +198,19 @@ public class ControlService extends Service {
                     ? new int[]{dataSync, dataSync | special}
                     : new int[]{dataSync};
         }
-        if (special > 0) {
-            return new int[]{dataSync | projection | special, dataSync | projection,
-                    dataSync | special, dataSync};
+        // Android 14+ считает службу с типом mediaProjection «показом экрана»: в шторке
+        // появляется «Конфиденциальные данные скрыты», а система запрещает скриншоты
+        // («из-за ограничений приложения»). Экран снимает служба доступности (API 30+),
+        // поэтому на 14+ тип mediaProjection не объявляем вообще — иначе плашка висит
+        // постоянно, даже когда проекция не используется.
+        if (Build.VERSION.SDK_INT >= 34) {
+            return special > 0 ? new int[]{dataSync | special, dataSync} : new int[]{dataSync};
         }
-        return new int[]{dataSync | projection, dataSync};
+        if (special > 0) {
+            return new int[]{dataSync | special, dataSync | projection | special,
+                    dataSync | projection, dataSync};
+        }
+        return new int[]{dataSync, dataSync | projection};
     }
 
     /** Пишем отказы в файл: без этого «служба не поднялась» выглядело как тишина. */
@@ -671,17 +679,35 @@ public class ControlService extends Service {
                     break;
                 }
                 case "shot": {
-                    byte[] png = ScreenCapture.grabJpeg(this, 85);
-                    if (png == null) {
+                    // Сначала служба доступности: она снимает экран без MediaProjection,
+                    // значит Honor не показывает «идёт показ экрана» и не блокирует
+                    // системные скриншоты. MediaProjection — запасной путь.
+                    byte[] jpeg = null;
+                    String via = "a11y";
+                    AccessibilityAgent agent = AccessibilityAgent.get();
+                    if (agent != null) {
+                        jpeg = agent.screenshotJpeg(85);
+                    }
+                    if (jpeg == null) {
+                        via = "projection";
+                        jpeg = ScreenCapture.grabJpeg(this, 85);
+                    }
+                    if (jpeg == null) {
                         res.put("ok", false);
-                        res.put("error", ScreenCapture.ready()
-                                ? "не удалось снять экран"
-                                : "разрешите захват экрана: приложение → ⋮ → Управление с сервера");
+                        res.put("error", agent == null
+                                ? "нужна служба «Специальные возможности DSH»: настройки → "
+                                  + "специальные возможности → DSH"
+                                : ScreenCapture.ready()
+                                        ? "не удалось снять экран"
+                                        : "разрешите захват экрана: приложение → ⋮ → "
+                                          + "Управление с сервера");
                         break;
                     }
+                    AppLog.i("shot", "снято через " + via + " bytes=" + jpeg.length);
                     res.put("ok", true);
                     res.put("format", "jpeg");
-                    res.put("image", Base64.encodeToString(png, Base64.NO_WRAP));
+                    res.put("via", via);
+                    res.put("image", Base64.encodeToString(jpeg, Base64.NO_WRAP));
                     break;
                 }
                 case "push": {

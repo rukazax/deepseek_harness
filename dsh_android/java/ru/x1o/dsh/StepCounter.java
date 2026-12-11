@@ -13,7 +13,6 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 /**
@@ -198,7 +197,10 @@ final class StepCounter {
                 o.put("date", date);
                 o.put("steps", total);
                 o.put("source", "sensor-step");
-                o.put("generated_at", LocalDateTime.now()
+                // OffsetDateTime, а не LocalDateTime: шаблон XXX требует смещения,
+                // у LocalDateTime его нет — было «Unsupported field: OffsetSeconds»,
+                // и отправка падала, не дойдя до сети
+                o.put("generated_at", java.time.OffsetDateTime.now()
                         .format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")));
                 File f = new File(app.getCacheDir(), "health-" + date + ".json");
                 try (FileOutputStream out = new FileOutputStream(f)) {
