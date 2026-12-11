@@ -57,6 +57,11 @@ public final class AppLog {
         }
     }
 
+    /** Текущее время в том же формате, что и строки журнала (ISO 8601 со смещением). */
+    public static String now() {
+        return TS.format(new Date());
+    }
+
     public static void i(String tag, String msg) {
         write("INFO", tag, msg);
     }

@@ -51,6 +51,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -76,6 +78,7 @@ public class MainActivity extends Activity {
     private static final int REQ_PROJECTION = 1002;
     private static final int REQ_NOTIFY = 1003;
     private static final int REQ_SAF = 1005;
+    private static final int REQ_HEALTH = 1006;
     private static final String PREFS = "dsh";
 
     private WebView webView;
@@ -1348,6 +1351,11 @@ public class MainActivity extends Activity {
                 "альтернатива «Все файлы» без широкого доступа", stSaf[0],
                 (b, on) -> stSaf[0] = on);
 
+        final boolean[] stHealth = {HealthSync.enabled(this)};
+        final android.widget.Switch health = addSwitchRow(box, switches, "Здоровье (Health Connect)",
+                "шаги, сон, пульс, SpO2 → дневник x1o.ru, раз в 6 часов", stHealth[0],
+                (b, on) -> stHealth[0] = on);
+
         // мастер-переключатель: включает/выключает все пункты, диалог остаётся открытым
         final android.widget.Switch master = addSwitchRow(box, switches, "Включить все",
                 "сразу включить все пункты выше", false, (b, on) -> {
@@ -1363,6 +1371,8 @@ public class MainActivity extends Activity {
             AppLog.clear();
             toast("Журнал очищен");
         }));
+        box.addView(link("Health Connect: выдать разрешения", v -> requestHealthPermissions()));
+        box.addView(link("Health Connect: состояние и проверка", v -> showHealthState()));
         box.addView(link("Автозапуск в Honor (настройки)", v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -1383,7 +1393,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Сохранить", (d, w) -> {
                     prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
                     applyControlSettings(stService[0], stBattery[0], stOverlay[0], stA11y[0],
-                            stNotif[0], stShot[0], stFiles[0], stSaf[0], safOn);
+                            stNotif[0], stShot[0], stFiles[0], stSaf[0], safOn, stHealth[0]);
                 })
                 .setNegativeButton("Отмена", null)
                 .create()
@@ -1393,7 +1403,8 @@ public class MainActivity extends Activity {
     /** Применяет выбранное в диалоге: служба и SAF — сразу, системные разрешения — экранами. */
     private void applyControlSettings(boolean service, boolean battery, boolean overlay,
                                       boolean a11y, boolean notif, boolean shot,
-                                      boolean files, boolean saf, boolean safWasOn) {
+                                      boolean files, boolean saf, boolean safWasOn,
+                                      boolean healthOn) {
         if (service) {
             if (!prefs.getString("ctrl_token", "").isEmpty()) {
                 prefs.edit().putBoolean("ctrl_autostart", true).apply();
@@ -1416,6 +1427,17 @@ public class MainActivity extends Activity {
             webView.postDelayed(this::requestProjection, 400);
         } else if (!shot && ScreenCapture.ready()) {
             ScreenCapture.release();
+        }
+
+        if (healthOn != HealthSync.enabled(this)) {
+            if (healthOn && Build.VERSION.SDK_INT < 34) {
+                toast("Health Connect есть только с Android 14");
+            } else if (healthOn && !HealthAgent.status(this).optBoolean("ready")) {
+                toast("Сначала выдайте разрешения Health Connect");
+                requestHealthPermissions();
+            } else {
+                HealthSync.setEnabled(this, healthOn);
+            }
         }
 
         java.util.List<String> todo = new java.util.ArrayList<>();
@@ -1469,6 +1491,97 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             toast("Раздел не открылся");
         }
+    }
+
+    /** Разрешения Health Connect: системный экран выдачи (Android 14+). */
+    private void requestHealthPermissions() {
+        if (Build.VERSION.SDK_INT < 34) {
+            toast("Health Connect есть только с Android 14");
+            return;
+        }
+        if (!HealthAgent.supported(this)) {
+            toast("Health Connect на этом телефоне недоступен");
+            return;
+        }
+        AppLog.i("health", "запрос разрешений Health Connect");
+        requestPermissions(HealthAgent.PERMISSIONS, REQ_HEALTH);
+    }
+
+    /** Состояние синхронизации здоровья + ручная проверка. */
+    private void showHealthState() {
+        JSONObject st = HealthSync.status(this);
+        final android.widget.TextView text = new android.widget.TextView(this);
+        text.setText(st.toString());
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        text.setTextIsSelectable(true);
+        text.setPadding(dp(20), dp(8), dp(20), dp(8));
+        ScrollView sc = new ScrollView(this);
+        sc.addView(text);
+        new AlertDialog.Builder(this)
+                .setTitle("Здоровье: Health Connect")
+                .setView(sc)
+                .setPositiveButton("Проверить сейчас", (d, w) -> {
+                    toast("Читаю Health Connect…");
+                    HealthSync.runNow(this, true, (ok, message, data) ->
+                            runOnUiThread(() -> toast((ok ? "Отправлено: " : "Не вышло: ")
+                                    + message)));
+                })
+                .setNeutralButton("Разрешения", (d, w) -> requestHealthPermissions())
+                .setNegativeButton("Закрыть", null)
+                .create()
+                .show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != REQ_HEALTH) return;
+        int granted = 0;
+        for (int r : results) {
+            if (r == PackageManager.PERMISSION_GRANTED) granted++;
+        }
+        AppLog.i("health", "разрешения Health Connect: " + granted + "/" + permissions.length);
+        if (granted == 0) {
+            toast("Разрешения не выданы — открою настройки Health Connect");
+            openHealthConnectSettings();
+            return;
+        }
+        HealthSync.setEnabled(this, true);
+        toast("Разрешений: " + granted + "/" + permissions.length + " — включил синхронизацию");
+        HealthSync.runNow(this, true, (ok, message, data) ->
+                runOnUiThread(() -> toast((ok ? "Здоровье: " : "Здоровье не вышло: ") + message)));
+    }
+
+    /**
+     * Экран Health Connect для этого приложения.
+     *
+     * На Honor «Здоровье и спорт» — отдельный системный модуль: обычный
+     * requestPermissions он не показывает, поэтому пробуем три намерения по
+     * порядку и пишем в журнал, что именно сработало.
+     */
+    private void openHealthConnectSettings() {
+        Intent[] chain;
+        String[] names;
+        try {
+            chain = new Intent[]{HealthAgent.manageIntent(this), HealthAgent.requestIntent(this),
+                    HealthAgent.settingsIntent()};
+            names = new String[]{"manage_permissions", "request_permissions", "hc_settings"};
+        } catch (Throwable t) {
+            AppLog.e("health", "не удалось собрать намерения Health Connect", t);
+            toast("Health Connect недоступен");
+            return;
+        }
+        for (int i = 0; i < chain.length; i++) {
+            Intent intent = chain[i].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(intent);
+                AppLog.i("health", "открыт экран Health Connect: " + names[i]);
+                return;
+            } catch (Throwable t) {
+                AppLog.w("health", "экран " + names[i] + " не открылся: " + t);
+            }
+        }
+        toast("Раздел Health Connect на телефоне не открылся — см. журнал");
     }
 
     /** Строка настройки со переключателем; возвращает Switch для мастера. */

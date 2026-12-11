@@ -387,3 +387,45 @@ Android 14+ разрешает ровно один `MediaProjection.createVirtua
 Ссылки `*.apk` из чата больше не теряются: `DownloadListener` главного WebView, попапов и
 `LinkActivity` распознаёт APK (по расширению или MIME) и отдаёт его в `Updater`, остальные
 файлы идут через системный `DownloadManager`.
+
+### 8.14 Здоровье: Health Connect (1.9.11)
+
+Приложение само забирает показатели из Health Connect и отправляет их в дневник «Здоровье»
+на x1o.ru — без участия человека.
+
+**Как устроено**
+
+| Часть | Что делает |
+|---|---|
+| `HealthAgent` | единственное место, где есть `android.health.connect`: читает агрегаты за сутки (шаги, калории, расстояние, пульс покоя/средний/мин/макс, SpO2) и сеансы сна. Загружается только после проверки версии системы |
+| `HealthSync` | собирает JSON, пишет `health-YYYY-MM-DD.json` и отправляет его через `ShareUploader` в папку обмена; хранит состояние в `SharedPreferences` |
+| `HealthJobService` | `JobScheduler`, периодическое задание раз в 6 часов с `setPersisted(true)` — переживает перезагрузку; плюс одиночный сбор через минуту после старта приложения и после загрузки телефона |
+| `ControlService` | команда `health` (`status` / `now` / `on` / `off`) — состояние, разрешения, экраны Health Connect, принудительная выгрузка |
+| `MainActivity` | в «Настройках DSH»: переключатель «Здоровье (Health Connect)», ссылки «выдать разрешения» и «состояние и проверка» |
+
+**Почему платформенный API, а не `androidx.health.connect`.** Проект собирается без Gradle
+(`aapt2` → `javac` → `d8`), AAR-зависимости подключать нечем. Пакет `android.health.connect`
+входит в публичный `android.jar` начиная с API 34, поэтому код компилируется против него
+напрямую. На телефоне владельца (HONOR FCP-N49, sdk 37) `getSystemService(HealthConnectManager)`
+возвращает объект — то есть Health Connect есть.
+
+**Что отправляется**
+
+```json
+{"date":"2026-12-10","source":"health-connect","steps":8231,"calories":1234,
+ "distance_km":5.9,"hr_rest":68,"hr_avg":79,"hr_min":54,"hr_max":141,
+ "sleep_h":7.2,"spo2":97,"generated_at":"2026-12-11T04:15:03+03:00"}
+```
+
+Сервер (`/usr/local/bin/x1o-health-ingest`, таймер каждые 30 минут) читает файлы
+`health-*.json` из `/var/lib/x1o-share`, проверяет диапазоны значений и пишет их в дневник
+через `zdor add`; обработанные файлы уезжают в `processed/`.
+
+**Сон** считается по пересечению сеансов с окном «день − 1 12:00 … день 12:00», поэтому в
+запись попадает прошлая ночь. Разбивка по стадиям не используется: константы `STAGE_TYPE_*`
+не входят в публичный SDK.
+
+**Разрешения.** Запрашиваются штатно (`requestPermissions`) — на Honor этот путь возвращает
+«0 из 9» без экрана, поэтому следом открывается экран Health Connect намерением
+(`MANAGE_HEALTH_PERMISSIONS`, затем `androidx.health.ACTION_REQUEST_PERMISSIONS`, затем
+`HEALTH_CONNECT_SETTINGS`); какой экран сработал — видно в журнале (`tag=health`).

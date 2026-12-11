@@ -736,6 +736,40 @@ public class ControlService extends Service {
                     res.put("data", text.isEmpty() ? "журнал пуст" : text);
                     break;
                 }
+                case "health": {
+                    String act = a.optString("action", "status");
+                    if ("status".equals(act)) {
+                        res.put("ok", true);
+                        res.put("data", HealthSync.status(this).toString(2));
+                        break;
+                    }
+                    if ("on".equals(act) || "off".equals(act)) {
+                        HealthSync.setEnabled(this, "on".equals(act));
+                        res.put("ok", true);
+                        res.put("data", "синхронизация здоровья: " + act);
+                        break;
+                    }
+                    // now / sync: читаем прошлый день и отправляем сразу, ждём ответа
+                    final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                    final Object[] out = new Object[3];
+                    HealthSync.runNow(this, true, (ok, message, data) -> {
+                        out[0] = ok;
+                        out[1] = message;
+                        out[2] = data;
+                        latch.countDown();
+                    });
+                    if (!latch.await(90, java.util.concurrent.TimeUnit.SECONDS)) {
+                        res.put("ok", false);
+                        res.put("error", "Health Connect не ответил за 90 с");
+                        break;
+                    }
+                    boolean ok = Boolean.TRUE.equals(out[0]);
+                    res.put("ok", ok);
+                    res.put("data", out[2] instanceof JSONObject
+                            ? ((JSONObject) out[2]).toString(2) : String.valueOf(out[1]));
+                    if (!ok) res.put("error", String.valueOf(out[1]));
+                    break;
+                }
                 case "shell": {
                     res.put("ok", false);
                     res.put("error", "ADB-shell недоступен: телефон за NAT, нужен туннель или Wi-Fi с ПК");

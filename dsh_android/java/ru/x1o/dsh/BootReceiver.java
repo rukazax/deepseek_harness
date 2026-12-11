@@ -33,6 +33,12 @@ public class BootReceiver extends BroadcastReceiver {
             String token = prefs.getString("ctrl_token", "");
             boolean autostart = prefs.getBoolean("ctrl_autostart", false) || !token.isEmpty();
             ControlWatchdog.schedule(context);
+            try {
+                HealthSync.schedule(context);
+                HealthSync.scheduleSoon(context);
+            } catch (Throwable t) {
+                Log.w(TAG, "health schedule failed: " + t);
+            }
             if (!autostart) return;
 
             // after boot: только dataSync, без mediaProjection — иначе Android 15/16

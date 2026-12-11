@@ -14,6 +14,14 @@ public class DshApp extends Application {
         // разрешаем приложению снова спросить разрешение на захват экрана
         getSharedPreferences("dsh", MODE_PRIVATE).edit().putLong("proj_asked_at", 0L).apply();
         Metrics.start(this);
+        // Health Connect: восстановить задание (переживает перезагрузку) и добрать
+        // прошлый день, если синхронизация включена
+        try {
+            HealthSync.schedule(this);
+            HealthSync.scheduleSoon(this);
+        } catch (Throwable t) {
+            AppLog.e("health", "start schedule failed", t);
+        }
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, ex) -> {
             AppLog.e("crash", "uncaught in " + thread.getName(), ex);

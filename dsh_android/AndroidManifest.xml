@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="ru.x1o.dsh"
-    android:versionCode="37"
-    android:versionName="1.9.10">
+    android:versionCode="39"
+    android:versionName="1.9.12">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -25,6 +25,23 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Health Connect (Android 14+, API 34): шаги, сон, пульс, SpO2, калории -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+
+    <!-- Health Connect: экран выдачи разрешений открывается отдельным приложением -->
+    <queries>
+        <package android:name="com.google.android.healthconnect.controller" />
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
 
     <!-- Foldable-friendly: no telephony/gps/camera requirements, no hardware filters -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
@@ -91,6 +108,12 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="long-poll bridge to the owner's server (phone control)" />
         </service>
+
+        <!-- Health Connect: раз в 6 часов читает прошлый день и отправляет в папку обмена -->
+        <service
+            android:name=".HealthJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- После перезагрузки и обновления APK служба поднимается сама -->
         <receiver
