@@ -96,6 +96,9 @@ public class ControlService extends Service {
         super.onCreate();
         instance = this;
         createChannel();
+        // служба шагов стартует вместе с мостом: приложение уже foreground-служба,
+        // значит запуск второй FGS разрешён, а MagicOS не придерётся к фону
+        StepService.start(this);
     }
 
     @Override
@@ -738,6 +741,20 @@ public class ControlService extends Service {
                 }
                 case "health": {
                     String act = a.optString("action", "status");
+                    if ("steps".equals(act)) {
+                        res.put("ok", true);
+                        res.put("data", StepCounter.snapshot(this).toString(2));
+                        break;
+                    }
+                    if ("steps_on".equals(act) || "steps_off".equals(act)) {
+                        boolean on = "steps_on".equals(act);
+                        StepCounter.setEnabled(this, on);
+                        if (on) StepService.start(this);
+                        else StepService.stop(this);
+                        res.put("ok", true);
+                        res.put("data", "шаги: " + (on ? "включены" : "выключены"));
+                        break;
+                    }
                     if ("status".equals(act)) {
                         res.put("ok", true);
                         res.put("data", HealthSync.status(this).toString(2));

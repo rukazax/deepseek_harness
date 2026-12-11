@@ -19,6 +19,7 @@ public class DshApp extends Application {
         try {
             HealthSync.schedule(this);
             HealthSync.scheduleSoon(this);
+            StepService.start(this);
         } catch (Throwable t) {
             AppLog.e("health", "start schedule failed", t);
         }

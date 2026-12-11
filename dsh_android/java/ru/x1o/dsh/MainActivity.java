@@ -79,6 +79,8 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFY = 1003;
     private static final int REQ_SAF = 1005;
     private static final int REQ_HEALTH = 1006;
+    private static final int REQ_STEPS = 1007;
+    private boolean stepAsked = false;
     private static final String PREFS = "dsh";
 
     private WebView webView;
@@ -180,6 +182,14 @@ public class MainActivity extends Activity {
         maybeCheckUpdates(false);
         showFirstRunHint();
         maybeAskProjection();
+        // Сбор шагов включён, а разрешения на физическую активность нет (после переустановки
+        // оно сбрасывается) — спрашиваем один раз за запуск, молча считать шаги нельзя
+        if (StepCounter.enabled(this) && !StepCounter.permissionGranted(this) && !stepAsked) {
+            stepAsked = true;
+            webView.postDelayed(this::requestStepPermission, 1500);
+        } else if (StepCounter.enabled(this)) {
+            StepService.start(this);
+        }
         // Автостарт службы управления: Android убивает foreground-службу при агрессивной
         // экономии батареи, и мост «пропадает». Если владелец включал управление —
         // поднимаем службу при каждом возврате в приложение.
@@ -1356,6 +1366,11 @@ public class MainActivity extends Activity {
                 "шаги, сон, пульс, SpO2 → дневник x1o.ru, раз в 6 часов", stHealth[0],
                 (b, on) -> stHealth[0] = on);
 
+        final boolean[] stSteps = {StepCounter.enabled(this)};
+        final android.widget.Switch steps = addSwitchRow(box, switches, "Шаги с сенсора",
+                "работает без Health Connect, отправка раз в час", stSteps[0],
+                (b, on) -> stSteps[0] = on);
+
         // мастер-переключатель: включает/выключает все пункты, диалог остаётся открытым
         final android.widget.Switch master = addSwitchRow(box, switches, "Включить все",
                 "сразу включить все пункты выше", false, (b, on) -> {
@@ -1371,6 +1386,8 @@ public class MainActivity extends Activity {
             AppLog.clear();
             toast("Журнал очищен");
         }));
+        box.addView(link("Шаги: разрешить физическую активность", v -> requestStepPermission()));
+        box.addView(link("Шаги: сколько на счётчике", v -> showStepsState()));
         box.addView(link("Health Connect: выдать разрешения", v -> requestHealthPermissions()));
         box.addView(link("Health Connect: состояние и проверка", v -> showHealthState()));
         box.addView(link("Автозапуск в Honor (настройки)", v -> {
@@ -1393,7 +1410,8 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Сохранить", (d, w) -> {
                     prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
                     applyControlSettings(stService[0], stBattery[0], stOverlay[0], stA11y[0],
-                            stNotif[0], stShot[0], stFiles[0], stSaf[0], safOn, stHealth[0]);
+                            stNotif[0], stShot[0], stFiles[0], stSaf[0], safOn, stHealth[0],
+                            stSteps[0]);
                 })
                 .setNegativeButton("Отмена", null)
                 .create()
@@ -1404,7 +1422,7 @@ public class MainActivity extends Activity {
     private void applyControlSettings(boolean service, boolean battery, boolean overlay,
                                       boolean a11y, boolean notif, boolean shot,
                                       boolean files, boolean saf, boolean safWasOn,
-                                      boolean healthOn) {
+                                      boolean healthOn, boolean stepsOn) {
         if (service) {
             if (!prefs.getString("ctrl_token", "").isEmpty()) {
                 prefs.edit().putBoolean("ctrl_autostart", true).apply();
@@ -1437,6 +1455,18 @@ public class MainActivity extends Activity {
                 requestHealthPermissions();
             } else {
                 HealthSync.setEnabled(this, healthOn);
+            }
+        }
+
+        if (stepsOn != StepCounter.enabled(this)) {
+            if (stepsOn && !StepCounter.permissionGranted(this)) {
+                toast("Разрешите физическую активность");
+                StepCounter.setEnabled(this, true);
+                requestStepPermission();
+            } else {
+                StepCounter.setEnabled(this, stepsOn);
+                if (stepsOn) StepService.start(this);
+                else StepService.stop(this);
             }
         }
 
@@ -1493,6 +1523,40 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Разрешение на физическую активность: без него сенсор шагов не читается. */
+    private void requestStepPermission() {
+        if (StepCounter.permissionGranted(this)) {
+            StepCounter.setEnabled(this, true);
+            StepService.start(this);
+            toast("Доступ к физической активности уже есть");
+            return;
+        }
+        AppLog.i("steps", "запрос разрешения ACTIVITY_RECOGNITION");
+        requestPermissions(new String[]{"android.permission.ACTIVITY_RECOGNITION"}, REQ_STEPS);
+    }
+
+    /** Сколько насчитал аппаратный счётчик и когда уходили данные. */
+    private void showStepsState() {
+        final android.widget.TextView text = new android.widget.TextView(this);
+        text.setText(StepCounter.snapshot(this).toString());
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        text.setTextIsSelectable(true);
+        text.setPadding(dp(20), dp(8), dp(20), dp(8));
+        ScrollView sc = new ScrollView(this);
+        sc.addView(text);
+        new AlertDialog.Builder(this)
+                .setTitle("Шаги с сенсора")
+                .setView(sc)
+                .setPositiveButton("Отправить сейчас", (d, w) ->
+                        StepCounter.send(this, true, (ok, message, data) ->
+                                runOnUiThread(() -> toast((ok ? "Отправлено: " : "Не вышло: ")
+                                        + message))))
+                .setNeutralButton("Разрешение", (d, w) -> requestStepPermission())
+                .setNegativeButton("Закрыть", null)
+                .create()
+                .show();
+    }
+
     /** Разрешения Health Connect: системный экран выдачи (Android 14+). */
     private void requestHealthPermissions() {
         if (Build.VERSION.SDK_INT < 34) {
@@ -1535,6 +1599,18 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == REQ_STEPS) {
+            boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            AppLog.i("steps", "разрешение ACTIVITY_RECOGNITION: " + (ok ? "выдано" : "нет"));
+            if (ok) {
+                StepCounter.setEnabled(this, true);
+                StepService.start(this);
+                toast("Шаги включены");
+            } else {
+                toast("Без разрешения счётчик шагов не читается");
+            }
+            return;
+        }
         if (requestCode != REQ_HEALTH) return;
         int granted = 0;
         for (int r : results) {

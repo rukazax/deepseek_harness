@@ -36,6 +36,7 @@ public class BootReceiver extends BroadcastReceiver {
             try {
                 HealthSync.schedule(context);
                 HealthSync.scheduleSoon(context);
+                StepService.start(context);
             } catch (Throwable t) {
                 Log.w(TAG, "health schedule failed: " + t);
             }

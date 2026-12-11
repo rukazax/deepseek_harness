@@ -143,6 +143,7 @@ final class HealthSync {
             o.put("last_ok", p.getBoolean(KEY_LAST_OK, false));
             o.put("last_err", p.getString(KEY_LAST_ERR, ""));
             o.put("hc", Build.VERSION.SDK_INT >= 34 ? HealthAgent.status(ctx) : new JSONObject());
+            o.put("steps", StepCounter.snapshot(ctx));
         } catch (Throwable t) {
             AppLog.e("health", "status failed", t);
         }
@@ -165,16 +166,16 @@ final class HealthSync {
                     return;
                 }
                 if (!HealthAgent.supported(app)) {
-                    cb.done(false, "Health Connect на этом телефоне недоступен", null);
+                    // Honor: Health Connect отключён системой — работаем с счётчиком шагов
+                    AppLog.i("health", "Health Connect недоступен — отправляю шаги с сенсора");
+                    StepCounter.send(app, force, cb);
                     return;
                 }
                 JSONObject hc = HealthAgent.status(app);
                 if (hc.optJSONArray("missing") != null
                         && hc.optJSONArray("missing").length() == HealthAgent.PERMISSION_LABELS.length) {
-                    String msg = "Нет разрешений Health Connect — включите в настройках";
-                    prefs(app).edit().putString(KEY_LAST_ERR, msg).apply();
-                    AppLog.w("health", "нет разрешений Health Connect");
-                    cb.done(false, msg, hc);
+                    AppLog.w("health", "нет разрешений Health Connect — беру шаги с сенсора");
+                    StepCounter.send(app, force, cb);
                     return;
                 }
 
