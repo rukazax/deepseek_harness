@@ -749,6 +749,31 @@ public class ControlService extends Service {
                         res.put("data", "синхронизация здоровья: " + act);
                         break;
                     }
+                    if ("open".equals(act)) {
+                        // отладка экранов Health Connect: открыть намерение или компонент
+                        String comp = a.optString("component", "");
+                        String action = a.optString("action_name", "");
+                        try {
+                            Intent intent;
+                            if (!comp.isEmpty()) {
+                                String[] parts = comp.split("/", 2);
+                                intent = new Intent().setClassName(parts[0],
+                                        parts.length > 1 ? parts[1] : "");
+                            } else {
+                                intent = new Intent(action);
+                            }
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(intent);
+                            AppLog.i("health", "открыт экран: " + (comp.isEmpty() ? action : comp));
+                            res.put("ok", true);
+                            res.put("data", "открыто");
+                        } catch (Throwable t) {
+                            AppLog.w("health", "экран не открылся: " + t);
+                            res.put("ok", false);
+                            res.put("error", String.valueOf(t));
+                        }
+                        break;
+                    }
                     // now / sync: читаем прошлый день и отправляем сразу, ждём ответа
                     final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
                     final Object[] out = new Object[3];

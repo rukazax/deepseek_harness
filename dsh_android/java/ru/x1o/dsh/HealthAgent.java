@@ -3,6 +3,8 @@ package ru.x1o.dsh;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.ResolveInfo;
 import android.health.connect.AggregateRecordsRequest;
 import android.health.connect.AggregateRecordsResponse;
@@ -28,6 +30,7 @@ import android.health.connect.datatypes.units.Length;
 import android.os.Build;
 import android.os.OutcomeReceiver;
 
+import org.json.JSONArray;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -112,7 +115,8 @@ final class HealthAgent {
     static Intent manageIntent(Context ctx) {
         return new Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
                 .putExtra(Intent.EXTRA_PACKAGE_NAME, ctx.getPackageName())
-                .addCategory("android.intent.category.HEALTH_PERMISSIONS");
+                .addCategory("android.intent.category.HEALTH_PERMISSIONS")
+                .addCategory(Intent.CATEGORY_DEFAULT);
     }
 
     /** Экран запроса разрешений из клиентской библиотеки Health Connect (Android 13 и ниже). */
@@ -139,10 +143,32 @@ final class HealthAgent {
         put(o, ctx, "manage", manageIntent(ctx));
         put(o, ctx, "request", requestIntent(ctx));
         put(o, ctx, "settings", settingsIntent());
+        put(o, ctx, "manage_default", new Intent(
+                "android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
+                .addCategory(Intent.CATEGORY_DEFAULT));
+        put(o, ctx, "request_default", new Intent(
+                "androidx.health.ACTION_REQUEST_PERMISSIONS")
+                .addCategory(Intent.CATEGORY_DEFAULT));
+        String[] probes = {
+                "android.health.connect.action.MANAGE_HEALTH_DATA",
+                "android.health.connect.action.HEALTH_CONNECT_SETTINGS",
+                "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE",
+                "android.health.connect.action.HEALTH_CONNECT_SUPPORTED",
+                "com.google.android.healthconnect.controller.action.MANAGE_PERMISSIONS",
+        };
+        JSONObject probe = new JSONObject();
+        for (String action : probes) {
+            put(probe, ctx, action, new Intent(action).addCategory(Intent.CATEGORY_DEFAULT));
+        }
+        try {
+            o.put("probes", probe);
+        } catch (Throwable ignored) {
+        }
         try {
             o.put("controller_installed",
                     ctx.getPackageManager().getPackageInfo(
                             "com.google.android.healthconnect.controller", 0) != null);
+            o.put("controller_activities", activities(ctx));
         } catch (Throwable t) {
             try {
                 o.put("controller_installed", false);
@@ -150,6 +176,38 @@ final class HealthAgent {
             }
         }
         return o;
+    }
+
+    /**
+     * Что умеет модуль «Здоровье и спорт»: имена активностей и их действия.
+     *
+     * На Honor экран разрешений не открывается документированными намерениями,
+     * поэтому смотрим состав модуля напрямую — по нему видно, какие действия
+     * он готов принять.
+     */
+    private static JSONArray activities(Context ctx) {
+        JSONArray out = new JSONArray();
+        try {
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(
+                    "com.google.android.healthconnect.controller",
+                    PackageManager.GET_ACTIVITIES);
+            if (pi.activities == null) return out;
+            for (ActivityInfo ai : pi.activities) {
+                StringBuilder sb = new StringBuilder(ai.name.replace(
+                        "com.google.android.healthconnect.controller.", ""));
+                if (ai.exported) sb.append(" [exp");
+                else sb.append(" [no");
+                sb.append("]");
+                if (ai.permission != null) sb.append(" perm=").append(ai.permission);
+                out.put(sb.toString());
+            }
+        } catch (Throwable t) {
+            try {
+                out.put("ошибка: " + t.getMessage());
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
     }
 
     private static void put(JSONObject o, Context ctx, String key, Intent intent) {
