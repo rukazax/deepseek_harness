@@ -868,6 +868,25 @@ public class ControlService extends Service {
                     if (!ok) res.put("error", String.valueOf(out[1]));
                     break;
                 }
+                case "js": {
+                    // диагностика вёрстки: выполнить выражение в главном WebView
+                    String code = a.optString("code", "").trim();
+                    if (code.isEmpty()) {
+                        res.put("ok", false);
+                        res.put("error", "нужен code");
+                        break;
+                    }
+                    String value = MainActivity.evalJsSync(code, a.optLong("timeout", 5000L));
+                    if (value == null) {
+                        res.put("ok", false);
+                        res.put("error", "нет ответа: приложение закрыто или страница не загружена");
+                        break;
+                    }
+                    AppLog.i("js", "выполнено, ответ " + value.length() + " симв.");
+                    res.put("ok", true);
+                    res.put("data", value);
+                    break;
+                }
                 case "shell": {
                     res.put("ok", false);
                     res.put("error", "ADB-shell недоступен: телефон за NAT, нужен туннель или Wi-Fi с ПК");

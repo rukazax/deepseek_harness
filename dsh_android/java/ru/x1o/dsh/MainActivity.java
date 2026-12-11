@@ -133,6 +133,7 @@ public class MainActivity extends Activity {
         adaptJs = readAsset("android-adapt.js");
         themeColor = isNight() ? COLOR_NIGHT : COLOR_DAY;
 
+        current = this;
         enableEdgeToEdge();
         buildUi();
         configureWebView();
@@ -1561,6 +1562,43 @@ public class MainActivity extends Activity {
             AppLog.w("steps", "настройки приложения не открылись: " + t);
             toast("Раздел не открылся");
         }
+    }
+
+    /** Живая активность: через неё мост выполняет JS в странице (диагностика). */
+    private static volatile MainActivity current;
+
+    /**
+     * Выполнить выражение в главном WebView и вернуть результат.
+     *
+     * Нужно для разбора вёрстки с сервера (`phone js`): померить прямоугольники,
+     * provерить computed style, не пересобирая APK. Возвращает null, если ответа нет.
+     */
+    public static String evalJsSync(String code, long timeoutMs) {
+        MainActivity a = current;
+        if (a == null || a.webView == null || code == null || code.isEmpty()) return null;
+        final String[] out = new String[1];
+        final java.util.concurrent.CountDownLatch latch =
+                new java.util.concurrent.CountDownLatch(1);
+        a.webView.post(() -> {
+            try {
+                a.webView.evaluateJavascript(code, value -> {
+                    out[0] = value;
+                    latch.countDown();
+                });
+            } catch (Throwable t) {
+                AppLog.w("js", "evaluateJavascript не удалось: " + t);
+                latch.countDown();
+            }
+        });
+        try {
+            if (!latch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                AppLog.w("js", "нет ответа за " + timeoutMs + " мс");
+                return null;
+            }
+        } catch (InterruptedException ie) {
+            return null;
+        }
+        return out[0];
     }
 
     /**

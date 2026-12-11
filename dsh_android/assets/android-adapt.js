@@ -44,7 +44,6 @@
     'html.dsh-android body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }',
     'html.dsh-android ::-webkit-scrollbar { width: 0 !important; height: 0 !important; }',
     'html.dsh-android * { scrollbar-width: none; }',
-    'html.dsh-android .dsh-hit { position: relative !important; }',
     'html.dsh-android .dsh-hit::after { content: ""; position: absolute; inset: -6px; ' +
       'border-radius: inherit; pointer-events: auto; }',
     'html.dsh-android.dsh-keyboard body { overflow: hidden; }',
@@ -74,6 +73,10 @@
     if (r.width > INFLATE_MAX || r.height > INFLATE_MAX) return;
     var cs = getComputedStyle(el);
     if (cs.overflow !== 'visible') return;
+    // absolute/fixed — не трогаем: раньше правило .dsh-hit{position:relative!important}
+    // перебивало inline position:absolute, и кнопка через 1.5 с падала в обычный поток
+    // (симптом «⟳ прыгает вниз» в панели «Рабочий стол»)
+    if (cs.position === 'absolute' || cs.position === 'fixed') return;
     if (cs.position === 'static') el.style.position = 'relative';
     try {
       if (getComputedStyle(el, '::after').content !== 'none') return;
@@ -247,7 +250,7 @@
     rescan: function () { scan(doc); reportTheme(); reportSize(); syncNight(); },
     clipboard: installClipboard,
     setNight: window.__dshSetNight,
-    version: '1.1.0'
+    version: '1.2.0'
   };
 
   installClipboard();
