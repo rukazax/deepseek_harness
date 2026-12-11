@@ -37,6 +37,7 @@ final class StepCounter {
     private static final String KEY_SENT_AT = "step_sent_at";
     private static final String KEY_SENT_TOTAL = "step_sent_total";
     private static final String KEY_ERR = "step_last_err";
+    private static final String KEY_BASELINE_AT = "step_baseline_at";
     private static final String KEY_ON = "step_on";
 
     /** Не чаще одной отправки в час: дневник не должен пухнуть от одинаковых значений. */
@@ -95,12 +96,15 @@ final class StepCounter {
 
             float last = p.getFloat(KEY_COUNTER, -1f);
             long delta;
-            if (last < 0f) {
-                // первое чтение после установки: в счётчике накоплено с момента загрузки
-                delta = bootedToday() ? Math.round(raw) : 0;
-            } else if (raw + 1f < last) {
-                // перезагрузка телефона: счётчик начат с нуля
-                delta = bootedToday() ? Math.round(raw) : 0;
+            if (last < 0f || raw + 1f < last) {
+                // базовая точка: первое чтение после установки или перезагрузка телефона.
+                // В счётчике накоплено с момента загрузки — в сутки идёт только если
+                // телефон загружен сегодня, иначе отсчёт начинается с этого значения.
+                boolean bootToday = bootedToday();
+                delta = bootToday ? Math.round(raw) : 0;
+                AppLog.i("steps", "baseline=" + Math.round(raw) + " at " + AppLog.now()
+                        + " bootedToday=" + bootToday + " delta=" + delta);
+                p.edit().putLong(KEY_BASELINE_AT, System.currentTimeMillis()).apply();
             } else {
                 delta = Math.round(raw - last);
             }
@@ -152,6 +156,7 @@ final class StepCounter {
             o.put("today", p.getLong(KEY_TOTAL, 0L));
             o.put("sent_total", p.getLong(KEY_SENT_TOTAL, -1L));
             o.put("sent_at", p.getLong(KEY_SENT_AT, 0L));
+            o.put("baseline_at", p.getLong(KEY_BASELINE_AT, 0L));
             o.put("error", p.getString(KEY_ERR, ""));
         } catch (Throwable ignored) {
         }
@@ -166,10 +171,20 @@ final class StepCounter {
         final long total = date.equals(p.getString(KEY_DATE, "")) ? p.getLong(KEY_TOTAL, 0L) : 0L;
 
         if (total <= 0) {
-            String msg = "Шагов пока нет: сенсор не дал показаний";
-            AppLog.w("steps", msg);
-            p.edit().putString(KEY_ERR, msg).apply();
-            cb.done(false, msg, snapshot(app));
+            float base = p.getFloat(KEY_COUNTER, -1f);
+            if (base < 0f) {
+                // сенсор ещё не дал ни одного показания — это действительно повод для ошибки
+                String msg = "Счётчик шагов не дал ни одного показания";
+                AppLog.w("steps", msg);
+                p.edit().putString(KEY_ERR, msg).apply();
+                cb.done(false, msg, snapshot(app));
+            } else {
+                // база есть, событий не было: это нормальное ожидание, а не поломка
+                AppLog.i("steps", "baseline=" + Math.round(base) + " новых шагов нет, отправлять нечего");
+                p.edit().putString(KEY_ERR, "").apply();
+                cb.done(false, "Счётчик ждёт шагов: база " + Math.round(base)
+                        + ", новых пока нет", snapshot(app));
+            }
             return;
         }
         if (!force && !shouldSend(p, total)) {
@@ -189,6 +204,8 @@ final class StepCounter {
                 try (FileOutputStream out = new FileOutputStream(f)) {
                     out.write(o.toString(2).getBytes("UTF-8"));
                 }
+                AppLog.i("steps", "отправка: total=" + total + " sent_at="
+                        + p.getLong(KEY_SENT_AT, 0L) + " force=" + force);
                 AppLog.i("steps", "собрано за " + date + ": " + o.toString());
                 ShareUploader.upload(app, f, (ok, message) -> {
                     String info = "health: отправлено 1 запись за " + date + " (шаги " + total
