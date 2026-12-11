@@ -922,6 +922,9 @@ public class MainActivity extends Activity {
                 "Открыть в браузере",
                 "Размер текста",
                 ControlService.isRunning() ? "Управление с сервера · включено" : "Управление с сервера",
+                StepCounter.enabled(this) && StepCounter.permissionGranted(this)
+                        ? "Шаги и здоровье · считаются"
+                        : "Шаги и здоровье — разрешить",
                 fullscreen ? "Показать статус-бар" : "Полный экран (без статус-бара)",
                 linksInApp ? "Ссылки: в приложении" : "Ссылки: в браузере",
                 "Обновить приложение",
@@ -947,22 +950,25 @@ public class MainActivity extends Activity {
                             showControlDialog();
                             break;
                         case 4:
+                            showStepsState();
+                            break;
+                        case 5:
                             fullscreen = !fullscreen;
                             prefs.edit().putBoolean("fullscreen", fullscreen).apply();
                             applyFullscreen();
                             break;
-                        case 5:
+                        case 6:
                             linksInApp = !linksInApp;
                             prefs.edit().putBoolean("links_in_app", linksInApp).apply();
                             toast(linksInApp ? "Ссылки открываются в приложении" : "Ссылки открываются в браузере");
                             break;
-                        case 6:
+                        case 7:
                             maybeCheckUpdates(true);
                             break;
-                        case 7:
+                        case 8:
                             shareLogs();
                             break;
-                        case 8:
+                        case 9:
                             setBarVisible(!barVisible);
                             break;
                         default:
@@ -1545,6 +1551,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Системная карточка приложения: там включают «Физическую активность» вручную. */
+    private void openAppDetails() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Throwable t) {
+            AppLog.w("steps", "настройки приложения не открылись: " + t);
+            toast("Раздел не открылся");
+        }
+    }
+
     /** Разрешение на физическую активность: без него сенсор шагов не читается. */
     private void requestStepPermission() {
         if (StepCounter.permissionGranted(this)) {
@@ -1566,17 +1583,22 @@ public class MainActivity extends Activity {
         text.setPadding(dp(20), dp(8), dp(20), dp(8));
         ScrollView sc = new ScrollView(this);
         sc.addView(text);
-        new AlertDialog.Builder(this)
+        boolean grantedNow = StepCounter.permissionGranted(this);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
                 .setTitle("Шаги с сенсора")
-                .setView(sc)
-                .setPositiveButton("Отправить сейчас", (d, w) ->
-                        StepCounter.send(this, true, (ok, message, data) ->
-                                runOnUiThread(() -> toast((ok ? "Отправлено: " : "Не вышло: ")
-                                        + message))))
-                .setNeutralButton("Разрешение", (d, w) -> requestStepPermission())
-                .setNegativeButton("Закрыть", null)
-                .create()
-                .show();
+                .setView(sc);
+        if (grantedNow) {
+            b.setPositiveButton("Отправить сейчас", (d, w) ->
+                    StepCounter.send(this, true, (ok, message, data) ->
+                            runOnUiThread(() -> toast((ok ? "Отправлено: " : "Не вышло: ")
+                                    + message))));
+            b.setNeutralButton("Системные настройки", (d, w) -> openAppDetails());
+        } else {
+            // главная кнопка — именно разрешение: снаружи его выдать нельзя
+            b.setPositiveButton("Разрешить шаги", (d, w) -> requestStepPermission());
+            b.setNeutralButton("Настройки приложения", (d, w) -> openAppDetails());
+        }
+        b.setNegativeButton("Закрыть", null).create().show();
     }
 
     /** Разрешения Health Connect: системный экран выдачи (Android 14+). */
@@ -1623,13 +1645,25 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQ_STEPS) {
             boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            AppLog.i("steps", "разрешение ACTIVITY_RECOGNITION: " + (ok ? "выдано" : "нет"));
+            // строка для проверки с сервера: phone logs | grep ACTIVITY_RECOGNITION
+            AppLog.i("steps", "ACTIVITY_RECOGNITION granted=" + ok);
             if (ok) {
                 StepCounter.setEnabled(this, true);
                 StepService.start(this);
                 toast("Шаги включены");
             } else {
-                toast("Без разрешения счётчик шагов не читается");
+                boolean canAsk = true;
+                try {
+                    canAsk = shouldShowRequestPermissionRationale("android.permission.ACTIVITY_RECOGNITION");
+                } catch (Throwable ignored) {
+                }
+                if (!canAsk) {
+                    // отказ «больше не спрашивать»: диалога больше не будет, только настройки
+                    toast("Разрешение отключено — открою настройки приложения");
+                    openAppDetails();
+                } else {
+                    toast("Без разрешения счётчик шагов не читается");
+                }
             }
             return;
         }
