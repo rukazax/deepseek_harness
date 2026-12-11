@@ -182,6 +182,18 @@ public class MainActivity extends Activity {
         maybeCheckUpdates(false);
         showFirstRunHint();
         maybeAskProjection();
+        // мост может открыть настройки или сразу диалог разрешения (команда phone health)
+        Intent incoming = getIntent();
+        if (incoming != null) {
+            if (incoming.getBooleanExtra("open_settings", false)) {
+                incoming.removeExtra("open_settings");
+                webView.postDelayed(this::showControlDialog, 800);
+            }
+            if (incoming.getBooleanExtra("grant_steps", false)) {
+                incoming.removeExtra("grant_steps");
+                webView.postDelayed(this::requestStepPermission, 800);
+            }
+        }
         // Сбор шагов включён, а разрешения на физическую активность нет (после переустановки
         // оно сбрасывается) — спрашиваем один раз за запуск, молча считать шаги нельзя
         if (StepCounter.enabled(this) && !StepCounter.permissionGranted(this) && !stepAsked) {
@@ -243,6 +255,16 @@ public class MainActivity extends Activity {
         setIntent(intent);
         if (intent != null && intent.getBooleanExtra("ask_projection", false) && webView != null) {
             webView.postDelayed(this::requestProjection, 300);
+        }
+        if (intent != null && webView != null) {
+            if (intent.getBooleanExtra("open_settings", false)) {
+                intent.removeExtra("open_settings");
+                webView.postDelayed(this::showControlDialog, 600);
+            }
+            if (intent.getBooleanExtra("grant_steps", false)) {
+                intent.removeExtra("grant_steps");
+                webView.postDelayed(this::requestStepPermission, 600);
+            }
         }
         if (intent != null) handleShareIntent(intent);
     }

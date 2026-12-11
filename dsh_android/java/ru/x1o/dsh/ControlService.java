@@ -746,6 +746,36 @@ public class ControlService extends Service {
                         res.put("data", StepCounter.snapshot(this).toString(2));
                         break;
                     }
+                    if ("steps_grant".equals(act)) {
+                        // разрешение на физическую активность выдаётся только из активности:
+                        // открываем приложение сразу с системным диалогом
+                        try {
+                            startActivity(new Intent(this, MainActivity.class)
+                                    .putExtra("grant_steps", true)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                            | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                            res.put("ok", true);
+                            res.put("data", "открыт запрос разрешения на физическую активность");
+                        } catch (Throwable t) {
+                            res.put("ok", false);
+                            res.put("error", String.valueOf(t));
+                        }
+                        break;
+                    }
+                    if ("settings".equals(act)) {
+                        try {
+                            startActivity(new Intent(this, MainActivity.class)
+                                    .putExtra("open_settings", true)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                            | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                            res.put("ok", true);
+                            res.put("data", "открыты настройки приложения");
+                        } catch (Throwable t) {
+                            res.put("ok", false);
+                            res.put("error", String.valueOf(t));
+                        }
+                        break;
+                    }
                     if ("steps_on".equals(act) || "steps_off".equals(act)) {
                         boolean on = "steps_on".equals(act);
                         StepCounter.setEnabled(this, on);
