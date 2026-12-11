@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
     private static final int REQ_SAF = 1005;
     private static final int REQ_HEALTH = 1006;
     private static final int REQ_STEPS = 1007;
-    private boolean stepAsked = false;
+    private volatile boolean stepRequestPending = false;
     private static final String PREFS = "dsh";
 
     private WebView webView;
@@ -194,11 +194,12 @@ public class MainActivity extends Activity {
                 webView.postDelayed(this::requestStepPermission, 800);
             }
         }
-        // Сбор шагов включён, а разрешения на физическую активность нет (после переустановки
-        // оно сбрасывается) — спрашиваем один раз за запуск, молча считать шаги нельзя
-        if (StepCounter.enabled(this) && !StepCounter.permissionGranted(this) && !stepAsked) {
-            stepAsked = true;
-            webView.postDelayed(this::requestStepPermission, 1500);
+        // Молча считать шаги нельзя, но и автоматический запрос не годится: на Honor
+        // диалог, показанный не по тапу, залипает. Подсказываем в журнале и запускаем
+        // службу только когда разрешение уже есть.
+        if (StepCounter.enabled(this) && !StepCounter.permissionGranted(this)) {
+            AppLog.w("steps", "сбор шагов включён, но ACTIVITY_RECOGNITION нет — нужен тап "
+                    + "«Шаги и здоровье» в меню");
         } else if (StepCounter.enabled(this)) {
             StepService.start(this);
         }
@@ -1562,22 +1563,65 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Разрешение на физическую активность: без него сенсор шагов не читается. */
+    /**
+     * Разрешение на физическую активность: без него сенсор шагов не читается.
+     *
+     * Запрос идёт только по явному тапу и только из активной (RESUMED) активности:
+     * на Honor диалог, показанный из фона или из приостановленной активности,
+     * рисуется, но не принимает касания — «залипшее окно». Перед запросом служба
+     * шагов останавливается, чтобы фоновый старт не показал второе окно.
+     */
     private void requestStepPermission() {
         if (StepCounter.permissionGranted(this)) {
             StepCounter.setEnabled(this, true);
             StepService.start(this);
             toast("Доступ к физической активности уже есть");
+            AppLog.i("steps", "ACTIVITY_RECOGNITION granted=true (уже было)");
             return;
         }
-        AppLog.i("steps", "запрос разрешения ACTIVITY_RECOGNITION");
-        requestPermissions(new String[]{"android.permission.ACTIVITY_RECOGNITION"}, REQ_STEPS);
+        if (isFinishing() || isDestroyed()) {
+            AppLog.w("steps", "запрос разрешения отменён: активность закрывается");
+            return;
+        }
+        if (stepRequestPending) {
+            AppLog.w("steps", "запрос разрешения уже показан — второй не открываю");
+            toast("Диалог уже открыт");
+            return;
+        }
+        StepService.stop(this);
+        stepRequestPending = true;
+        AppLog.i("steps", "requested ACTIVITY_RECOGNITION");
+        try {
+            requestPermissions(new String[]{"android.permission.ACTIVITY_RECOGNITION"}, REQ_STEPS);
+            boolean focused = getWindow() != null && getWindow().getDecorView().hasWindowFocus();
+            AppLog.i("steps", "dialog shown (activity=MainActivity, resumed=true, focus="
+                    + focused + ")");
+        } catch (Throwable t) {
+            stepRequestPending = false;
+            AppLog.e("steps", "диалог разрешения не открылся", t);
+            toast("Диалог не открылся — откройте настройки приложения");
+        }
     }
 
     /** Сколько насчитал аппаратный счётчик и когда уходили данные. */
     private void showStepsState() {
         final android.widget.TextView text = new android.widget.TextView(this);
-        text.setText(StepCounter.snapshot(this).toString());
+        JSONObject diag = StepCounter.snapshot(this);
+        try {
+            diag.put("version", AppInfo.VERSION);
+            diag.put("sdk", Build.VERSION.SDK_INT);
+            diag.put("rationale", shouldShowRequestPermissionRationale(
+                    "android.permission.ACTIVITY_RECOGNITION"));
+            diag.put("service_running", StepService.isRunning());
+            diag.put("control_running", ControlService.isRunning());
+            diag.put("shot_granted", ScreenCapture.ready());
+        } catch (Throwable ignored) {
+        }
+        try {
+            text.setText(diag.toString(2));
+        } catch (Throwable t) {
+            text.setText(diag.toString());
+        }
         text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         text.setTextIsSelectable(true);
         text.setPadding(dp(20), dp(8), dp(20), dp(8));
@@ -1644,6 +1688,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQ_STEPS) {
+            stepRequestPending = false;
             boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             // строка для проверки с сервера: phone logs | grep ACTIVITY_RECOGNITION
             AppLog.i("steps", "ACTIVITY_RECOGNITION granted=" + ok);
@@ -1958,6 +2003,7 @@ public class MainActivity extends Activity {
             long last = prefs.getLong("proj_asked_at", 0L);
             if (System.currentTimeMillis() - last < 30L * 60L * 1000L) return;
             prefs.edit().putLong("proj_asked_at", System.currentTimeMillis()).apply();
+            AppLog.i("shot", "запрос захвата экрана (разрешалось давно или не было)");
             if (webView != null) webView.postDelayed(this::requestProjection, 600);
         } catch (Throwable ignored) {
         }
@@ -2087,8 +2133,10 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_PROJECTION) {
             if (resultCode == RESULT_OK && data != null) {
                 ScreenCapture.init(this, resultCode, data);
+                AppLog.i("shot", "granted=" + ScreenCapture.ready());
                 toast(ScreenCapture.ready() ? "Захват экрана разрешён" : "Не удалось получить доступ");
             } else {
+                AppLog.w("shot", "granted=false (диалог отклонён)");
                 toast("Захват экрана отклонён");
             }
             return;

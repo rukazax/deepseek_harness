@@ -163,11 +163,19 @@ public class AccessibilityAgent extends AccessibilityService {
 
     // ------------------------------------------------------------------ экран
 
-    /** Дерево активного окна: что агент «видит» на экране. */
+    /**
+     * Дерево активного окна: что агент «видит» на экране.
+     *
+     * Системные диалоги (разрешения, установщик) часто не попадают в
+     * getRootInActiveWindow — тогда перебираем getWindows(), иначе агент видит
+     * пустой экран и не может ни прочитать диалог, ни нажать в нём кнопку.
+     */
     public JSONArray uiDump() throws Exception {
         JSONArray out = new JSONArray();
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return out;
+        if (root == null) {
+            return uiDumpWindows();
+        }
         Deque<AccessibilityNodeInfo> stack = new ArrayDeque<>();
         Deque<Integer> depth = new ArrayDeque<>();
         stack.push(root);
@@ -187,6 +195,41 @@ public class AccessibilityAgent extends AccessibilityService {
                     }
                 }
             }
+        }
+        return out;
+    }
+
+    /** Обход всех окон: спасает на системных диалогах, где активного корня нет. */
+    private JSONArray uiDumpWindows() {
+        JSONArray out = new JSONArray();
+        try {
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = getWindows();
+            for (android.view.accessibility.AccessibilityWindowInfo w : windows) {
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root == null) continue;
+                Deque<AccessibilityNodeInfo> stack = new ArrayDeque<>();
+                Deque<Integer> depth = new ArrayDeque<>();
+                stack.push(root);
+                depth.push(0);
+                int guard = 0;
+                while (!stack.isEmpty() && guard++ < 2000) {
+                    AccessibilityNodeInfo node = stack.pop();
+                    int d = depth.pop();
+                    JSONObject item = describe(node, d);
+                    if (item != null) out.put(item);
+                    if (d < 40) {
+                        for (int i = node.getChildCount() - 1; i >= 0; i--) {
+                            AccessibilityNodeInfo child = node.getChild(i);
+                            if (child != null) {
+                                stack.push(child);
+                                depth.push(d + 1);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            AppLog.w("a11y", "окна недоступны: " + t);
         }
         return out;
     }
