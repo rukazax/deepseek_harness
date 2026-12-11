@@ -104,6 +104,7 @@ public class MainActivity extends Activity {
 
     /** -1 = как в системе (масштаб шрифта ОС), иначе конкретный процент. */
     private int zoomMode = -1;
+    private boolean deskFull = true;
     private boolean fullscreen = false;
     private boolean linksInApp = true;
 
@@ -128,6 +129,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         barVisible = prefs.getBoolean("bar", false);   // по умолчанию экран без шапки
         zoomMode = prefs.getInt("zoom", -1);
+        deskFull = prefs.getBoolean("desk_full", true);
         fullscreen = prefs.getBoolean("fullscreen", false);
         linksInApp = prefs.getBoolean("links_in_app", true);
         adaptJs = readAsset("android-adapt.js");
@@ -786,7 +788,9 @@ public class MainActivity extends Activity {
 
     private void injectAdaptation() {
         if (webView == null || adaptJs == null || adaptJs.isEmpty()) return;
-        webView.evaluateJavascript(adaptJs, null);
+        // флаг читает адаптер: разворачивать ли «Рабочий стол» на весь экран
+        webView.evaluateJavascript(
+                "window.__dshDeskFull=" + (deskFull ? "true" : "false") + ";\n" + adaptJs, null);
     }
 
     /**
@@ -1396,6 +1400,11 @@ public class MainActivity extends Activity {
                 "шаги, сон, пульс, SpO2 → дневник x1o.ru, раз в 6 часов", stHealth[0],
                 (b, on) -> stHealth[0] = on);
 
+        final boolean[] stDeskFull = {deskFull};
+        final android.widget.Switch desk = addSwitchRow(box, switches, "Рабочий стол на весь экран",
+                "панель VNC занимает весь телефон, без чата и шапки", stDeskFull[0],
+                (b, on) -> stDeskFull[0] = on);
+
         final boolean[] stSteps = {StepCounter.enabled(this)};
         final android.widget.Switch steps = addSwitchRow(box, switches, "Шаги с сенсора",
                 "работает без Health Connect, отправка раз в час", stSteps[0],
@@ -1441,7 +1450,7 @@ public class MainActivity extends Activity {
                     prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
                     applyControlSettings(stService[0], stBattery[0], stOverlay[0], stA11y[0],
                             stNotif[0], stShot[0], stFiles[0], stSaf[0], safOn, stHealth[0],
-                            stSteps[0]);
+                            stSteps[0], stDeskFull[0]);
                 })
                 .setNegativeButton("Отмена", null)
                 .create()
@@ -1452,7 +1461,7 @@ public class MainActivity extends Activity {
     private void applyControlSettings(boolean service, boolean battery, boolean overlay,
                                       boolean a11y, boolean notif, boolean shot,
                                       boolean files, boolean saf, boolean safWasOn,
-                                      boolean healthOn, boolean stepsOn) {
+                                      boolean healthOn, boolean stepsOn, boolean deskFullOn) {
         if (service) {
             if (!prefs.getString("ctrl_token", "").isEmpty()) {
                 prefs.edit().putBoolean("ctrl_autostart", true).apply();
@@ -1486,6 +1495,16 @@ public class MainActivity extends Activity {
             } else {
                 HealthSync.setEnabled(this, healthOn);
             }
+        }
+
+        if (deskFullOn != deskFull) {
+            deskFull = deskFullOn;
+            prefs.edit().putBoolean("desk_full", deskFull).apply();
+            if (webView != null) {
+                webView.evaluateJavascript("window.__dshSetDeskFull && window.__dshSetDeskFull("
+                        + (deskFull ? "true" : "false") + ")", null);
+            }
+            toast(deskFull ? "Рабочий стол на весь экран" : "Рабочий стол в обычной панели");
         }
 
         if (stepsOn != StepCounter.enabled(this)) {

@@ -49,7 +49,14 @@
     'html.dsh-android.dsh-keyboard body { overflow: hidden; }',
     'html.dsh-android.dsh-wide [contenteditable="true"], html.dsh-android.dsh-wide textarea { max-width: 100%; }',
     /* плашка «Артефакты» перекрывает чат на телефоне — в приложении она не нужна */
-    'html.dsh-android .dsx-dock { display: none !important; }'
+    'html.dsh-android .dsx-dock { display: none !important; }',
+    /* «Рабочий стол» на телефоне: панель на весь viewport, VNC-кадр крупнее.
+       Только контейнер панели, ничего внутри него не трогаем. */
+    'html.dsh-android.dsh-desk-full .dd-wrap { position: fixed !important;' +
+      ' inset: 0 !important; width: 100vw !important; height: 100vh !important;' +
+      ' max-height: none !important; border-radius: 0 !important;' +
+      ' z-index: 2147483000 !important; }',
+    'html.dsh-android.dsh-desk-full .dd-wrap .dd-stage { flex: 1 1 auto !important; }'
   ].join('\n');
 
   var style = doc.getElementById('dsh-android-style');
@@ -133,6 +140,11 @@
     if (nativeNight) doc.body.setAttribute('data-ds-dark-theme', '');
     else doc.body.removeAttribute('data-ds-dark-theme');
   }
+
+  window.__dshSetDeskFull = function (on) {
+    window.__dshDeskFull = !!on;
+    reportSize();
+  };
 
   window.__dshSetNight = function (night) {
     nativeNight = !!night;
@@ -225,9 +237,16 @@
     try { bridge.setTheme(color, dark); } catch (e) {}
   }
 
+  function deskFullEnabled() {
+    return window.__dshDeskFull !== false;
+  }
+
   function reportSize() {
     var w = de.clientWidth || window.innerWidth;
     de.classList.toggle('dsh-wide', w >= 600);
+    // на телефоне панель «Рабочий стол» разворачиваем на весь экран,
+    // на широком экране (складка развёрнута, планшет) — оставляем как есть
+    de.classList.toggle('dsh-desk-full', deskFullEnabled() && w < 900);
     de.style.setProperty('--dsh-w', w + 'px');
     de.style.setProperty('--dsh-h', (de.clientHeight || window.innerHeight) + 'px');
   }
@@ -250,7 +269,7 @@
     rescan: function () { scan(doc); reportTheme(); reportSize(); syncNight(); },
     clipboard: installClipboard,
     setNight: window.__dshSetNight,
-    version: '1.2.0'
+    version: '1.3.0'
   };
 
   installClipboard();
