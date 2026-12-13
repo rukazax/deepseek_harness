@@ -1,0 +1,63 @@
+digraph app {
+  rankdir=LR; newrank=true;
+  graph [fontname="DejaVu Sans", fontsize=13, label="Схема 1. Приложение DSH для Android (ru.x1o.dsh) и его связи с VPS", labelloc=t, bgcolor="white", nodesep=0.30, ranksep=1.05];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10, fillcolor="#eef2f7", color="#7b8794", margin="0.10,0.07"];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#5b6570", arrowsize=0.7];
+
+  subgraph cluster_phone {
+    label="ТЕЛЕФОН · HONOR FCP-N49 (Magic V3) · APK 1.9.27";
+    fontname="DejaVu Sans"; fontsize=11; style="rounded,dashed"; color="#3f6fb5"; margin=14; labeljust=l;
+
+    MA    [label="MainActivity · WebView\nhttps://x1o.ru/dsh\nменю · настройки · «Поделиться»", fillcolor="#dbe7f6"];
+    LINK  [label="LinkActivity\nвнешние ссылки\n/browser/ → noVNC :98"];
+    UP    [label="Updater\nversion.json → APK"];
+    AUX   [label="Вспомогательные службы\nAccessibilityAgent (жесты, UI-дерево,\nскриншоты) · NotificationAgent\nScreenCapture (MediaProjection)\nAppLog · Metrics · BootReceiver", style="rounded,dashed", fillcolor="#f4f6f9"];
+    ADAPT [label="android-adapt.js 1.3\nviewport · зоны нажатия\nтема · desk-full", fillcolor="#e8f0fa"];
+
+    CS    [label="ControlService (FGS)\nlong-poll /phone/\nshot · tap · text · js · logs · health", fillcolor="#dbe7f6"];
+    HS    [label="HealthSync / StepCounter\nhealth-YYYY-MM-DD.json\nраз в час", fillcolor="#dbe7f6"];
+    STEP  [label="StepService (FGS)\nSensor.TYPE_STEP_COUNTER"];
+    HC    [label="HealthAgent\nHealth Connect (на Honor выкл.)"];
+  }
+
+  subgraph cluster_vps {
+    label="VPS x1o.ru";
+    fontname="DejaVu Sans"; fontsize=11; style="rounded,dashed"; color="#3f6fb5"; margin=14; labeljust=l;
+
+    NGX   [label="nginx :443\nx1o.ru + x1o.ru/dsh", fillcolor="#dbe7f6"];
+    BR    [label="мост x1o-phone\nbridge.py :9097 · /phone/"];
+    SHARE [label="папка обмена\n/ai/api/share/upload\n/var/lib/x1o-share"];
+    STAT  [label="статика /android/\nAPK + version.json"];
+    DSH   [label="DSH web · dsh.service\n127.0.0.1:3080\nсессии · агенты · плагины", fillcolor="#dbe7f6"];
+    ING   [label="x1o-health-ingest.timer\nкаждые 30 мин"];
+    ZD    [label="дневник «Здоровье»\nzdorovye/ · zdor add"];
+    MEM   [label="ОБЩАЯ ПАМЯТЬ DSH\nсм. схему 2", shape=box3d, fillcolor="#f6e7c8"];
+  }
+
+  MA    -> NGX   [label="HTTPS"];
+  LINK  -> NGX   [label="/browser/"];
+  UP    -> STAT  [dir=both, label="проверка и загрузка"];
+  CS    -> BR    [dir=both, label="poll 50 с / result"];
+  HS    -> SHARE [label="POST multipart"];
+  STEP  -> HS    [label="дельта шагов"];
+  HC    -> HS    [style=dashed, label="если разрешён"];
+  NGX   -> BR    [label="/phone/"];
+  NGX   -> SHARE [label="/ai/api/"];
+  NGX   -> STAT  [label="/android/"];
+  NGX   -> DSH   [label="прокси"];
+  SHARE -> ING   [];
+  ING   -> ZD    [];
+  DSH   -> MEM   [label="сессии и решения"];
+  ADAPT -> MA    [style=dashed, dir=back, label="инъекция JS", constraint=false];
+  AUX   -> CS    [style=dotted, dir=back, label="", constraint=false];
+  CS    -> AUX   [style=invis];
+
+  { rank=same; MA; LINK; UP }
+  { rank=same; ADAPT; AUX }
+  { rank=same; CS; HS }
+  { rank=same; STEP; HC }
+  { rank=same; NGX }
+  { rank=same; BR; SHARE; STAT; DSH }
+  { rank=same; ING; MEM }
+  { rank=same; ZD }
+}

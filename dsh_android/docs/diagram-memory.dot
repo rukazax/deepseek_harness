@@ -1,0 +1,73 @@
+digraph memory {
+  rankdir=LR; newrank=true;
+  graph [fontname="DejaVu Sans", fontsize=13, label="Схема 2. DSH и общая память на VPS: запись → хранение → возврат в контекст", labelloc=t, bgcolor="white", nodesep=0.26, ranksep=0.95];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10, fillcolor="#eef2f7", color="#7b8794", margin="0.10,0.06"];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#5b6570", arrowsize=0.7];
+
+  subgraph cluster_src {
+    label="1. ИСТОЧНИКИ"; fontname="DejaVu Sans"; fontsize=11; style="rounded,dashed"; color="#3f6fb5"; margin=12; labeljust=l;
+    SESS [label="Сессии DSH\nweb GUI · приложение Android · Telegram-топики", fillcolor="#dbe7f6"];
+    BOARD[label="Контур задач\nboard add/comment · decide (Jev)\nartefact"];
+    KB   [label="База знаний\nkb add / supersede · books add"];
+    DOCS [label="Документы и сканы\nOCR · папка обмена · библиотека"];
+    STYLE[label="Стиль автора\nmemory_style (профиль письма)"];
+  }
+
+  subgraph cluster_capture {
+    label="2. ЗАХВАТ И ИНДЕКСАЦИЯ"; fontname="DejaVu Sans"; fontsize=11; style="rounded,dashed"; color="#3f6fb5"; margin=12; labeljust=l;
+    HUB  [label="memory-hub · capture\nchat_user · chat_assistant · task · doc\nшум и самовставки отфильтрованы", fillcolor="#dbe7f6"];
+    LRF  [label="lightrag-ingest-files.timer\nфайлы и документы → граф"];
+    LRD  [label="lightrag-ingest-dsh\nрешения/задачи → граф\n(сейчас падает — см. журнал)", style="rounded,filled,dashed", fillcolor="#fdecea"];
+    KBM  [label="kb-maintain.timer · x1o-kb-verify.timer\nпроверка источников · энциклопедия"];
+  }
+
+  subgraph cluster_store {
+    label="3. ХРАНИЛИЩА"; fontname="DejaVu Sans"; fontsize=11; style="rounded,dashed"; color="#3f6fb5"; margin=12; labeljust=l;
+    CTX  [label="ctxdb.sqlite\n/root/.dsh/memory/\nmh_sessions · mh_goals · mh_skills\nFTS5 + TF-IDF 4096", fillcolor="#dbe7f6"];
+    LRG  [label="LightRAG :9621\n/var/lib/lightrag\nграф знаний (~20 тыс. узлов)\n+ векторный индекс", fillcolor="#dbe7f6"];
+    KND  [label="/var/lib/dsh-knowledge\nclaims.jsonl · hits.jsonl\nencyclopedia/ · library/"];
+    VLT  [label="Obsidian vault\n/root/.obsidian/vault\nFacts / Tasks / Routines"];
+  }
+
+  subgraph cluster_recall {
+    label="4. ВОЗВРАТ В КОНТЕКСТ"; fontname="DejaVu Sans"; fontsize=11; style="rounded,dashed"; color="#3f6fb5"; margin=12; labeljust=l;
+    INJ  [label="Инъекция в systemPrompt\nrecall ≥ 0.38 · 4 фрагмента ≤ 1200 симв.\nLightRAG mix · topK 30 · ≤ 800 симв.", fillcolor="#e8f0fa"];
+    TOOLS[label="Инструменты агента\nmemory_search · memory_graph · memory_source\nmemory_analyze · memory_routines · memory_saved\nmemory_goal · memory_style", fillcolor="#e8f0fa"];
+    CLI  [label="CLI\nkb find · encyclopedia show · books find"];
+  }
+
+  AGENT [label="АГЕНТ DSH\n(модель + правила + скиллы)", shape=box3d, fillcolor="#f6e7c8"];
+  VIEW  [label="Витрины\n/ai/memory · /ai/stats\nдашборд dsh-dashboard"];
+  MAINT [label="Обслуживание\nlightrag purge-failed · prune-isolated\nx1o-memory-maintenance · platform-memory\nMemoryHigh/Max (OOM-guard)", style="rounded,filled,dashed", fillcolor="#f4f6f9"];
+
+  SESS  -> HUB  [label="каждая реплика"];
+  BOARD -> HUB  [label="задачи и решения"];
+  BOARD -> LRD  [style=dashed];
+  KB    -> KBM  [];
+  DOCS  -> LRF  [];
+  STYLE -> TOOLS [style=dashed, label="профиль стиля"];
+  HUB   -> CTX  [];
+  LRF   -> LRG  [];
+  LRD   -> LRG  [style=dashed];
+  KBM   -> KND  [];
+  HUB   -> VLT  [label="vaultSync", style=dashed];
+  CTX   -> INJ  [];
+  LRG   -> INJ  [label="mix"];
+  KND   -> CLI  [];
+  VLT   -> CLI  [style=dashed];
+  INJ   -> AGENT[style=bold];
+  TOOLS -> AGENT[style=bold];
+  CLI   -> AGENT[];
+  AGENT -> SESS [label="новые реплики", color="#3f6fb5", style=bold];
+  CTX   -> VIEW [style=dotted];
+  LRG   -> VIEW [style=dotted];
+  KND   -> VIEW [style=dotted];
+  MAINT -> CTX [style=dotted, constraint=false];
+  MAINT -> LRG [style=dotted, constraint=false];
+
+  { rank=same; SESS; BOARD; KB; DOCS; STYLE }
+  { rank=same; HUB; LRF; LRD; KBM }
+  { rank=same; CTX; LRG; KND; VLT }
+  { rank=same; INJ; TOOLS; CLI }
+  { rank=same; AGENT; VIEW; MAINT }
+}
