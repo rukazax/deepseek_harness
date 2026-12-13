@@ -1,0 +1,140 @@
+digraph allmem {
+  rankdir=LR; newrank=true;
+  graph [fontname="DejaVu Sans", fontsize=14,
+         label="Схема 3. Вся организация памяти DSH на VPS и подключение APK (со всеми таймерами)", labelloc=t,
+         bgcolor="white", nodesep=0.24, ranksep=0.85, compound=true];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10, fillcolor="#eef2f7", color="#7b8794", margin="0.10,0.06"];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#5b6570", arrowsize=0.7];
+
+  subgraph cluster_phone {
+    label="ТЕЛЕФОН · APK ru.x1o.dsh (1.9.27)"; fontname="DejaVu Sans"; fontsize=11;
+    style="rounded,dashed"; color="#3f6fb5"; margin=10; labeljust=l;
+    MA [label="WebView\nx1o.ru/dsh\n+ android-adapt.js 1.3", fillcolor="#dbe7f6"];
+    CS [label="ControlService (FGS)\nlong-poll /phone/", fillcolor="#dbe7f6"];
+    HS [label="StepService → HealthSync\nhealth-YYYY-MM-DD.json", fillcolor="#dbe7f6"];
+    AUX[label="a11y · уведомления · скриншоты\nAppLog · Metrics · Updater", style="rounded,dashed", fillcolor="#f4f6f9"];
+  }
+
+  subgraph cluster_edge {
+    label="VPS · ВХОД"; fontname="DejaVu Sans"; fontsize=11;
+    style="rounded,dashed"; color="#3f6fb5"; margin=10; labeljust=l;
+    NGX [label="nginx :443\nx1o.ru (auth_request)", fillcolor="#dbe7f6"];
+    DSH [label="DSH web · dsh.service\n127.0.0.1:3080", fillcolor="#dbe7f6"];
+    DASH[label="дашборд :9098\n/ai · /ai/memory · /ai/stats", fillcolor="#dbe7f6"];
+    BR  [label="мост x1o-phone :9097"];
+    SHARE[label="папка обмена\n/ai/api/share/upload"];
+    ING [label="x1o-health-ingest\nфайл → дневник"];
+    ZD  [label="дневник «Здоровье»\nzdorovye/ · zdor add"];
+    HUA [label="x1o-huawei-pull\nчасы → дневник"];
+  }
+
+  subgraph cluster_capture {
+    label="ПАМЯТЬ · ЗАХВАТ И ИНДЕКСАЦИЯ"; fontname="DejaVu Sans"; fontsize=11;
+    style="rounded,dashed"; color="#2f7d4f"; margin=10; labeljust=l;
+    HUB [label="memory-hub\nchat_user · chat_assistant\ntask · doc", fillcolor="#e4f2e8"];
+    MEET[label="x1o-meeting-ingest\nрасшифровка встреч\n→ задачи на доске", fillcolor="#e4f2e8"];
+    LRF [label="lightrag-ingest-files\nфайлы → граф", fillcolor="#e4f2e8"];
+    PMEM[label="platform-memory-sync\nвнешние ИИ-платформы\n→ kb + LightRAG", fillcolor="#e4f2e8"];
+    KBM [label="kb-maintain\nverify + энциклопедия", fillcolor="#e4f2e8"];
+    LRD [label="lightrag-ingest-dsh\nрешения/задачи → граф\n(FAILED — разрыв)", fillcolor="#fdecea", style="rounded,filled,dashed"];
+  }
+
+  subgraph cluster_store {
+    label="ПАМЯТЬ · ХРАНИЛИЩА"; fontname="DejaVu Sans"; fontsize=11;
+    style="rounded,dashed"; color="#2f7d4f"; margin=10; labeljust=l;
+    CTX [label="ctxdb.sqlite · 51 МБ\n/root/.dsh/memory/\nmh_sessions · mh_goals · mh_skills\nFTS5 + TF-IDF 4096", fillcolor="#d9ecdf"];
+    LRG [label="LightRAG :9621\n/var/lib/lightrag\nграф ~19 984 узла · 781 МБ", fillcolor="#d9ecdf"];
+    KND [label="/var/lib/dsh-knowledge\nclaims.jsonl · hits.jsonl\nencyclopedia/ · library/", fillcolor="#d9ecdf"];
+    VLT [label="Obsidian vault\n/root/.dsh/obsidian/vault\nFacts · Tasks · Routines"];
+    GML [label="GraphML экспорт\n/root/ka_baza/memory-graph/\nmemory-graph.graphml"];
+  }
+
+  subgraph cluster_recall {
+    label="ПАМЯТЬ · ВОЗВРАТ В КОНТЕКСТ"; fontname="DejaVu Sans"; fontsize=11;
+    style="rounded,dashed"; color="#2f7d4f"; margin=10; labeljust=l;
+    INJ [label="инъекция в systemPrompt\nrecall ≥ 0.38 · 4 фрагмента\n≤ 1200 симв. · LightRAG mix topK 30", fillcolor="#eef7f1"];
+    TOOLS[label="инструменты\nmemory_search · graph · source\nanalyze · routines · saved · goal · style", fillcolor="#eef7f1"];
+    CLI [label="CLI\nkb find · encyclopedia show\nbooks find", fillcolor="#eef7f1"];
+  }
+
+  AGENT [label="АГЕНТ DSH (модель + правила + скиллы)", shape=box3d, fillcolor="#f6e7c8"];
+  SYNC  [label="Syncthing → телефон и ПК\nkdbx · memory-graph.graphml", shape=box, style="rounded,filled", fillcolor="#fff2cc"];
+
+  CLOCKS [shape=plain, fontname="DejaVu Sans", fontsize=9, margin=0, label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3" BGCOLOR="#fbfbf7">
+      <TR><TD COLSPAN="3" ALIGN="LEFT"><B>ЧАСЫ · systemd timers (MSK)</B></TD></TR>
+      <TR><TD ALIGN="LEFT">каждые 5 мин</TD><TD ALIGN="LEFT">x1o-phone-fixup</TD><TD ALIGN="LEFT">связь с телефоном, doze, KeePassDX</TD></TR>
+      <TR><TD ALIGN="LEFT">каждые 10 мин</TD><TD ALIGN="LEFT">x1o-secrets</TD><TD ALIGN="LEFT">/run/x1o/secrets.env из KeePass</TD></TR>
+      <TR><TD ALIGN="LEFT">каждые 15 мин</TD><TD ALIGN="LEFT">x1o-meeting-ingest</TD><TD ALIGN="LEFT">встречи → расшифровка, доска</TD></TR>
+      <TR><TD ALIGN="LEFT">каждые 15 мин</TD><TD ALIGN="LEFT">x1o-sync-conflicts</TD><TD ALIGN="LEFT">конфликты Syncthing</TD></TR>
+      <TR><TD ALIGN="LEFT">каждые 30 мин</TD><TD ALIGN="LEFT">x1o-health-ingest</TD><TD ALIGN="LEFT">health-*.json → дневник</TD></TR>
+      <TR><TD ALIGN="LEFT">раз в час</TD><TD ALIGN="LEFT">x1o-i18n</TD><TD ALIGN="LEFT">переводы портала</TD></TR>
+      <TR><TD ALIGN="LEFT">раз в 6 ч</TD><TD ALIGN="LEFT">x1o-ru-routes</TD><TD ALIGN="LEFT">маршруты РФ-канала</TD></TR>
+      <TR><TD ALIGN="LEFT">04:20</TD><TD ALIGN="LEFT">lightrag-ingest-files</TD><TD ALIGN="LEFT">файлы → граф LightRAG</TD></TR>
+      <TR><TD ALIGN="LEFT">04:30 1-го</TD><TD ALIGN="LEFT">x1o-memory-maintenance</TD><TD ALIGN="LEFT">бэкап, дедуп, чистка графа</TD></TR>
+      <TR><TD ALIGN="LEFT">04:34</TD><TD ALIGN="LEFT">x1o-runbook-sync</TD><TD ALIGN="LEFT">runbook → копия и KeePass</TD></TR>
+      <TR><TD ALIGN="LEFT">04:48</TD><TD ALIGN="LEFT">x1o-dsh-surrogates-check</TD><TD ALIGN="LEFT">суррогаты профиля</TD></TR>
+      <TR><TD ALIGN="LEFT">05:30</TD><TD ALIGN="LEFT">dsh-graph-export</TD><TD ALIGN="LEFT">vault Obsidian + GraphML</TD></TR>
+      <TR><TD ALIGN="LEFT">05:30</TD><TD ALIGN="LEFT">kb-maintain</TD><TD ALIGN="LEFT">kb verify → энциклопедия</TD></TR>
+      <TR><TD ALIGN="LEFT">06:00</TD><TD ALIGN="LEFT">dsh-report</TD><TD ALIGN="LEFT">агентский отчёт</TD></TR>
+      <TR><TD ALIGN="LEFT">06:40 1-го</TD><TD ALIGN="LEFT">x1o-platform-memory</TD><TD ALIGN="LEFT">внешние ИИ-платформы → kb</TD></TR>
+      <TR><TD ALIGN="LEFT">07:00</TD><TD ALIGN="LEFT">x1o-huawei-pull</TD><TD ALIGN="LEFT">Huawei Health → дневник</TD></TR>
+      <TR><TD ALIGN="LEFT">07:40 Пн</TD><TD ALIGN="LEFT">x1o-security-audit</TD><TD ALIGN="LEFT">аудит безопасности</TD></TR>
+      <TR><TD ALIGN="LEFT">08:10</TD><TD ALIGN="LEFT">x1o-security-report</TD><TD ALIGN="LEFT">суточный отчёт в Telegram</TD></TR>
+      <TR><TD ALIGN="LEFT">09:20 Пн</TD><TD ALIGN="LEFT">x1o-kb-verify</TD><TD ALIGN="LEFT">источники знаний, свежесть</TD></TR>
+      <TR><TD ALIGN="LEFT">04:44 / 3 дня</TD><TD ALIGN="LEFT">x1o-maintenance</TD><TD ALIGN="LEFT">обслуживание сервера</TD></TR>
+      <TR><TD ALIGN="LEFT">07:23 Вс</TD><TD ALIGN="LEFT">x1o-cleanup</TD><TD ALIGN="LEFT">уборка снимков и tmp</TD></TR>
+    </TABLE>>];
+
+  MA    -> NGX   [label="HTTPS"];
+  CS    -> BR    [dir=both, label="poll / result"];
+  HS    -> SHARE [label="multipart"];
+  NGX   -> DSH   [];
+  NGX   -> DASH  [];
+  NGX   -> BR    [];
+  NGX   -> SHARE [];
+  SHARE -> ING   [];
+  ING   -> ZD    [];
+  HUA   -> ZD    [];
+  AUX   -> CS    [style=dotted, dir=back, constraint=false];
+
+  DSH   -> HUB   [label="каждая реплика"];
+  MEET  -> HUB   [style=dashed];
+  DSH   -> LRD   [style=dashed];
+  LRF   -> LRG   [];
+  PMEM  -> KND   [];
+  PMEM  -> LRG   [style=dashed];
+  KBM   -> KND   [];
+  LRD   -> LRG   [style=dashed];
+  HUB   -> CTX   [];
+  HUB   -> VLT   [label="vaultSync", style=dashed];
+  VLT   -> GML   [label="graph-export"];
+  GML   -> SYNC  [];
+  CTX   -> INJ   [];
+  LRG   -> INJ   [label="mix"];
+  KND   -> CLI   [];
+  VLT   -> CLI   [style=dashed];
+  INJ   -> AGENT [];
+  TOOLS -> AGENT [];
+  CLI   -> AGENT [];
+  AGENT -> DSH   [label="новые реплики", color="#3f6fb5", style=bold];
+  DASH  -> CLOCKS[style=invis];
+
+  CLOCKS -> LRF   [style=dotted, constraint=false];
+  CLOCKS -> KBM   [style=dotted, constraint=false];
+  CLOCKS -> PMEM  [style=dotted, constraint=false];
+  CLOCKS -> MEET  [style=dotted, constraint=false];
+  CLOCKS -> ING   [style=dotted, constraint=false];
+  CLOCKS -> HUA   [style=dotted, constraint=false];
+  CLOCKS -> VLT   [style=dotted, constraint=false];
+
+  { rank=same; MA; CS; HS; AUX }
+  { rank=same; NGX }
+  { rank=same; DSH; DASH; BR; SHARE }
+  { rank=same; ING; ZD; HUA }
+  { rank=same; HUB; MEET; LRF; PMEM; KBM; LRD }
+  { rank=same; CTX; LRG; KND; VLT; GML }
+  { rank=same; INJ; TOOLS; CLI }
+  { rank=same; AGENT; SYNC }
+  { rank=same; CLOCKS }
+}

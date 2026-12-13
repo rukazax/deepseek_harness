@@ -11,6 +11,7 @@ digraph memory {
     KB   [label="База знаний\nkb add / supersede · books add"];
     DOCS [label="Документы и сканы\nOCR · папка обмена · библиотека"];
     STYLE[label="Стиль автора\nmemory_style (профиль письма)"];
+    MEET [label="Встречи и записи\nрасшифровка (x1o-meeting-ingest)"];
   }
 
   subgraph cluster_capture {
@@ -19,6 +20,7 @@ digraph memory {
     LRF  [label="lightrag-ingest-files.timer\nфайлы и документы → граф"];
     LRD  [label="lightrag-ingest-dsh\nрешения/задачи → граф\n(сейчас падает — см. журнал)", style="rounded,filled,dashed", fillcolor="#fdecea"];
     KBM  [label="kb-maintain.timer · x1o-kb-verify.timer\nпроверка источников · энциклопедия"];
+    PMEM [label="platform-memory-sync\n(1-го числа) внешние ИИ-платформы"];
   }
 
   subgraph cluster_store {
@@ -26,7 +28,9 @@ digraph memory {
     CTX  [label="ctxdb.sqlite\n/root/.dsh/memory/\nmh_sessions · mh_goals · mh_skills\nFTS5 + TF-IDF 4096", fillcolor="#dbe7f6"];
     LRG  [label="LightRAG :9621\n/var/lib/lightrag\nграф знаний (~20 тыс. узлов)\n+ векторный индекс", fillcolor="#dbe7f6"];
     KND  [label="/var/lib/dsh-knowledge\nclaims.jsonl · hits.jsonl\nencyclopedia/ · library/"];
-    VLT  [label="Obsidian vault\n/root/.obsidian/vault\nFacts / Tasks / Routines"];
+    VLT  [label="Obsidian vault\n/root/.dsh/obsidian/vault\nFacts / Tasks / Routines"];
+    GML  [label="GraphML экспорт\n/root/ka_baza/memory-graph/\nmemory-graph.graphml"];
+    SYNC [label="Syncthing\nтелефон · ПК", fillcolor="#fff2cc"];
   }
 
   subgraph cluster_recall {
@@ -51,6 +55,12 @@ digraph memory {
   LRD   -> LRG  [style=dashed];
   KBM   -> KND  [];
   HUB   -> VLT  [label="vaultSync", style=dashed];
+  VLT   -> GML  [label="dsh-graph-export 05:30"];
+  GML   -> SYNC [];
+  MEET  -> HUB  [style=dashed];
+  MEET  -> LRD  [style=dashed];
+  PMEM  -> KND  [];
+  PMEM  -> LRG  [style=dashed];
   CTX   -> INJ  [];
   LRG   -> INJ  [label="mix"];
   KND   -> CLI  [];
