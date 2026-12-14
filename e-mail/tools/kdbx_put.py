@@ -16,7 +16,7 @@ from pathlib import Path
 
 from pykeepass import PyKeePass
 
-DB = Path("/root/ka_baza/rukazax.kdbx")
+DB = Path("/root/ka_baza/x1o_vps.kdbx")
 PW_FILE = Path("/root/.x1o/kdbx-pass")
 
 
