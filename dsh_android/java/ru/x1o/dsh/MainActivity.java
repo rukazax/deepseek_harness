@@ -1346,7 +1346,9 @@ public class MainActivity extends Activity {
         final boolean[] stOverlay = {Settings.canDrawOverlays(this)};
         final boolean[] stA11y = {AccessibilityAgent.get() != null};
         final boolean[] stNotif = {NotificationAgent.connected()};
-        final boolean[] stShot = {ScreenCapture.ready()};
+        final boolean a11yOn = AccessibilityAgent.get() != null;
+        // скриншоты работают и без MediaProjection — через службу доступности
+        final boolean[] stShot = {ScreenCapture.ready() || a11yOn};
         final boolean[] stFiles = {allFiles};
         final boolean[] stSaf = {safOn};
 
@@ -1406,18 +1408,15 @@ public class MainActivity extends Activity {
                 "жесты, ввод текста, разбор экрана", stA11y[0], (b, on) -> stA11y[0] = on);
         final android.widget.Switch notif = addSwitchRow(box, switches, "Доступ к уведомлениям",
                 "чтение и сброс уведомлений", stNotif[0], (b, on) -> stNotif[0] = on);
-        final android.widget.Switch shot = addSwitchRow(box, switches, "Захват экрана",
-                "скриншоты по команде phone shot", stShot[0], (b, on) -> stShot[0] = on);
+        final android.widget.Switch shot = addSwitchRow(box, switches, "Скриншоты",
+                a11yOn ? "через службу доступности — разрешение не требуется"
+                        : "нужно разрешение MediaProjection (запасной путь)",
+                stShot[0], (b, on) -> stShot[0] = on);
         final android.widget.Switch files = addSwitchRow(box, switches, "Все файлы",
                 "прямое чтение filehash/pull", stFiles[0], (b, on) -> stFiles[0] = on);
         final android.widget.Switch saf = addSwitchRow(box, switches, "Папка для файлов (SAF)",
                 "альтернатива «Все файлы» без широкого доступа", stSaf[0],
                 (b, on) -> stSaf[0] = on);
-
-        final boolean[] stHealth = {HealthSync.enabled(this)};
-        final android.widget.Switch health = addSwitchRow(box, switches, "Здоровье (Health Connect)",
-                "шаги, сон, пульс, SpO2 → дневник x1o.ru, раз в 6 часов", stHealth[0],
-                (b, on) -> stHealth[0] = on);
 
         final boolean[] stDeskFull = {deskFull};
         final android.widget.Switch desk = addSwitchRow(box, switches, "Рабочий стол на весь экран",
@@ -1444,10 +1443,6 @@ public class MainActivity extends Activity {
             AppLog.clear();
             toast("Журнал очищен");
         }));
-        box.addView(link("Шаги: разрешить физическую активность", v -> requestStepPermission()));
-        box.addView(link("Шаги: сколько на счётчике", v -> showStepsState()));
-        box.addView(link("Health Connect: выдать разрешения", v -> requestHealthPermissions()));
-        box.addView(link("Health Connect: состояние и проверка", v -> showHealthState()));
         box.addView(link("Автозапуск в Honor (настройки)", v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -1468,7 +1463,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Сохранить", (d, w) -> {
                     prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
                     applyControlSettings(stService[0], stBattery[0], stOverlay[0], stA11y[0],
-                            stNotif[0], stShot[0], stFiles[0], stSaf[0], safOn, stHealth[0],
+                            stNotif[0], stShot[0], stFiles[0], stSaf[0], safOn,
                             stSteps[0], stDeskFull[0]);
                 })
                 .setNegativeButton("Отмена", null)
@@ -1480,7 +1475,7 @@ public class MainActivity extends Activity {
     private void applyControlSettings(boolean service, boolean battery, boolean overlay,
                                       boolean a11y, boolean notif, boolean shot,
                                       boolean files, boolean saf, boolean safWasOn,
-                                      boolean healthOn, boolean stepsOn, boolean deskFullOn) {
+                                      boolean stepsOn, boolean deskFullOn) {
         if (service) {
             if (!prefs.getString("ctrl_token", "").isEmpty()) {
                 prefs.edit().putBoolean("ctrl_autostart", true).apply();
@@ -1499,21 +1494,18 @@ public class MainActivity extends Activity {
             else prefs.edit().putString("saf_tree", "").apply();
         }
 
-        if (shot && !ScreenCapture.ready()) {
-            webView.postDelayed(this::requestProjection, 400);
-        } else if (!shot && ScreenCapture.ready()) {
-            ScreenCapture.release();
-        }
-
-        if (healthOn != HealthSync.enabled(this)) {
-            if (healthOn && Build.VERSION.SDK_INT < 34) {
-                toast("Health Connect есть только с Android 14");
-            } else if (healthOn && !HealthAgent.status(this).optBoolean("ready")) {
-                toast("Сначала выдайте разрешения Health Connect");
-                requestHealthPermissions();
-            } else {
-                HealthSync.setEnabled(this, healthOn);
+        // Скриншоты: при живой службе доступности разрешение MediaProjection не нужно —
+        // именно из-за него система считала приложение «показывающим экран».
+        boolean a11yReady = AccessibilityAgent.get() != null;
+        if (shot) {
+            if (a11yReady) {
+                toast("Скриншоты работают через службу доступности");
+                if (ScreenCapture.ready()) ScreenCapture.release();
+            } else if (!ScreenCapture.ready()) {
+                webView.postDelayed(this::requestProjection, 400);
             }
+        } else if (ScreenCapture.ready()) {
+            ScreenCapture.release();
         }
 
         if (deskFullOn != deskFull) {

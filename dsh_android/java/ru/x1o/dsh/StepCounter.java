@@ -39,6 +39,10 @@ final class StepCounter {
     private static final String KEY_BASELINE_AT = "step_baseline_at";
     private static final String KEY_ON = "step_on";
 
+    /** Признак «отправка уже идёт»: сенсор и задание могут сработать одновременно. */
+    private static final java.util.concurrent.atomic.AtomicBoolean SENDING =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     /** Не чаще одной отправки в час: дневник не должен пухнуть от одинаковых значений. */
     private static final long SEND_EVERY_MS = 60L * 60L * 1000L;
     private static final int MAX_DELTA = 20000;
@@ -191,6 +195,17 @@ final class StepCounter {
             return;
         }
 
+        if (!SENDING.compareAndSet(false, true)) {
+            AppLog.i("steps", "отправка уже идёт — повтор не запускаю");
+            cb.done(true, "Отправка уже идёт", snapshot(app));
+            return;
+        }
+        // время и значение фиксируем сразу: параллельный вызов shouldSend() не должен пройти
+        final long prevSentAt = p.getLong(KEY_SENT_AT, 0L);
+        final long prevSentTotal = p.getLong(KEY_SENT_TOTAL, -1L);
+        p.edit().putLong(KEY_SENT_AT, System.currentTimeMillis())
+                .putLong(KEY_SENT_TOTAL, total).apply();
+
         new Thread(() -> {
             try {
                 JSONObject o = new JSONObject();
@@ -220,20 +235,24 @@ final class StepCounter {
                             + (ok ? "" : " — " + message);
                     if (ok) {
                         AppLog.i("health", info);
-                        p.edit().putLong(KEY_SENT_AT, System.currentTimeMillis())
-                                .putLong(KEY_SENT_TOTAL, total)
-                                .putString(KEY_ERR, "")
-                                .apply();
+                        p.edit().putString(KEY_ERR, "").apply();
                         f.delete();
                     } else {
+                        // не получилось — возвращаем прежние значения, чтобы повтор сработал
                         AppLog.w("health", info);
-                        p.edit().putString(KEY_ERR, message).apply();
+                        p.edit().putLong(KEY_SENT_AT, prevSentAt)
+                                .putLong(KEY_SENT_TOTAL, prevSentTotal)
+                                .putString(KEY_ERR, message).apply();
                     }
+                    SENDING.set(false);
                     cb.done(ok, message, snapshot(app));
                 });
             } catch (Throwable t) {
                 AppLog.e("steps", "отправка шагов не удалась", t);
-                p.edit().putString(KEY_ERR, String.valueOf(t.getMessage())).apply();
+                p.edit().putLong(KEY_SENT_AT, prevSentAt)
+                        .putLong(KEY_SENT_TOTAL, prevSentTotal)
+                        .putString(KEY_ERR, String.valueOf(t.getMessage())).apply();
+                SENDING.set(false);
                 cb.done(false, "Ошибка отправки шагов: " + t.getMessage(), snapshot(app));
             }
         }, "dsh-steps-send").start();

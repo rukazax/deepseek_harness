@@ -176,7 +176,7 @@ public class ControlService extends Service {
             try {
                 if (type > 0) startForeground(NOTIF_ID, n, type);
                 else startForeground(NOTIF_ID, n);
-                logFgs("started type=" + type + (boot ? " boot" : ""));
+                logFgsQuiet("started type=" + type + (boot ? " boot" : ""));
                 return;
             } catch (Throwable t) {
                 logFgs("startForeground type=" + type + (boot ? " boot" : "") + " failed: " + t);
