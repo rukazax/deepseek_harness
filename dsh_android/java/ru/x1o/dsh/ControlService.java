@@ -96,9 +96,9 @@ public class ControlService extends Service {
         super.onCreate();
         instance = this;
         createChannel();
-        // служба шагов стартует вместе с мостом: приложение уже foreground-служба,
-        // значит запуск второй FGS разрешён, а MagicOS не придерётся к фону
-        StepService.start(this);
+        // Службу шагов здесь НЕ поднимаем: каскад двух FGS давал
+        // ForegroundServiceDidNotStopInTimeException и лишние старты type=1.
+        // Её запускает приложение (когда владелец открыл его) или BootReceiver.
     }
 
     @Override

@@ -41,7 +41,12 @@ public class StepService extends Service {
     /** Запуск службы; безопасно вызывать из любого места (лишние вызовы игнорируются). */
     public static void start(Context ctx) {
         try {
+            if (isRunning()) return;                    // служба уже работает — второй старт не нужен
             if (!StepCounter.enabled(ctx)) return;
+            if (!StepCounter.permissionGranted(ctx)) {  // без разрешения служба смысла не имеет
+                AppLog.w("steps", "старт отменён: нет ACTIVITY_RECOGNITION");
+                return;
+            }
             if (!StepCounter.sensorPresent(ctx)) {
                 AppLog.w("steps", "на телефоне нет счётчика TYPE_STEP_COUNTER");
                 return;
@@ -66,19 +71,30 @@ public class StepService extends Service {
         super.onCreate();
         running = true;
         channel();
-        startForeground(NOTIFICATION_ID, notification(0));
+        // тип задаём явно: иначе система наследует типы других служб приложения
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification(0),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } else {
+            startForeground(NOTIFICATION_ID, notification(0));
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? ACTION_START : String.valueOf(intent.getAction());
         if (ACTION_STOP.equals(action)) {
-            stopSelf();
+            shutdown();
             return START_NOT_STICKY;
         }
         if (ACTION_SEND.equals(action)) {
             StepCounter.send(this, true, (ok, message, data) -> {
             });
+        }
+        if (!StepCounter.enabled(this) || !StepCounter.permissionGranted(this)) {
+            AppLog.w("steps", "служба не нужна: сбор выключен или нет разрешения");
+            shutdown();
+            return START_NOT_STICKY;
         }
         register();
         refresh();
@@ -118,6 +134,16 @@ public class StepService extends Service {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Быстрая остановка: убираем foreground и гасим службу (Android 15 требует уложиться в 5 с). */
+    private void shutdown() {
+        try {
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
+            else stopForeground(true);
+        } catch (Throwable ignored) {
+        }
+        stopSelf();
     }
 
     @Override

@@ -202,7 +202,12 @@ final class StepCounter {
                 // и отправка падала, не дойдя до сети
                 o.put("generated_at", java.time.OffsetDateTime.now()
                         .format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")));
-                File f = new File(app.getCacheDir(), "health-" + date + ".json");
+                // filesDir, а не cacheDir: кэш система может вычистить до отправки
+                // (было FileNotFoundException .../cache/health-....json)
+                File dir = new File(app.getFilesDir(), "outbox");
+                if (!dir.exists()) dir.mkdirs();
+                clearOld(dir);
+                File f = new File(dir, "health-" + date + ".json");
                 try (FileOutputStream out = new FileOutputStream(f)) {
                     out.write(o.toString(2).getBytes("UTF-8"));
                 }
@@ -210,8 +215,9 @@ final class StepCounter {
                         + p.getLong(KEY_SENT_AT, 0L) + " force=" + force);
                 AppLog.i("steps", "собрано за " + date + ": " + o.toString());
                 ShareUploader.upload(app, f, (ok, message) -> {
-                    String info = "health: отправлено 1 запись за " + date + " (шаги " + total
-                            + ", сенсор)" + (ok ? "" : " — " + message);
+                    String info = "health: " + (ok ? "отправлено" : "не отправлено")
+                            + " 1 запись за " + date + " (шаги " + total + ", сенсор)"
+                            + (ok ? "" : " — " + message);
                     if (ok) {
                         AppLog.i("health", info);
                         p.edit().putLong(KEY_SENT_AT, System.currentTimeMillis())
@@ -231,6 +237,19 @@ final class StepCounter {
                 cb.done(false, "Ошибка отправки шагов: " + t.getMessage(), snapshot(app));
             }
         }, "dsh-steps-send").start();
+    }
+
+    /** Чистка исходящих файлов старше трёх суток: повторять их уже нет смысла. */
+    private static void clearOld(File dir) {
+        try {
+            long edge = System.currentTimeMillis() - 3L * 24L * 60L * 60L * 1000L;
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            for (File f : files) {
+                if (f.lastModified() < edge) f.delete();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Слушатель сенсора: один на процесс, регистрируется службой шагов. */

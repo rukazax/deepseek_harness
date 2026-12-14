@@ -197,6 +197,25 @@ public class MainActivity extends Activity {
                 webView.postDelayed(this::requestStepPermission, 800);
             }
         }
+        // Без службы доступности не работают тапы, разбор экрана и скриншоты с сервера.
+        // Автоматически открывать настройки нельзя (перехватывает экран), поэтому
+        // показываем подсказку с кнопкой — не чаще раза в 30 минут.
+        if (ControlService.isRunning() && AccessibilityAgent.get() == null) {
+            AppLog.w("a11y", "служба доступности выключена: тапы, ui и скриншоты недоступны");
+            long lastHint = prefs.getLong("a11y_hint_at", 0L);
+            if (System.currentTimeMillis() - lastHint > 30L * 60L * 1000L) {
+                prefs.edit().putLong("a11y_hint_at", System.currentTimeMillis()).apply();
+                new AlertDialog.Builder(this)
+                        .setTitle("Специальные возможности выключены")
+                        .setMessage("Без службы «DSH» не работают нажатия, разбор экрана "
+                                + "и скриншоты по команде с сервера.\n\n"
+                                + "Настройки → Специальные возможности → DSH → включить.")
+                        .setPositiveButton("Открыть настройки", (d, w) -> openAccessibilitySettings())
+                        .setNegativeButton("Позже", null)
+                        .show();
+            }
+        }
+
         // Молча считать шаги нельзя, но и автоматический запрос не годится: на Honor
         // диалог, показанный не по тапу, залипает. Подсказываем в журнале и запускаем
         // службу только когда разрешение уже есть.

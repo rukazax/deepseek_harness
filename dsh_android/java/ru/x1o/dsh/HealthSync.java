@@ -210,15 +210,18 @@ final class HealthSync {
                 if (n == 0) payload.put("note", "no data in health connect");
 
                 final int count = n;
-                final File file = new File(app.getCacheDir(), "health-" + date + ".json");
+                // filesDir/outbox: кэш система может вычистить до отправки
+                final File dir = new File(app.getFilesDir(), "outbox");
+                if (!dir.exists()) dir.mkdirs();
+                final File file = new File(dir, "health-" + date + ".json");
                 try (FileOutputStream out = new FileOutputStream(file)) {
                     out.write(payload.toString(2).getBytes("UTF-8"));
                 }
                 AppLog.i("health", "собрано за " + date + ": " + payload.toString());
 
                 ShareUploader.upload(app, file, (ok, message) -> {
-                    String info = "health: отправлено " + count + " записей за " + date
-                            + (ok ? "" : " — " + message);
+                    String info = "health: " + (ok ? "отправлено" : "не отправлено") + " "
+                            + count + " записей за " + date + (ok ? "" : " — " + message);
                     if (ok) AppLog.i("health", info);
                     else AppLog.w("health", info);
                     prefs(app).edit()
