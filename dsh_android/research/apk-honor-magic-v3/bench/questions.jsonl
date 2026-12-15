@@ -1,0 +1,12 @@
+{"q": "foreground service types Android 15", "expect": ["foreground-services", "fgs", "Foreground services"]}
+{"q": "MediaProjection createVirtualDisplay", "expect": ["MediaProjection"]}
+{"q": "TYPE_STEP_COUNTER sensor", "expect": ["/hardware/Sensor"]}
+{"q": "HealthConnectManager permissions", "expect": ["HealthConnectManager"]}
+{"q": "AccessibilityService takeScreenshot", "expect": ["AccessibilityService"]}
+{"q": "NotificationListenerService", "expect": ["NotificationListenerService"]}
+{"q": "target API level Google Play requirement", "expect": ["9859152", "Target API"]}
+{"q": "PackageInstaller session commit", "expect": ["PackageInstaller"]}
+{"q": "edge-to-edge WindowInsets", "expect": ["edge-to-edge", "WindowInsets"]}
+{"q": "WebSettings textZoom", "expect": ["WebSettings"]}
+{"q": "BOOT_COMPLETED broadcast receiver", "expect": ["broadcasts", "BOOT_COMPLETED"]}
+{"q": "JobScheduler periodic job", "expect": ["JobScheduler"]}

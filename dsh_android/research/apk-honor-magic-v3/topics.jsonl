@@ -1,0 +1,26 @@
+{"id": "apk-build-no-gradle", "title": "Сборка APK без Gradle: aapt2, javac, d8, zipalign, apksigner", "queries": ["aapt2 link manifest", "d8 dex build", "apksigner"], "standards": [], "sources": 0}
+{"id": "apk-signing", "title": "Подпись APK, сертификат, ротация ключей", "queries": ["apk signing v2 v3", "apksigner", "key rotation"], "standards": [], "sources": 0}
+{"id": "webview-runtime", "title": "WebView: настройки, textZoom, автозум, viewport", "queries": ["WebSettings textZoom", "WebView viewport meta", "text autosizing"], "standards": [], "sources": 0}
+{"id": "webview-js-bridge", "title": "JS-мосты WebView, безопасность", "queries": ["addJavascriptInterface security", "WebView bridge"], "standards": [], "sources": 0}
+{"id": "webview-night-theme", "title": "Тёмная тема WebView, force dark, colorScheme", "queries": ["WebView setForceDark", "prefers-color-scheme android"], "standards": [], "sources": 0}
+{"id": "edge-to-edge-insets", "title": "Edge-to-edge, WindowInsets, вырезы, клавиатура", "queries": ["enableEdgeToEdge", "WindowInsets animation"], "standards": [], "sources": 0}
+{"id": "foldables", "title": "Складные экраны: складка/разворот, resizeableActivity", "queries": ["foldable window size", "Jetpack WindowManager"], "standards": [], "sources": 0}
+{"id": "foreground-services", "title": "Foreground services: типы, 5-секундный таймаут, Android 15/16", "queries": ["foreground service types", "ForegroundServiceDidNotStopInTime"], "standards": [], "sources": 0}
+{"id": "background-work", "title": "JobScheduler, WorkManager, doze, ограничения", "queries": ["JobScheduler periodic", "WorkManager constraints"], "standards": [], "sources": 0}
+{"id": "boot-receivers", "title": "Загрузка, BOOT_COMPLETED, LOCKED_BOOT, MY_PACKAGE_REPLACED", "queries": ["BOOT_COMPLETED restrictions", "package replaced receiver"], "standards": [], "sources": 0}
+{"id": "media-projection", "title": "MediaProjection: VirtualDisplay, скриншоты, безопасность", "queries": ["MediaProjection createVirtualDisplay once", "FLAG_SECURE screenshot"], "standards": [], "sources": 0}
+{"id": "accessibility-service", "title": "AccessibilityService: жесты, UI-дерево, takeScreenshot", "queries": ["AccessibilityService takeScreenshot", "dispatchGesture"], "standards": [], "sources": 0}
+{"id": "notifications", "title": "NotificationListenerService, каналы, права", "queries": ["NotificationListenerService", "NotificationManager channel"], "standards": [], "sources": 0}
+{"id": "health-connect", "title": "Health Connect: API, разрешения, фон", "queries": ["HealthConnectManager", "android.permission.health.READ_STEPS"], "standards": [], "sources": 0}
+{"id": "sensors-steps", "title": "Сенсоры: TYPE_STEP_COUNTER, ACTIVITY_RECOGNITION", "queries": ["TYPE_STEP_COUNTER", "SensorEventListener"], "standards": [], "sources": 0}
+{"id": "storage-saf", "title": "Хранилище: MANAGE_EXTERNAL_STORAGE, SAF, scoped storage", "queries": ["ACTION_OPEN_DOCUMENT_TREE", "SAF permissions"], "standards": [], "sources": 0}
+{"id": "sharing-files", "title": "Поделиться, ACTION_SEND, ContentResolver, multipart upload", "queries": ["ACTION_SEND_MULTIPLE", "content URI permission"], "standards": [], "sources": 0}
+{"id": "network-security", "title": "Сетевые политики, TLS, cleartext, сертификаты", "queries": ["network security config", "usesCleartextTraffic"], "standards": [], "sources": 0}
+{"id": "updater-install", "title": "Обновление APK: PackageInstaller, MediaStore, REQUEST_INSTALL_PACKAGES", "queries": ["PackageInstaller session commit", "install unknown apps"], "standards": [], "sources": 0}
+{"id": "honor-magicos", "title": "Honor MagicOS: агрессивная экономия, автозапуск, белый список", "queries": ["MagicOS background optimization", "Honor battery optimization"], "standards": [], "sources": 0}
+{"id": "dsh-integration", "title": "DSH в WebView: адаптация, панель, VNC, тёмная тема", "queries": ["DeepSeek Harness WebView", "noVNC WebView"], "standards": [], "sources": 0}
+{"id": "battery-performance", "title": "Энергопотребление, метрики PSS/CPU, оптимизация", "queries": ["battery optimization android", "app standby"], "standards": [], "sources": 0}
+{"id": "logging-metrics", "title": "Журналы, метрики, диагностика на устройстве", "queries": ["TrafficStats", "PSS memory sample"], "standards": [], "sources": 0}
+{"id": "privacy-security", "title": "Приватность и безопасность приложения, OWASP MASVS", "queries": ["OWASP MASVS", "android security audit"], "standards": [], "sources": 0}
+{"id": "play-policy", "title": "Политики Google Play: target API, разрешения, Health Connect", "queries": ["target API level requirement", "health connect policy"], "standards": [], "sources": 0}
+{"id": "release-tracking", "title": "Отслеживание релизов Android/AndroidX/WebView/Chrome", "queries": ["Android release notes", "AndroidX release notes"], "standards": [], "sources": 0}

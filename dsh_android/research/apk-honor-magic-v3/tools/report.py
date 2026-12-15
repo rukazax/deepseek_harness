@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Сводка: DASHBOARD.md (объём, типы, флаги, темы, пробелы, качество) и STATE.md."""
+import datetime as dt, json, pathlib, sqlite3, sys
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from common import BASE, SOURCES, INDEX, read_jsonl
+
+def main():
+    src = read_jsonl(SOURCES)
+    reg = read_jsonl(BASE / "registry.jsonl")
+    std = read_jsonl(BASE / "standards.jsonl")
+    topics = read_jsonl(BASE / "topics.jsonl")
+    preds = read_jsonl(BASE / "predictions.jsonl")
+    kinds = {}; orgs = {}; flagged = {}
+    for r in src:
+        kinds[r.get("kind","?")] = kinds.get(r.get("kind","?"),0)+1
+        orgs[r.get("org","?")] = orgs.get(r.get("org","?"),0)+1
+        for f in (r.get("flags") or []): flagged[f] = flagged.get(f,0)+1
+    idx = 0
+    if INDEX.exists():
+        c = sqlite3.connect(INDEX)
+        idx = c.execute("SELECT count(*) FROM fts").fetchone()[0]
+        c.close()
+    # покрытие тем: по вхождению слов темы в заголовки/тексты источников (грубо, для пробелов)
+    low = " ".join((r.get("title","")+" "+(r.get("text","")[:2000])).lower() for r in src)
+    topic_cov = []
+    for t in topics:
+        qs = t.get("queries") or []
+        hit = sum(1 for q in qs if all(w in low for w in q.lower().split()[:2]))
+        topic_cov.append((t["id"], len(qs), hit))
+    gaps = [tid for tid, _, hit in topic_cov if hit == 0]
+    deep = len([p for p in (BASE / "deepread").glob("*/text.txt")])
+    recall = None
+    rp = BASE / "bench" / "recall.json"
+    if rp.exists(): recall = json.loads(rp.read_text(encoding="utf-8")).get("recall")
+    runs = sorted((BASE / "runs").glob("*/summary.json"))
+    lines = [f"# DASHBOARD · исследование Android/DSH APK · {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}", "",
+             f"- Реестр организаций/проектов: **{len(reg)}** (цель ≥100)",
+             f"- Темы: **{len(topics)}** (цель ≥20); стандарты/официальные доки в списке: **{len(std)}**",
+             f"- Источников собрано: **{len(src)}**; проиндексировано: **{idx}**; глубоко прочитано: **{deep}**",
+             f"- recall@k: **{recall if recall is not None else '—'}**",
+             f"- Предсказания: открытых **{sum(1 for p in preds if p.get('status')=='open')}**, закрытых **{sum(1 for p in preds if p.get('status')!='open')}**",
+             f"- Прогонов записано: **{len(runs)}**", "",
+             "## Типы источников", ""]
+    for k, v in sorted(kinds.items(), key=lambda x: -x[1]): lines.append(f"- {k}: **{v}**")
+    lines += ["", "## Домены (топ-10)", ""]
+    for k, v in sorted(orgs.items(), key=lambda x: -x[1])[:10]: lines.append(f"- {k}: {v}")
+    lines += ["", "## Пробелы по темам (нет совпадений в собранном)", ""]
+    lines.append(", ".join(gaps) if gaps else "— (все темы затронуты)")
+    lines += ["", "## Флаги", ""]
+    lines.append(", ".join(f"{k}: {v}" for k, v in flagged.items()) if flagged else "нет deprecated/revoked")
+    (BASE / "DASHBOARD.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    state = [f"# STATE · APK-обёртка для Honor Magic V3 (Android/DSH)", "",
+             f"Обновлено: {dt.datetime.now().isoformat(timespec='seconds')}", "",
+             "## Инфраструктура", "",
+             "- `registry.jsonl` — фонд организаций/вендоров/проектов",
+             "- `topics.jsonl` — матрица тем (26)",
+             "- `standards.jsonl` — официальные документы (72)",
+             "- `sources.jsonl` — собранные источники; `index/index.sqlite` — FTS5",
+             "- `docs/` — тексты; `deepread/` — глубокое чтение; `bench/` — recall@k",
+             "- `predictions.jsonl` — проверяемые предсказания; `runs/` — протоколы прогонов с мониторингом",
+             "", "## Последнее состояние", "",
+             f"- источников: {len(src)}; в индексе: {idx}; глубоко: {deep}; тем: {len(topics)}; реестр: {len(reg)}",
+             f"- recall: {recall if recall is not None else '—'}",
+             "- следующий шаг: полный прогон — расширить фонд (≥100 организаций × 100 документов), темы до ≥110 источников,",
+             "  закрыть пробелы, новые утверждения — в kb с источником, отчёт владельцу в чат", ""]
+    (BASE / "STATE.md").write_text("\n".join(state), encoding="utf-8")
+    print(f"report: источников {len(src)}, в индексе {idx}, deep {deep}, recall {recall}, пробелов {len(gaps)}")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,71 @@
+{"id": "std-000", "url": "https://developer.android.com/guide/components/foreground-services", "kind": "official", "title": "Foreground services overview"}
+{"id": "std-001", "url": "https://developer.android.com/develop/background-work/services/fgs", "kind": "official", "title": "Foreground services (background work)"}
+{"id": "std-002", "url": "https://developer.android.com/guide/components/services", "kind": "official", "title": "Services overview"}
+{"id": "std-003", "url": "https://developer.android.com/guide/components/broadcasts", "kind": "official", "title": "Broadcasts overview"}
+{"id": "std-004", "url": "https://developer.android.com/guide/topics/permissions/overview", "kind": "official", "title": "Permissions overview"}
+{"id": "std-005", "url": "https://developer.android.com/training/permissions/declaring", "kind": "official", "title": "Declaring permissions (training)"}
+{"id": "std-006", "url": "https://developer.android.com/guide/topics/permissions/requesting", "kind": "official", "title": "Request permissions"}
+{"id": "std-007", "url": "https://developer.android.com/about/versions/14/behavior-changes-14", "kind": "official", "title": "Android 14 behavior changes: all apps"}
+{"id": "std-008", "url": "https://developer.android.com/about/versions/15/behavior-changes-15", "kind": "official", "title": "Android 15 behavior changes: all apps"}
+{"id": "std-009", "url": "https://developer.android.com/about/versions/16/behavior-changes-16", "kind": "official", "title": "Android 16 behavior changes: all apps"}
+{"id": "std-010", "url": "https://developer.android.com/about/versions/15/behavior-changes-all", "kind": "official", "title": "Android 15 behavior changes: all apps (legacy)"}
+{"id": "std-011", "url": "https://developer.android.com/about/versions/16/behavior-changes-all", "kind": "official", "title": "Android 16 behavior changes: all apps (legacy)"}
+{"id": "std-012", "url": "https://developer.android.com/guide/components/intents-filters", "kind": "official", "title": "Intents and intent filters"}
+{"id": "std-013", "url": "https://developer.android.com/guide/topics/manifest/service-element", "kind": "official", "title": "<service> manifest element"}
+{"id": "std-014", "url": "https://developer.android.com/guide/topics/manifest/receiver-element", "kind": "official", "title": "<receiver> manifest element"}
+{"id": "std-016", "url": "https://developer.android.com/reference/android/app/job/JobScheduler", "kind": "reference", "title": "JobScheduler API"}
+{"id": "std-017", "url": "https://developer.android.com/reference/android/app/job/JobInfo", "kind": "reference", "title": "JobInfo API"}
+{"id": "std-018", "url": "https://developer.android.com/reference/android/app/Service", "kind": "reference", "title": "Service API"}
+{"id": "std-019", "url": "https://developer.android.com/reference/android/content/Context", "kind": "reference", "title": "Context API"}
+{"id": "std-020", "url": "https://developer.android.com/reference/android/hardware/Sensor", "kind": "reference", "title": "Sensor API"}
+{"id": "std-021", "url": "https://developer.android.com/reference/android/hardware/SensorEvent", "kind": "reference", "title": "SensorEvent API"}
+{"id": "std-022", "url": "https://developer.android.com/reference/android/hardware/SensorManager", "kind": "reference", "title": "SensorManager API"}
+{"id": "std-023", "url": "https://developer.android.com/guide/topics/sensors/sensors_motion", "kind": "official", "title": "Motion sensors (step counter)"}
+{"id": "std-024", "url": "https://developer.android.com/reference/android/app/AlarmManager", "kind": "reference", "title": "AlarmManager API"}
+{"id": "std-025", "url": "https://developer.android.com/develop/background-work/services/alarms", "kind": "official", "title": "Alarms (background work)"}
+{"id": "std-026", "url": "https://developer.android.com/reference/android/os/PowerManager", "kind": "reference", "title": "PowerManager API"}
+{"id": "std-027", "url": "https://developer.android.com/reference/android/webkit/WebView", "kind": "reference", "title": "WebView API"}
+{"id": "std-028", "url": "https://developer.android.com/reference/android/webkit/WebSettings", "kind": "reference", "title": "WebSettings API"}
+{"id": "std-029", "url": "https://developer.android.com/reference/android/webkit/JavascriptInterface", "kind": "reference", "title": "JavascriptInterface annotation"}
+{"id": "std-030", "url": "https://developer.android.com/reference/android/webkit/CookieManager", "kind": "reference", "title": "CookieManager API"}
+{"id": "std-031", "url": "https://developer.android.com/develop/ui/views/layout/webapps/webview", "kind": "official", "title": "WebView for Android"}
+{"id": "std-032", "url": "https://developer.android.com/reference/android/view/WindowInsets", "kind": "reference", "title": "WindowInsets API"}
+{"id": "std-033", "url": "https://developer.android.com/develop/ui/views/layout/edge-to-edge", "kind": "official", "title": "Edge-to-edge"}
+{"id": "std-034", "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService", "kind": "reference", "title": "AccessibilityService API"}
+{"id": "std-035", "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback", "kind": "reference", "title": "TakeScreenshotCallback"}
+{"id": "std-036", "url": "https://developer.android.com/accessibility", "kind": "official", "title": "Accessibility"}
+{"id": "std-037", "url": "https://developer.android.com/reference/android/service/notification/NotificationListenerService", "kind": "reference", "title": "NotificationListenerService API"}
+{"id": "std-038", "url": "https://developer.android.com/reference/android/health/connect/HealthConnectManager", "kind": "reference", "title": "HealthConnectManager API"}
+{"id": "std-039", "url": "https://developer.android.com/reference/android/health/connect/HealthPermissions", "kind": "reference", "title": "HealthPermissions API"}
+{"id": "std-040", "url": "https://developer.android.com/reference/android/media/projection/MediaProjection", "kind": "reference", "title": "MediaProjection API"}
+{"id": "std-041", "url": "https://developer.android.com/reference/android/media/projection/MediaProjectionManager", "kind": "reference", "title": "MediaProjectionManager API"}
+{"id": "std-042", "url": "https://developer.android.com/media/grow/media-projection", "kind": "official", "title": "Media projection"}
+{"id": "std-043", "url": "https://developer.android.com/reference/android/view/WindowManager.LayoutParams", "kind": "reference", "title": "WindowManager.LayoutParams (FLAG_SECURE)"}
+{"id": "std-044", "url": "https://developer.android.com/reference/android/content/pm/PackageInstaller", "kind": "reference", "title": "PackageInstaller API"}
+{"id": "std-045", "url": "https://developer.android.com/reference/android/content/pm/PackageInstaller.Session", "kind": "reference", "title": "PackageInstaller.Session API"}
+{"id": "std-046", "url": "https://developer.android.com/reference/android/provider/MediaStore", "kind": "reference", "title": "MediaStore API"}
+{"id": "std-047", "url": "https://developer.android.com/guide/topics/providers/document-provider", "kind": "official", "title": "Storage Access Framework"}
+{"id": "std-048", "url": "https://developer.android.com/training/data-storage", "kind": "official", "title": "Data storage"}
+{"id": "std-049", "url": "https://developer.android.com/reference/android/content/Intent", "kind": "reference", "title": "Intent API"}
+{"id": "std-050", "url": "https://developer.android.com/reference/android/content/ClipboardManager", "kind": "reference", "title": "ClipboardManager API"}
+{"id": "std-051", "url": "https://developer.android.com/reference/android/net/ConnectivityManager", "kind": "reference", "title": "ConnectivityManager API"}
+{"id": "std-052", "url": "https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec", "kind": "reference", "title": "KeyGenParameterSpec API"}
+{"id": "std-053", "url": "https://developer.android.com/guide/topics/manifest/uses-permission-element", "kind": "official", "title": "<uses-permission>"}
+{"id": "std-054", "url": "https://developer.android.com/guide/topics/manifest/uses-feature-element", "kind": "official", "title": "<uses-feature> element"}
+{"id": "std-055", "url": "https://developer.android.com/guide/topics/resources/providing-resources", "kind": "official", "title": "App resources"}
+{"id": "std-056", "url": "https://source.android.com/docs/security/bulletin", "kind": "standard", "title": "Android Security Bulletins"}
+{"id": "std-057", "url": "https://source.android.com/docs/core/architecture", "kind": "standard", "title": "Android platform architecture"}
+{"id": "std-058", "url": "https://source.android.com/docs/security/overview", "kind": "standard", "title": "Android security overview"}
+{"id": "std-059", "url": "https://support.google.com/googleplay/android-developer/answer/9859152", "kind": "policy", "title": "Target API level requirements for Google Play"}
+{"id": "std-060", "url": "https://support.google.com/googleplay/android-developer/answer/11926878", "kind": "policy", "title": "Photo and video permissions policy"}
+{"id": "std-061", "url": "https://support.google.com/googleplay/android-developer/answer/13392821", "kind": "policy", "title": "Health Connect policy"}
+{"id": "std-062", "url": "https://support.google.com/googleplay/android-developer/answer/10158779", "kind": "policy", "title": "Data safety section"}
+{"id": "std-063", "url": "https://support.google.com/googleplay/android-developer/answer/10467955", "kind": "policy", "title": "All files access permission policy"}
+{"id": "std-064", "url": "https://developer.android.com/jetpack/androidx/releases/webkit", "kind": "release", "title": "AndroidX WebKit release notes"}
+{"id": "std-065", "url": "https://developer.android.com/jetpack/androidx/releases/work", "kind": "release", "title": "AndroidX WorkManager release notes"}
+{"id": "std-066", "url": "https://developer.android.com/jetpack/androidx/releases/health-connect", "kind": "release", "title": "AndroidX Health Connect release notes"}
+{"id": "std-067", "url": "https://developer.android.com/jetpack/androidx/releases/activity", "kind": "release", "title": "AndroidX Activity release notes"}
+{"id": "std-068", "url": "https://developer.android.com/jetpack/androidx/releases/core", "kind": "release", "title": "AndroidX Core release notes"}
+{"id": "std-069", "url": "https://developer.android.com/jetpack/androidx/releases/media3", "kind": "release", "title": "AndroidX Media3 release notes"}
+{"id": "std-070", "url": "https://chromereleases.googleblog.com/", "kind": "release", "title": "Chrome releases blog"}
+{"id": "std-071", "url": "https://android-developers.googleblog.com/", "kind": "release", "title": "Android Developers Blog"}

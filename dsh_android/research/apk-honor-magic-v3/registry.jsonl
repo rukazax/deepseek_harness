@@ -1,0 +1,235 @@
+{"id": "google", "name": "Google", "kind": "vendor", "url": "https://developer.android.com/", "note": ""}
+{"id": "honor", "name": "Honor", "kind": "vendor", "url": "https://www.honor.com/", "note": ""}
+{"id": "huawei", "name": "Huawei", "kind": "vendor", "url": "https://www.huawei.com/", "note": ""}
+{"id": "xiaomi", "name": "Xiaomi", "kind": "vendor", "url": "https://www.mi.com/", "note": ""}
+{"id": "samsung", "name": "Samsung", "kind": "vendor", "url": "https://www.samsung.com/", "note": ""}
+{"id": "oppo", "name": "OPPO", "kind": "vendor", "url": "https://www.oppo.com/", "note": ""}
+{"id": "vivo", "name": "vivo", "kind": "vendor", "url": "https://www.vivo.com/", "note": ""}
+{"id": "oneplus", "name": "OnePlus", "kind": "vendor", "url": "https://www.oneplus.com/", "note": ""}
+{"id": "realme", "name": "Realme", "kind": "vendor", "url": "https://www.realme.com/", "note": ""}
+{"id": "motorola", "name": "Motorola", "kind": "vendor", "url": "https://www.motorola.com/", "note": ""}
+{"id": "hmd-global", "name": "HMD Global", "kind": "vendor", "url": "", "note": ""}
+{"id": "sony", "name": "Sony", "kind": "vendor", "url": "", "note": ""}
+{"id": "sharp", "name": "Sharp", "kind": "vendor", "url": "", "note": ""}
+{"id": "asus", "name": "Asus", "kind": "vendor", "url": "", "note": ""}
+{"id": "lg", "name": "LG", "kind": "vendor", "url": "", "note": ""}
+{"id": "tcl", "name": "TCL", "kind": "vendor", "url": "", "note": ""}
+{"id": "zte", "name": "ZTE", "kind": "vendor", "url": "", "note": ""}
+{"id": "meizu", "name": "Meizu", "kind": "vendor", "url": "", "note": ""}
+{"id": "nubia", "name": "Nubia", "kind": "vendor", "url": "", "note": ""}
+{"id": "nothing", "name": "Nothing", "kind": "vendor", "url": "", "note": ""}
+{"id": "fairphone", "name": "Fairphone", "kind": "vendor", "url": "", "note": ""}
+{"id": "htc", "name": "HTC", "kind": "vendor", "url": "", "note": ""}
+{"id": "lenovo", "name": "Lenovo", "kind": "vendor", "url": "", "note": ""}
+{"id": "infinix", "name": "Infinix", "kind": "vendor", "url": "", "note": ""}
+{"id": "tecno", "name": "Tecno", "kind": "vendor", "url": "", "note": ""}
+{"id": "itel", "name": "itel", "kind": "vendor", "url": "", "note": ""}
+{"id": "oukitel", "name": "Oukitel", "kind": "vendor", "url": "", "note": ""}
+{"id": "ulefone", "name": "Ulefone", "kind": "vendor", "url": "", "note": ""}
+{"id": "doogee", "name": "Doogee", "kind": "vendor", "url": "", "note": ""}
+{"id": "cubot", "name": "Cubot", "kind": "vendor", "url": "", "note": ""}
+{"id": "umidigi", "name": "Umidigi", "kind": "vendor", "url": "", "note": ""}
+{"id": "wiko", "name": "Wiko", "kind": "vendor", "url": "", "note": ""}
+{"id": "panasonic", "name": "Panasonic", "kind": "vendor", "url": "", "note": ""}
+{"id": "kyocera", "name": "Kyocera", "kind": "vendor", "url": "", "note": ""}
+{"id": "fujitsu", "name": "Fujitsu", "kind": "vendor", "url": "", "note": ""}
+{"id": "energizer", "name": "Energizer", "kind": "vendor", "url": "", "note": ""}
+{"id": "alcatel", "name": "Alcatel", "kind": "vendor", "url": "", "note": ""}
+{"id": "lava", "name": "Lava", "kind": "vendor", "url": "", "note": ""}
+{"id": "micromax", "name": "Micromax", "kind": "vendor", "url": "", "note": ""}
+{"id": "black-shark", "name": "Black Shark", "kind": "vendor", "url": "", "note": ""}
+{"id": "redmagic", "name": "RedMagic", "kind": "vendor", "url": "", "note": ""}
+{"id": "poco", "name": "POCO", "kind": "vendor", "url": "", "note": ""}
+{"id": "redmi", "name": "Redmi", "kind": "vendor", "url": "", "note": ""}
+{"id": "amazon", "name": "Amazon", "kind": "vendor", "url": "", "note": ""}
+{"id": "qualcomm", "name": "Qualcomm", "kind": "chip", "url": "", "note": ""}
+{"id": "mediatek", "name": "MediaTek", "kind": "chip", "url": "", "note": ""}
+{"id": "samsung-lsi", "name": "Samsung LSI", "kind": "chip", "url": "", "note": ""}
+{"id": "hisilicon", "name": "HiSilicon", "kind": "chip", "url": "", "note": ""}
+{"id": "unisoc", "name": "UNISOC", "kind": "chip", "url": "", "note": ""}
+{"id": "google-tensor", "name": "Google Tensor", "kind": "chip", "url": "", "note": ""}
+{"id": "arm", "name": "ARM", "kind": "chip", "url": "", "note": ""}
+{"id": "nvidia", "name": "Nvidia", "kind": "chip", "url": "", "note": ""}
+{"id": "intel", "name": "Intel", "kind": "chip", "url": "", "note": ""}
+{"id": "aosp", "name": "AOSP", "kind": "os", "url": "https://source.android.com/", "note": ""}
+{"id": "android-open-source-project", "name": "Android Open Source Project", "kind": "os", "url": "https://source.android.com/", "note": ""}
+{"id": "lineageos", "name": "LineageOS", "kind": "os", "url": "", "note": ""}
+{"id": "pixel-experience", "name": "Pixel Experience", "kind": "os", "url": "", "note": ""}
+{"id": "paranoid-android", "name": "Paranoid Android", "kind": "os", "url": "", "note": ""}
+{"id": "grapheneos", "name": "GrapheneOS", "kind": "os", "url": "", "note": ""}
+{"id": "calyxos", "name": "CalyxOS", "kind": "os", "url": "", "note": ""}
+{"id": "e-os", "name": "/e/OS", "kind": "os", "url": "", "note": ""}
+{"id": "divestos", "name": "DivestOS", "kind": "os", "url": "", "note": ""}
+{"id": "cyanogenmod", "name": "CyanogenMod", "kind": "os", "url": "", "note": ""}
+{"id": "project-treble", "name": "Project Treble", "kind": "os", "url": "", "note": ""}
+{"id": "android-mainline", "name": "Android Mainline", "kind": "os", "url": "", "note": ""}
+{"id": "android-one", "name": "Android One", "kind": "os", "url": "", "note": ""}
+{"id": "android-go", "name": "Android Go", "kind": "os", "url": "", "note": ""}
+{"id": "wear-os", "name": "Wear OS", "kind": "os", "url": "", "note": ""}
+{"id": "android-tv", "name": "Android TV", "kind": "os", "url": "", "note": ""}
+{"id": "android-auto", "name": "Android Auto", "kind": "os", "url": "", "note": ""}
+{"id": "android-automotive", "name": "Android Automotive", "kind": "os", "url": "", "note": ""}
+{"id": "fire-os", "name": "Fire OS", "kind": "os", "url": "", "note": ""}
+{"id": "harmonyos", "name": "HarmonyOS", "kind": "os", "url": "", "note": ""}
+{"id": "openharmony", "name": "OpenHarmony", "kind": "os", "url": "", "note": ""}
+{"id": "hyperos", "name": "HyperOS", "kind": "os", "url": "", "note": ""}
+{"id": "miui", "name": "MIUI", "kind": "os", "url": "", "note": ""}
+{"id": "magicos", "name": "MagicOS", "kind": "os", "url": "", "note": ""}
+{"id": "emui", "name": "EMUI", "kind": "os", "url": "", "note": ""}
+{"id": "one-ui", "name": "One UI", "kind": "os", "url": "", "note": ""}
+{"id": "coloros", "name": "ColorOS", "kind": "os", "url": "", "note": ""}
+{"id": "oxygenos", "name": "OxygenOS", "kind": "os", "url": "", "note": ""}
+{"id": "originos", "name": "OriginOS", "kind": "os", "url": "", "note": ""}
+{"id": "funtouch-os", "name": "Funtouch OS", "kind": "os", "url": "", "note": ""}
+{"id": "realme-ui", "name": "Realme UI", "kind": "os", "url": "", "note": ""}
+{"id": "zenui", "name": "ZenUI", "kind": "os", "url": "", "note": ""}
+{"id": "my-ux", "name": "My UX", "kind": "os", "url": "", "note": ""}
+{"id": "nothing-os", "name": "Nothing OS", "kind": "os", "url": "", "note": ""}
+{"id": "xperia-ui", "name": "Xperia UI", "kind": "os", "url": "", "note": ""}
+{"id": "sailfish-os", "name": "Sailfish OS", "kind": "os", "url": "", "note": ""}
+{"id": "postmarketos", "name": "postmarketOS", "kind": "os", "url": "", "note": ""}
+{"id": "ubuntu-touch", "name": "Ubuntu Touch", "kind": "os", "url": "", "note": ""}
+{"id": "kaios", "name": "KaiOS", "kind": "os", "url": "", "note": ""}
+{"id": "plasma-mobile", "name": "Plasma Mobile", "kind": "os", "url": "", "note": ""}
+{"id": "tizen", "name": "Tizen", "kind": "os", "url": "", "note": ""}
+{"id": "androidx", "name": "AndroidX", "kind": "framework", "url": "https://developer.android.com/jetpack/androidx", "note": ""}
+{"id": "jetpack", "name": "Jetpack", "kind": "framework", "url": "https://developer.android.com/jetpack", "note": ""}
+{"id": "compose", "name": "Compose", "kind": "framework", "url": "", "note": ""}
+{"id": "room", "name": "Room", "kind": "framework", "url": "", "note": ""}
+{"id": "workmanager", "name": "WorkManager", "kind": "framework", "url": "", "note": ""}
+{"id": "camerax", "name": "CameraX", "kind": "framework", "url": "", "note": ""}
+{"id": "media3", "name": "Media3", "kind": "framework", "url": "", "note": ""}
+{"id": "exoplayer", "name": "ExoPlayer", "kind": "framework", "url": "", "note": ""}
+{"id": "navigation", "name": "Navigation", "kind": "framework", "url": "", "note": ""}
+{"id": "lifecycle", "name": "Lifecycle", "kind": "framework", "url": "", "note": ""}
+{"id": "material-components", "name": "Material Components", "kind": "framework", "url": "", "note": ""}
+{"id": "webview", "name": "WebView", "kind": "framework", "url": "https://developer.android.com/develop/ui/views/layout/webapps/webview", "note": ""}
+{"id": "chromium", "name": "Chromium", "kind": "framework", "url": "https://www.chromium.org/", "note": ""}
+{"id": "v8", "name": "V8", "kind": "framework", "url": "", "note": ""}
+{"id": "blink", "name": "Blink", "kind": "framework", "url": "", "note": ""}
+{"id": "webkit", "name": "WebKit", "kind": "framework", "url": "", "note": ""}
+{"id": "gecko", "name": "Gecko", "kind": "framework", "url": "", "note": ""}
+{"id": "flutter", "name": "Flutter", "kind": "framework", "url": "", "note": ""}
+{"id": "react-native", "name": "React Native", "kind": "framework", "url": "", "note": ""}
+{"id": "capacitor", "name": "Capacitor", "kind": "framework", "url": "", "note": ""}
+{"id": "cordova", "name": "Cordova", "kind": "framework", "url": "", "note": ""}
+{"id": "kotlin", "name": "Kotlin", "kind": "framework", "url": "", "note": ""}
+{"id": "java", "name": "Java", "kind": "framework", "url": "", "note": ""}
+{"id": "d8", "name": "D8", "kind": "framework", "url": "", "note": ""}
+{"id": "r8", "name": "R8", "kind": "framework", "url": "", "note": ""}
+{"id": "art", "name": "ART", "kind": "framework", "url": "", "note": ""}
+{"id": "bionic", "name": "Bionic", "kind": "framework", "url": "", "note": ""}
+{"id": "libc", "name": "libc", "kind": "framework", "url": "", "note": ""}
+{"id": "skia", "name": "Skia", "kind": "framework", "url": "", "note": ""}
+{"id": "vulkan", "name": "Vulkan", "kind": "framework", "url": "", "note": ""}
+{"id": "opengl-es", "name": "OpenGL ES", "kind": "framework", "url": "", "note": ""}
+{"id": "mediacodec", "name": "MediaCodec", "kind": "framework", "url": "", "note": ""}
+{"id": "stagefright", "name": "Stagefright", "kind": "framework", "url": "", "note": ""}
+{"id": "binder", "name": "Binder", "kind": "framework", "url": "", "note": ""}
+{"id": "surfaceflinger", "name": "SurfaceFlinger", "kind": "framework", "url": "", "note": ""}
+{"id": "selinux", "name": "SELinux", "kind": "framework", "url": "", "note": ""}
+{"id": "android-studio", "name": "Android Studio", "kind": "tool", "url": "https://developer.android.com/studio", "note": ""}
+{"id": "gradle", "name": "Gradle", "kind": "tool", "url": "https://docs.gradle.org/", "note": ""}
+{"id": "android-gradle-plugin", "name": "Android Gradle Plugin", "kind": "tool", "url": "https://developer.android.com/build/releases/gradle-plugin", "note": ""}
+{"id": "ndk", "name": "NDK", "kind": "tool", "url": "", "note": ""}
+{"id": "cmake", "name": "CMake", "kind": "tool", "url": "", "note": ""}
+{"id": "aapt2", "name": "aapt2", "kind": "tool", "url": "", "note": ""}
+{"id": "bundletool", "name": "bundletool", "kind": "tool", "url": "", "note": ""}
+{"id": "apk-analyzer", "name": "APK Analyzer", "kind": "tool", "url": "", "note": ""}
+{"id": "layout-inspector", "name": "Layout Inspector", "kind": "tool", "url": "", "note": ""}
+{"id": "android-profiler", "name": "Android Profiler", "kind": "tool", "url": "", "note": ""}
+{"id": "adb", "name": "adb", "kind": "tool", "url": "https://developer.android.com/tools/adb", "note": ""}
+{"id": "scrcpy", "name": "scrcpy", "kind": "tool", "url": "https://github.com/Genymobile/scrcpy", "note": ""}
+{"id": "appium", "name": "Appium", "kind": "tool", "url": "", "note": ""}
+{"id": "espresso", "name": "Espresso", "kind": "tool", "url": "", "note": ""}
+{"id": "uiautomator", "name": "UIAutomator", "kind": "tool", "url": "", "note": ""}
+{"id": "robolectric", "name": "Robolectric", "kind": "tool", "url": "", "note": ""}
+{"id": "junit", "name": "JUnit", "kind": "tool", "url": "", "note": ""}
+{"id": "firebase-test-lab", "name": "Firebase Test Lab", "kind": "tool", "url": "", "note": ""}
+{"id": "play-console", "name": "Play Console", "kind": "tool", "url": "", "note": ""}
+{"id": "play-integrity", "name": "Play Integrity", "kind": "tool", "url": "", "note": ""}
+{"id": "play-billing", "name": "Play Billing", "kind": "tool", "url": "", "note": ""}
+{"id": "admob", "name": "AdMob", "kind": "tool", "url": "", "note": ""}
+{"id": "fcm", "name": "FCM", "kind": "tool", "url": "", "note": ""}
+{"id": "crashlytics", "name": "Crashlytics", "kind": "tool", "url": "", "note": ""}
+{"id": "firebase-analytics", "name": "Firebase Analytics", "kind": "tool", "url": "", "note": ""}
+{"id": "safetynet", "name": "SafetyNet", "kind": "tool", "url": "", "note": ""}
+{"id": "google-play-services", "name": "Google Play Services", "kind": "tool", "url": "", "note": ""}
+{"id": "google-play-store", "name": "Google Play Store", "kind": "tool", "url": "https://play.google.com/", "note": ""}
+{"id": "galaxy-store", "name": "Galaxy Store", "kind": "tool", "url": "", "note": ""}
+{"id": "huawei-appgallery", "name": "Huawei AppGallery", "kind": "tool", "url": "", "note": ""}
+{"id": "rustore", "name": "RuStore", "kind": "tool", "url": "", "note": ""}
+{"id": "f-droid", "name": "F-Droid", "kind": "tool", "url": "https://f-droid.org/", "note": ""}
+{"id": "aurora-store", "name": "Aurora Store", "kind": "tool", "url": "", "note": ""}
+{"id": "apkmirror", "name": "APKMirror", "kind": "tool", "url": "", "note": ""}
+{"id": "apkpure", "name": "APKPure", "kind": "tool", "url": "", "note": ""}
+{"id": "samsung-knox", "name": "Samsung Knox", "kind": "tool", "url": "", "note": ""}
+{"id": "knox-vault", "name": "Knox Vault", "kind": "tool", "url": "", "note": ""}
+{"id": "android-enterprise", "name": "Android Enterprise", "kind": "tool", "url": "", "note": ""}
+{"id": "microsoft-intune", "name": "Microsoft Intune", "kind": "tool", "url": "", "note": ""}
+{"id": "workspace-one", "name": "Workspace ONE", "kind": "tool", "url": "", "note": ""}
+{"id": "owasp-masvs", "name": "OWASP MASVS", "kind": "tool", "url": "https://mas.owasp.org/MASVS/", "note": ""}
+{"id": "owasp-mastg", "name": "OWASP MASTG", "kind": "tool", "url": "https://mas.owasp.org/MASTG/", "note": ""}
+{"id": "nist", "name": "NIST", "kind": "tool", "url": "", "note": ""}
+{"id": "cve-nvd", "name": "CVE/NVD", "kind": "tool", "url": "", "note": ""}
+{"id": "mitre-att-ck-mobile", "name": "MITRE ATT&CK Mobile", "kind": "tool", "url": "https://attack.mitre.org/matrices/mobile/", "note": ""}
+{"id": "android-security-bulletin", "name": "Android Security Bulletin", "kind": "tool", "url": "https://source.android.com/docs/security/bulletin", "note": ""}
+{"id": "project-zero", "name": "Project Zero", "kind": "tool", "url": "", "note": ""}
+{"id": "google-bug-hunters", "name": "Google Bug Hunters", "kind": "tool", "url": "", "note": ""}
+{"id": "android-developers-blog", "name": "Android Developers Blog", "kind": "publication", "url": "https://android-developers.googleblog.com/", "note": ""}
+{"id": "android-authority", "name": "Android Authority", "kind": "publication", "url": "", "note": ""}
+{"id": "xda-developers", "name": "XDA Developers", "kind": "publication", "url": "", "note": ""}
+{"id": "9to5google", "name": "9to5Google", "kind": "publication", "url": "", "note": ""}
+{"id": "gsmarena", "name": "GSMArena", "kind": "publication", "url": "", "note": ""}
+{"id": "dxomark", "name": "DXOMARK", "kind": "publication", "url": "", "note": ""}
+{"id": "antutu", "name": "AnTuTu", "kind": "publication", "url": "", "note": ""}
+{"id": "geekbench", "name": "Geekbench", "kind": "publication", "url": "", "note": ""}
+{"id": "phoronix", "name": "Phoronix", "kind": "publication", "url": "", "note": ""}
+{"id": "the-verge", "name": "The Verge", "kind": "publication", "url": "", "note": ""}
+{"id": "ars-technica", "name": "Ars Technica", "kind": "publication", "url": "", "note": ""}
+{"id": "android-police", "name": "Android Police", "kind": "publication", "url": "", "note": ""}
+{"id": "android-central", "name": "Android Central", "kind": "publication", "url": "", "note": ""}
+{"id": "sammobile", "name": "SamMobile", "kind": "publication", "url": "", "note": ""}
+{"id": "fonearena", "name": "FoneArena", "kind": "publication", "url": "", "note": ""}
+{"id": "4pda", "name": "4PDA", "kind": "publication", "url": "https://4pda.to/", "note": ""}
+{"id": "habr", "name": "Habr", "kind": "publication", "url": "https://habr.com/", "note": ""}
+{"id": "ixbt", "name": "IXBT", "kind": "publication", "url": "", "note": ""}
+{"id": "cnews", "name": "CNews", "kind": "publication", "url": "", "note": ""}
+{"id": "mobiltelefon", "name": "Mobiltelefon", "kind": "publication", "url": "", "note": ""}
+{"id": "stack-overflow", "name": "Stack Overflow", "kind": "publication", "url": "https://stackoverflow.com/", "note": ""}
+{"id": "github", "name": "GitHub", "kind": "publication", "url": "https://github.com/", "note": ""}
+{"id": "gitlab", "name": "GitLab", "kind": "publication", "url": "", "note": ""}
+{"id": "reddit-r-androiddev", "name": "Reddit r/androiddev", "kind": "publication", "url": "", "note": ""}
+{"id": "reddit-r-android", "name": "Reddit r/Android", "kind": "publication", "url": "", "note": ""}
+{"id": "kotlin-slack", "name": "Kotlin Slack", "kind": "publication", "url": "", "note": ""}
+{"id": "google-issue-tracker", "name": "Google Issue Tracker", "kind": "publication", "url": "https://issuetracker.google.com/", "note": ""}
+{"id": "aosp-bug-tracker", "name": "AOSP Bug Tracker", "kind": "publication", "url": "", "note": ""}
+{"id": "chromium-bug-tracker", "name": "Chromium Bug Tracker", "kind": "publication", "url": "", "note": ""}
+{"id": "google-research", "name": "Google Research", "kind": "research", "url": "", "note": ""}
+{"id": "google-android-developers", "name": "Google Android Developers", "kind": "research", "url": "", "note": ""}
+{"id": "stanford-university", "name": "Stanford University", "kind": "research", "url": "", "note": ""}
+{"id": "mit", "name": "MIT", "kind": "research", "url": "", "note": ""}
+{"id": "cmu", "name": "CMU", "kind": "research", "url": "", "note": ""}
+{"id": "eth-zurich", "name": "ETH Zurich", "kind": "research", "url": "", "note": ""}
+{"id": "tu-munich", "name": "TU Munich", "kind": "research", "url": "", "note": ""}
+{"id": "university-of-michigan", "name": "University of Michigan", "kind": "research", "url": "", "note": ""}
+{"id": "uc-berkeley", "name": "UC Berkeley", "kind": "research", "url": "", "note": ""}
+{"id": "kaist", "name": "KAIST", "kind": "research", "url": "", "note": ""}
+{"id": "tsinghua-university", "name": "Tsinghua University", "kind": "research", "url": "", "note": ""}
+{"id": "tu-dresden", "name": "TU Dresden", "kind": "research", "url": "", "note": ""}
+{"id": "imdea-software", "name": "IMDEA Software", "kind": "research", "url": "", "note": ""}
+{"id": "ncc-group", "name": "NCC Group", "kind": "research", "url": "", "note": ""}
+{"id": "trail-of-bits", "name": "Trail of Bits", "kind": "research", "url": "", "note": ""}
+{"id": "play-security", "name": "Play Security", "kind": "research", "url": "", "note": ""}
+{"id": "samsung-mobile-security", "name": "Samsung Mobile Security", "kind": "research", "url": "", "note": ""}
+{"id": "huawei-security", "name": "Huawei Security", "kind": "research", "url": "", "note": ""}
+{"id": "w3c", "name": "W3C", "kind": "standard", "url": "https://www.w3.org/", "note": ""}
+{"id": "whatwg", "name": "WHATWG", "kind": "standard", "url": "https://whatwg.org/", "note": ""}
+{"id": "ietf", "name": "IETF", "kind": "standard", "url": "https://www.ietf.org/", "note": ""}
+{"id": "ieee", "name": "IEEE", "kind": "standard", "url": "", "note": ""}
+{"id": "iso", "name": "ISO", "kind": "standard", "url": "", "note": ""}
+{"id": "etsi", "name": "ETSI", "kind": "standard", "url": "", "note": ""}
+{"id": "3gpp", "name": "3GPP", "kind": "standard", "url": "", "note": ""}
+{"id": "gsma", "name": "GSMA", "kind": "standard", "url": "", "note": ""}
+{"id": "pci-dss", "name": "PCI DSS", "kind": "standard", "url": "", "note": ""}
+{"id": "usb-if", "name": "USB-IF", "kind": "standard", "url": "", "note": ""}

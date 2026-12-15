@@ -4,3 +4,11 @@ shots/
 .gradle/
 local.properties
 *.idsig
+
+# Исследовательский контур: генерируемые данные не коммитим (тяжёлые)
+research/apk-honor-magic-v3/docs/
+research/apk-honor-magic-v3/deepread/
+research/apk-honor-magic-v3/index/
+research/apk-honor-magic-v3/runs/
+research/apk-honor-magic-v3/sources.jsonl
+research/apk-honor-magic-v3/tools/__pycache__/
