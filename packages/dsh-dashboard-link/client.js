@@ -385,6 +385,42 @@ window.__ModuleLoader__.load({
       setInterval(mountAccountGear, 4000);
     }
 
+    // Убираем всплывающую подпись «Свернуть боковую панель» (tooltip при фокусе на кнопке):
+    // остальные подсказки DSH не трогаем — фильтр только по этому тексту.
+    function installTooltipFilter() {
+      if (window.x1oTooltipFilter) return;
+      window.x1oTooltipFilter = true;
+      const isBad = (el) => {
+        try {
+          if (!el || el.getAttribute('role') !== 'tooltip') return false;
+          const t = (el.textContent || '').trim().toLowerCase();
+          return t === 'свернуть боковую панель' || t === 'collapse sidebar';
+        } catch (e) { return false; }
+      };
+      const check = (node) => {
+        try {
+          const el = node && node.nodeType === 1 ? node : (node && node.parentElement);
+          if (!el || !el.closest) return;
+          const tip = el.closest('[role="tooltip"]');
+          if (tip && isBad(tip)) tip.style.display = 'none';
+        } catch (e) { /* ignore */ }
+      };
+      const mo = new MutationObserver((muts) => {
+        for (const m of muts) {
+          if (m.type === 'childList') {
+            m.addedNodes && m.addedNodes.forEach(check);
+          } else {
+            check(m.target);
+          }
+        }
+      });
+      mo.observe(document.documentElement, {
+        childList: true, subtree: true, characterData: true, attributes: true,
+        attributeFilter: ['role', 'data-portal', 'style'],
+      });
+      try { document.querySelectorAll('[role="tooltip"]').forEach((n) => { if (isBad(n)) n.style.display = 'none'; }); } catch (e) { /* ignore */ }
+    }
+
     // Свайп от левого края вправо открывает боковое меню DSH (как на телефоне)
     function installSidebarSwipe() {
       if (window.x1oSidebarSwipe) return;
@@ -422,6 +458,7 @@ window.__ModuleLoader__.load({
       mountDesktopBtn();
       mountAccountGear();
       installSidebarSwipe();
+      installTooltipFilter();
       watch();
     }
 
