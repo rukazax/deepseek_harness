@@ -1,0 +1,435 @@
+window.__ModuleLoader__.load({
+  id: '@local/dsh-dashboard-link',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+
+    // Иконка «дашборд»: четыре плитки, цвет — currentColor (как иконки DSH)
+    const ICON_PATH = [
+      'M1.5 1.5h5.5v5.5H1.5z',
+      'M9 1.5h5.5v3.2H9z',
+      'M9 6.2h5.5v8.3H9z',
+      'M1.5 8.7h5.5v5.8H1.5z',
+    ];
+
+    const style = `
+      .x1o-dash-link{display:inline-flex;align-items:center;justify-content:center;
+        flex:0 0 auto;width:32px;height:32px;padding:0;border-radius:8px;cursor:pointer;
+        color:var(--dsw-alias-fg-secondary,#a9b0bd);background:transparent;
+        border:1px solid transparent;text-decoration:none;transition:background .12s ease,color .12s ease}
+      .x1o-dash-link:hover,.x1o-dash-link:focus-visible{background:var(--dsw-alias-bg-secondary,rgba(255,255,255,.08));
+        color:var(--dsw-alias-fg-primary,#e7e9ee);outline:none}
+      .x1o-dash-link:active{transform:translateY(1px)}
+      .x1o-dash-link svg{display:block}
+      [data-collapsed="true"] .x1o-dash-link{width:36px;height:36px}
+      .x1o-balance-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;
+        height:26px;padding:0 2px;margin-right:2px;border-radius:8px;cursor:pointer;
+        font-family:inherit;font-size:14.026px;font-weight:400;line-height:1;letter-spacing:normal;
+        color:var(--dsw-alias-fg-primary,#f9fafb);background:transparent;border:0;
+        text-decoration:none;white-space:nowrap;transition:color .12s ease,opacity .12s ease}
+      .x1o-balance-chip:hover,.x1o-balance-chip:focus-visible{color:#ffffff;background:transparent;outline:none}
+      .x1o-balance-chip:active{transform:translateY(1px)}
+      .x1o-balance-chip[data-state="err"]{opacity:.55}
+            .x1o-desktop-btn{-webkit-app-region:no-drag;app-region:no-drag;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;text-decoration:none;
+        width:28px;height:28px;padding:0;border-radius:7px;cursor:pointer;border:0;background:transparent;
+        color:var(--dsw-alias-fg-secondary,#a9b0bd)}
+      .x1o-desktop-btn:hover,.x1o-desktop-btn:focus-visible{background:var(--dsw-alias-bg-secondary,rgba(255,255,255,.08));
+        color:var(--dsw-alias-fg-primary,#f9fafb);outline:none}
+      .x1o-desktop-btn svg{display:block}
+      .x1o-balance-chip .dot{width:6px;height:6px;border-radius:50%;background:#8b949e;opacity:.95;
+        box-shadow:0 0 0 2px rgba(139,148,158,.15)}
+      .x1o-load-chip{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;
+        height:26px;padding:0 2px;border-radius:8px;cursor:pointer;font-family:inherit;
+        font-size:14.026px;font-weight:400;line-height:1;letter-spacing:normal;
+        color:var(--dsw-alias-fg-primary,#f9fafb);background:transparent;border:0;
+        text-decoration:none;white-space:nowrap;font-variant-numeric:tabular-nums;
+        transition:color .12s ease,opacity .12s ease}
+      .x1o-load-chip svg{display:block;overflow:visible}
+      .x1o-load-chip .x1o-ld-needle{transform-origin:8px 9px;transition:transform .45s ease-out}
+      [data-x1o-gear]{flex:0 0 auto}
+      [data-x1o-gear] svg{flex:0 0 auto}
+      .x1o-load-chip[data-level="ok"]{color:#58d68d}
+      .x1o-load-chip[data-level="warn"]{color:#f0b429}
+      .x1o-load-chip[data-level="crit"]{color:#ff6b6b}
+      .x1o-load-chip[data-level="err"]{color:#8b949e;opacity:.55}
+      .x1o-load-chip:hover,.x1o-load-chip:focus-visible{filter:brightness(1.25);outline:none}
+    `;
+
+    function ensureStyle() {
+      if (document.getElementById('x1o-dash-link-style')) return;
+      const st = document.createElement('style');
+      st.id = 'x1o-dash-link-style';
+      st.textContent = style;
+      document.head.appendChild(st);
+    }
+
+    function makeLink() {
+      const a = document.createElement('a');
+      a.className = 'x1o-dash-link';
+      a.href = '/ai/';
+      a.title = 'Дашборд x1o.ru — приборная панель сервера';
+      a.setAttribute('aria-label', 'Дашборд x1o.ru');
+      a.setAttribute('data-x1o-dashboard-link', '1');
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('width', '16');
+      svg.setAttribute('height', '16');
+      svg.setAttribute('viewBox', '0 0 16 16');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('focusable', 'false');
+      ICON_PATH.forEach((d) => {
+        const p = document.createElementNS(svgNS, 'path');
+        p.setAttribute('d', d);
+        p.setAttribute('stroke', 'currentColor');
+        p.setAttribute('stroke-width', '1.3');
+        p.setAttribute('stroke-linejoin', 'round');
+        svg.appendChild(p);
+      });
+      a.appendChild(svg);
+      a.addEventListener('click', (ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+        ev.preventDefault();
+        window.location.assign('/ai/');
+      });
+      return a;
+    }
+
+    const SYMBOL = { USD: '$', CNY: '¥', EUR: '€' };
+    let chipTimer = null;
+    let retryTimer = null;
+    let loadTimer = null;
+
+    function fmt(v, cur) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return '—';
+      const s2 = Math.abs(n) >= 100 ? n.toFixed(1) : n.toFixed(2);
+      return (SYMBOL[cur] || '') + s2;
+    }
+
+    function makeChip() {
+      const a = document.createElement('a');
+      a.className = 'x1o-balance-chip';
+      a.href = 'https://platform.deepseek.com/usage';
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.setAttribute('data-x1o-balance-chip', '1');
+      a.dataset.state = 'loading';
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      const label = document.createElement('span');
+      label.className = 'val';
+      label.textContent = '…';
+      a.append(dot, label);
+      a.title = 'Баланс DeepSeek API (Topped-up balance) — открыть platform.deepseek.com/usage';
+      return a;
+    }
+
+    async function refreshChip(chip) {
+      try {
+        const url = new URL('x1o-balance', location.href.endsWith('/') ? location.href : location.href + '/');
+        const r = await fetch(url.toString(), { credentials: 'same-origin', cache: 'no-store' });
+        const j = await r.json();
+        const val = chip.querySelector('.val');
+        if (!j || !j.ok) {
+          chip.dataset.state = 'err';
+          val.textContent = '—';
+          chip.title = 'Баланс DeepSeek недоступен: ' + (j && j.error ? j.error : 'нет ответа');
+          if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; refreshChip(chip); }, 30000);
+          return;
+        }
+        const top = Number(j.topped_up);
+        const dot = chip.querySelector('.dot');
+        let level = 'ok';
+        let color = '#3fb950';
+        if (Number.isFinite(top)) {
+          if (top < 5) { level = 'crit'; color = '#f85149'; }
+          else if (top <= 10) { level = 'warn'; color = '#d29922'; }
+          else { level = 'ok'; color = '#3fb950'; }
+        } else { level = 'err'; color = '#8b949e'; }
+        chip.dataset.state = level;
+        chip.dataset.level = level;
+        if (dot) {
+          dot.style.background = color;
+          dot.style.boxShadow = `0 0 0 2px ${color}33`;
+        }
+        val.textContent = fmt(j.topped_up, j.currency);
+        chip.title = `Topped-up balance: ${j.topped_up} ${j.currency}\nВсего: ${j.total} ${j.currency} (granted ${j.granted})`;
+      } catch (e) {
+        chip.dataset.state = 'err';
+        const val = chip.querySelector('.val');
+        if (val) val.textContent = '—';
+        chip.title = 'Баланс DeepSeek недоступен: ' + String(e && e.message || e).slice(0, 120);
+        if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; refreshChip(chip); }, 30000);
+      }
+    }
+
+
+    const LOAD_START = 210, LOAD_SWEEP = 240;   // те же углы, что у приборов /ai/
+    function makeLoadChip() {
+      const a = document.createElement('a');
+      a.className = 'x1o-load-chip';
+      a.href = '/ai/#instr';
+      a.setAttribute('data-x1o-load-chip', '1');
+      a.dataset.level = 'err';
+      a.title = 'Load 1m — средняя нагрузка за минуту, % от 4 vCPU';
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
+      svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('fill', 'none');
+      svg.setAttribute('aria-hidden', 'true');
+      // дуга шкалы 240° (как прибор на /ai/) + стрелка
+      const arc = document.createElementNS(NS, 'path');
+      arc.setAttribute('d', 'M2.9 11.9 A7 7 0 1 1 13.1 11.9');
+      arc.setAttribute('stroke', 'currentColor'); arc.setAttribute('stroke-width', '1.4');
+      arc.setAttribute('stroke-linecap', 'round'); arc.setAttribute('opacity', '.45');
+      const needle = document.createElementNS(NS, 'g');
+      needle.setAttribute('class', 'x1o-ld-needle');
+      const nl = document.createElementNS(NS, 'line');
+      nl.setAttribute('x1', '8'); nl.setAttribute('y1', '9');
+      nl.setAttribute('x2', '12'); nl.setAttribute('y2', '9');
+      nl.setAttribute('stroke', 'currentColor'); nl.setAttribute('stroke-width', '1.5');
+      nl.setAttribute('stroke-linecap', 'round');
+      const hub = document.createElementNS(NS, 'circle');
+      hub.setAttribute('cx', '8'); hub.setAttribute('cy', '9'); hub.setAttribute('r', '1.3');
+      hub.setAttribute('fill', 'currentColor');
+      needle.append(nl, hub);
+      svg.append(arc, needle);
+      const lbl = document.createElement('span');
+      lbl.className = 'x1o-ld-label';
+      lbl.textContent = 'Load';
+      const val = document.createElement('span');
+      val.className = 'val'; val.textContent = '…';
+      a.append(lbl, svg, val);
+      return a;
+    }
+
+    async function refreshLoad(chip) {
+      if (document.visibilityState !== 'visible') return;   // как приборы на /ai/: в фоне не опрашиваем
+      try {
+        const url = new URL('x1o-load', location.href.endsWith('/') ? location.href : location.href + '/');
+        const r = await fetch(url.toString(), { credentials: 'same-origin', cache: 'no-store' });
+        const j = await r.json();
+        const val = chip.querySelector('.val');
+        if (!j || !j.ok) { chip.dataset.level = 'err'; if (val) val.textContent = '—%'; return; }
+        const pct = Math.max(0, Math.min(999, Number(j.pct) || 0));
+        chip.dataset.level = j.level || 'ok';
+        if (val) val.textContent = Math.round(pct) + '%';
+        const ang = LOAD_START - LOAD_SWEEP * Math.min(100, pct) / 100;
+        const nd = chip.querySelector('.x1o-ld-needle');
+        if (nd) nd.style.transform = 'rotate(' + (-ang).toFixed(1) + 'deg)';
+        chip.title = 'Load 1m: ' + Number(j.load1).toFixed(2) + ' на ' + j.cores + ' vCPU = ' + pct + '%'
+          + ' (порог: 80% жёлтый, 100% красный) · открыть приборы /ai/';
+      } catch (e) {
+        chip.dataset.level = 'err';
+        const val = chip.querySelector('.val');
+        if (val) val.textContent = '—%';
+        chip.title = 'Load недоступен: ' + String(e && e.message || e).slice(0, 120);
+      }
+    }
+
+    function makeDesktopBtn() {
+      // «Рабочий стол» без VNC: JPEG-поток /ai/desk — работает и в WebView приложения
+      const a = document.createElement('a');
+      a.className = 'x1o-desktop-btn';
+      a.href = '/browser/viewer.html?v=14';
+      a.setAttribute('data-x1o-desktop-btn', '1');
+      a.title = 'Рабочий стол — VNC (работает в приложении)';
+      a.setAttribute('aria-label', 'Рабочий стол');
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
+      svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('fill', 'none');
+      const rect = document.createElementNS(NS, 'rect');
+      rect.setAttribute('x', '1.5'); rect.setAttribute('y', '2.5');
+      rect.setAttribute('width', '13'); rect.setAttribute('height', '9'); rect.setAttribute('rx', '1.5');
+      rect.setAttribute('stroke', 'currentColor'); rect.setAttribute('stroke-width', '1.3');
+      const stand = document.createElementNS(NS, 'path');
+      stand.setAttribute('d', 'M5.5 14h5M8 11.5V14');
+      stand.setAttribute('stroke', 'currentColor'); stand.setAttribute('stroke-width', '1.3');
+      stand.setAttribute('stroke-linecap', 'round');
+      svg.append(rect, stand);
+      a.appendChild(svg);
+      return a;
+    }
+
+
+    // «Ещё» внизу панели → иконка шестерёнки DSH (кнопка меню аккаунта остаётся рабочей)
+    function mountAccountGear() {
+      const btn = document.querySelector('button[aria-label="Меню аккаунта"]');
+      if (!btn) return false;
+      const use = btn.querySelector('svg use');
+      if (use && use.getAttribute('href') !== '#dsw-icon-settings-outline-medium') {
+        use.setAttribute('href', '#dsw-icon-settings-outline-medium');
+        use.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#dsw-icon-settings-outline-medium');
+      }
+      // В узкой панели (264 px) ряд из 4 элементов: кнопку и иконку нельзя сжимать до нуля,
+      // иначе шестерёнка исчезает (svg width=0) — держим минимум 28 px.
+      btn.style.flex = '0 0 auto';
+      btn.style.minWidth = '28px';
+      const svg = btn.querySelector('svg');
+      if (svg) {
+        svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
+        svg.style.flex = '0 0 auto';
+      }
+      const label = btn.querySelector('span');
+      if (label) label.style.display = 'none';
+      btn.setAttribute('data-x1o-gear', '1');
+      btn.title = 'Настройки и меню аккаунта';
+      return true;
+    }
+
+    function mountDesktopBtn() {
+      if (!window.x1oDesktopCapture) {
+        window.x1oDesktopCapture = true;
+        window.addEventListener('click', (ev) => {
+          const t = ev.target;
+          const a = t && t.closest ? t.closest('[data-x1o-desktop-btn]') : null;
+          if (!a) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          // Сначала пробуем встроенный «Рабочий стол» (плагин @local/dsh-desk),
+          // VNC-страница — только запасной вариант.
+          if (typeof window.__dshDeskOpen === 'function') {
+            try { window.__dshDeskOpen(); return; } catch { /* fallback ниже */ }
+          }
+          window.location.assign(a.getAttribute('href') || '/browser/');
+        }, true);
+      }
+      if (document.querySelector('[data-x1o-desktop-btn]')) return true;
+      const anchorBtn = document.querySelector('[aria-label="Другие действия"]')
+        || document.querySelector('[aria-label="Открыть правую боковую панель"]');
+      if (!anchorBtn || !anchorBtn.parentElement) return false;
+      anchorBtn.parentElement.insertBefore(makeDesktopBtn(), anchorBtn);
+      return true;
+    }
+
+    /** Куда вставлять: в широкой панели — справа от настроек, в рейле (56 px) — над ними. */
+    function mount() {
+      const trigger = document.querySelector('[aria-label="Меню аккаунта"]');
+      if (!trigger) return false;
+      const row = trigger.closest('[class*="triggerRow"]') || trigger.parentElement;
+      if (!row) return false;
+      ensureStyle();
+      const existing = document.querySelector('[data-x1o-dashboard-link]');
+      const wide = row.getBoundingClientRect().width > 100;
+      const actions = (() => {
+        const seat = document.querySelector('[data-slot="sidebar.footer.action"]');
+        return seat && seat.parentElement;
+      })();
+      const target = wide ? row : (actions || row.parentElement);
+      if (existing && existing.parentElement === target) return true;
+      const link = existing || makeLink();
+      if (wide) {
+        // настройки занимают всю строку — разрешаем им сжаться, чтобы кнопка встала справа
+        const seat = row.querySelector('[data-slot="settings.launcher"]');
+        const settingsItem = seat ? seat.firstElementChild : null;
+        [seat, settingsItem, row.firstElementChild].forEach((el) => {
+          if (!el || !el.style) return;
+          el.style.minWidth = '';
+        });
+        if (seat && seat.style) seat.style.flex = '1 1 auto';
+        if (settingsItem && settingsItem.style) {
+          settingsItem.style.flex = '0 0 auto';
+          settingsItem.style.minWidth = '28px';
+        }
+      }
+      target.appendChild(link);
+      if (wide) {
+        let chip = target.querySelector('[data-x1o-balance-chip]');
+        if (!chip) {
+          chip = makeChip();
+          target.insertBefore(chip, link);
+          refreshChip(chip);
+          if (!chipTimer) chipTimer = setInterval(() => {
+            const c = document.querySelector('[data-x1o-balance-chip]');
+            if (c) refreshChip(c);
+          }, 60000);
+        }
+        let loadChip = target.querySelector('[data-x1o-load-chip]');
+        if (!loadChip) {
+          loadChip = makeLoadChip();
+          target.insertBefore(loadChip, chip);
+          refreshLoad(loadChip);
+          if (!loadTimer) loadTimer = setInterval(() => {
+            const c = document.querySelector('[data-x1o-load-chip]');
+            if (c) refreshLoad(c);
+          }, 2000);
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              const c = document.querySelector('[data-x1o-load-chip]');
+              if (c) refreshLoad(c);
+            }
+          });
+        }
+      }
+      return true;
+    }
+
+    let mo = null;
+    function watch() {
+      if (mo) return;
+      let timer = null;
+      mo = new MutationObserver(() => {
+        if (timer) return;
+        timer = setTimeout(() => {
+          timer = null;
+          mount();
+        }, 120);
+      });
+      mo.observe(document.documentElement, { childList: true, subtree: true });
+      window.addEventListener('resize', () => setTimeout(mount, 150));
+      setInterval(mount, 4000); // страховка: SPA-навигация без мутаций строки
+      setInterval(mountDesktopBtn, 4000);
+      setInterval(mountAccountGear, 4000);
+    }
+
+    // Свайп от левого края вправо открывает боковое меню DSH (как на телефоне)
+    function installSidebarSwipe() {
+      if (window.x1oSidebarSwipe) return;
+      window.x1oSidebarSwipe = true;
+      let sx = null, sy = null;
+      const start = (e) => {
+        const t = e.touches && e.touches[0];
+        if (!t) return;
+        sx = t.clientX <= 36 ? t.clientX : null;
+        sy = t.clientY;
+      };
+      const end = (e) => {
+        if (sx === null) return;
+        const t = e.changedTouches && e.changedTouches[0];
+        const dx = t ? t.clientX - sx : 0;
+        const dy = t ? Math.abs(t.clientY - sy) : 999;
+        sx = null;
+        if (dx < 60 || dy > 80) return;
+        const opener = document.querySelector('[data-sidebar-opener]');
+        if (!opener) return;
+        const label = (opener.getAttribute('aria-label') || '').toLowerCase();
+        if (label && !label.includes('откр') && !label.includes('open')) return;
+        opener.click();
+      };
+      document.addEventListener('touchstart', start, { passive: true });
+      document.addEventListener('touchend', end, { passive: true });
+    }
+
+    function boot() {
+      if (!document.body) {
+        document.addEventListener('DOMContentLoaded', boot, { once: true });
+        return;
+      }
+      mount();
+      mountDesktopBtn();
+      mountAccountGear();
+      installSidebarSwipe();
+      watch();
+    }
+
+    return {
+      name: '@local/dsh-dashboard-link',
+      apply() {
+        boot();
+      },
+    };
+  },
+});
