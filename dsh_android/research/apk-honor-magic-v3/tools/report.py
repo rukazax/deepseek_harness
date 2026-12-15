@@ -21,14 +21,9 @@ def main():
         c = sqlite3.connect(INDEX)
         idx = c.execute("SELECT count(*) FROM fts").fetchone()[0]
         c.close()
-    # покрытие тем: по вхождению слов темы в заголовки/тексты источников (грубо, для пробелов)
-    low = " ".join((r.get("title","")+" "+(r.get("text","")[:2000])).lower() for r in src)
-    topic_cov = []
-    for t in topics:
-        qs = t.get("queries") or []
-        hit = sum(1 for q in qs if all(w in low for w in q.lower().split()[:2]))
-        topic_cov.append((t["id"], len(qs), hit))
-    gaps = [tid for tid, _, hit in topic_cov if hit == 0]
+    # покрытие тем: из topics.jsonl (поле sources считается tools/topics.py)
+    gaps = [t["id"] for t in topics if not t.get("sources")]
+    covered = len(topics) - len(gaps)
     unique_base = len({r.get("url","").split("?")[0] for r in src})
     deep = len([p for p in (BASE / "deepread").glob("*/text.txt")])
     recall = None
@@ -37,7 +32,7 @@ def main():
     runs = sorted((BASE / "runs").glob("*/summary.json"))
     lines = [f"# DASHBOARD · исследование Android/DSH APK · {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}", "",
              f"- Реестр организаций/проектов: **{len(reg)}** (цель ≥100)",
-             f"- Темы: **{len(topics)}** (цель ≥20); стандарты/официальные доки в списке: **{len(std)}**",
+             f"- Темы: **{len(topics)}** (цель ≥20), с источниками: **{covered}**; стандарты/официальные доки в списке: **{len(std)}**",
              f"- Источников собрано: **{len(src)}** (уникальных базовых URL: **{unique_base}**); проиндексировано: **{idx}**; глубоко прочитано: **{deep}**",
              f"- recall@k: **{recall if recall is not None else '—'}**",
              f"- Предсказания: открытых **{sum(1 for p in preds if p.get('status')=='open')}**, закрытых **{sum(1 for p in preds if p.get('status')!='open')}**",
@@ -46,8 +41,10 @@ def main():
     for k, v in sorted(kinds.items(), key=lambda x: -x[1]): lines.append(f"- {k}: **{v}**")
     lines += ["", "## Домены (топ-10)", ""]
     for k, v in sorted(orgs.items(), key=lambda x: -x[1])[:10]: lines.append(f"- {k}: {v}")
-    lines += ["", "## Пробелы по темам (нет совпадений в собранном)", ""]
-    lines.append(", ".join(gaps) if gaps else "— (все темы затронуты)")
+    lines += ["", "## Пробелы по темам (нет источников)", ""]
+    lines.append(", ".join(gaps) if gaps else "— (все темы закрыты)")
+    lines += ["", "## Темы (источников)", ""]
+    lines.append(", ".join(f"{t['id']}={t.get('sources',0)}" for t in topics))
     lines += ["", "## Флаги", ""]
     lines.append(", ".join(f"{k}: {v}" for k, v in flagged.items()) if flagged else "нет deprecated/revoked")
     (BASE / "DASHBOARD.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -60,6 +57,13 @@ def main():
              "- `sources.jsonl` — собранные источники; `index/index.sqlite` — FTS5",
              "- `docs/` — тексты; `deepread/` — глубокое чтение; `bench/` — recall@k",
              "- `predictions.jsonl` — проверяемые предсказания; `runs/` — протоколы прогонов с мониторингом",
+             "- `vendors.jsonl` — вендоры для фонда; `duplicates.jsonl` — отброшенные дубли по URL",
+             "", "## Приоритеты полного прогона", "",
+             "1. Фонд по организациям: собрать по разным вендорам (не только developer.android.com).",
+             "2. Глубина по темам: каждая тема должна иметь источники (цель ≥110 в полном прогоне).",
+             "3. recall@5 ≥ 0.85 (эталонные вопросы в bench/questions.jsonl).",
+             "4. Память: значимое — в kb и LightRAG; артефакты — в books.",
+             "5. Очередь: x1o-study-lock acquire/release, код 3 — ждать 10–15 минут.",
              "", "## Последнее состояние", "",
              f"- источников: {len(src)}; в индексе: {idx}; глубоко: {deep}; тем: {len(topics)}; реестр: {len(reg)}",
              f"- recall: {recall if recall is not None else '—'}",

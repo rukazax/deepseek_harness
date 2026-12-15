@@ -84,12 +84,16 @@ def main():
     try:
         collect_args = [str(TOOLS / "collect.py")]
         if a.limit_standards: collect_args += ["--limit", str(a.limit_standards)]
-        else: collect_args += ["--limit", "20"]
+        else: collect_args += ["--all"]
         run_step("collect", collect_args, run_dir, steps)
+        run_step("vendors", [str(TOOLS / "vendor_collect.py"), "--links-per-vendor", str(a.links_per_doc)], run_dir, steps)
+        run_step("dedupe", [str(TOOLS / "dedupe.py")], run_dir, steps)
         run_step("index", [str(TOOLS / "litdb.py"), "index"], run_dir, steps)
         run_step("deepread", [str(TOOLS / "deepread.py"), "--max-docs", str(a.max_docs),
                               "--links-per-doc", str(a.links_per_doc), "--depth", "1"], run_dir, steps)
+        run_step("dedupe2", [str(TOOLS / "dedupe.py")], run_dir, steps)
         run_step("index2", [str(TOOLS / "litdb.py"), "index"], run_dir, steps)
+        run_step("topics", [str(TOOLS / "topics.py")], run_dir, steps)
         run_step("bench", [str(TOOLS / "bench.py"), "--k", "5"], run_dir, steps)
         run_step("report", [str(TOOLS / "report.py")], run_dir, steps)
     finally:

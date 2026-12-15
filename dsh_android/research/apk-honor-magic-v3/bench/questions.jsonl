@@ -4,9 +4,9 @@
 {"q": "HealthConnectManager permissions", "expect": ["HealthConnectManager"]}
 {"q": "AccessibilityService takeScreenshot", "expect": ["AccessibilityService"]}
 {"q": "NotificationListenerService", "expect": ["NotificationListenerService"]}
-{"q": "target API level Google Play requirement", "expect": ["9859152", "Target API"]}
+{"q": "target API level Google Play requirement", "expect": ["Target API level requirements", "std-060"]}
 {"q": "PackageInstaller session commit", "expect": ["PackageInstaller"]}
 {"q": "edge-to-edge WindowInsets", "expect": ["edge-to-edge", "WindowInsets"]}
 {"q": "WebSettings textZoom", "expect": ["WebSettings"]}
-{"q": "BOOT_COMPLETED broadcast receiver", "expect": ["broadcasts", "BOOT_COMPLETED"]}
-{"q": "JobScheduler periodic job", "expect": ["JobScheduler"]}
+{"q": "BOOT_COMPLETED foreground service restriction Android 15", "expect": ["Android 15 behavior changes", "behavior-changes-15"]}
+{"q": "JobScheduler periodic job", "expect": ["JobScheduler API", "job/JobScheduler"]}

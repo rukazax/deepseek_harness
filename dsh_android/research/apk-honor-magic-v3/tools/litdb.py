@@ -55,7 +55,7 @@ def search(query, limit=10, c=None):
     words = _words(query)
     if not words: return []
     def run(joiner):
-        expr = joiner.join('"%s"' % w for w in words)
+        expr = joiner.join('"%s"*' % w for w in words)
         try:
             return c.execute("SELECT id,url,title,org,kind,lvl,flags,bm25(fts) AS b FROM fts WHERE fts MATCH ? LIMIT 200", (expr,)).fetchall()
         except sqlite3.OperationalError:

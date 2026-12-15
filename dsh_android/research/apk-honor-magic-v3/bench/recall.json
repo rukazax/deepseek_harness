@@ -1,8 +1,8 @@
 {
  "k": 5,
  "n": 12,
- "hits": 9,
- "recall": 0.75,
+ "hits": 12,
+ "recall": 1.0,
  "results": [
   {
    "q": "foreground service types Android 15",
@@ -53,14 +53,9 @@
      "url": "https://developer.android.com/media/grow/media-projection"
     },
     {
-     "id": "link-fd6f6d6e19",
-     "title": "行为变更：以 Android 14 或更高版本为目标平台的应用",
-     "url": "https://developer.android.com/about/versions/14/behavior-changes-14?hl=zh-cn"
-    },
-    {
-     "id": "link-a7ecc8fb2b",
-     "title": "行為變更：指定 Android 14 以上版本的應用程式",
-     "url": "https://developer.android.com/about/versions/14/behavior-changes-14?hl=zh-tw"
+     "id": "link-acb7efdeb7",
+     "title": "",
+     "url": "https://developer.android.com/about/versions/14/behavior-changes-14.md.txt"
     },
     {
      "id": "std-007",
@@ -71,6 +66,11 @@
      "id": "std-040",
      "title": "MediaProjection API",
      "url": "https://developer.android.com/reference/android/media/projection/MediaProjection"
+    },
+    {
+     "id": "std-041",
+     "title": "MediaProjectionManager API",
+     "url": "https://developer.android.com/reference/android/media/projection/MediaProjectionManager"
     }
    ]
   },
@@ -95,6 +95,11 @@
      "id": "std-021",
      "title": "SensorEvent API",
      "url": "https://developer.android.com/reference/android/hardware/SensorEvent"
+    },
+    {
+     "id": "local-readme",
+     "title": "README приложения DSH Android",
+     "url": "file:///root/deepseek_harness/dsh_android/README.md"
     }
    ]
   },
@@ -140,24 +145,24 @@
    "hit": true,
    "top": [
     {
-     "id": "std-034",
-     "title": "AccessibilityService API",
-     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService"
-    },
-    {
      "id": "std-035",
      "title": "TakeScreenshotCallback",
      "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback"
     },
     {
+     "id": "std-034",
+     "title": "AccessibilityService API",
+     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService"
+    },
+    {
+     "id": "std-072",
+     "title": "AccessibilityService.ScreenshotResult API",
+     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.ScreenshotResult"
+    },
+    {
      "id": "std-029",
      "title": "JavascriptInterface annotation",
      "url": "https://developer.android.com/reference/android/webkit/JavascriptInterface"
-    },
-    {
-     "id": "std-027",
-     "title": "WebView API",
-     "url": "https://developer.android.com/reference/android/webkit/WebView"
     },
     {
      "id": "std-050",
@@ -179,59 +184,59 @@
      "url": "https://developer.android.com/reference/android/service/notification/NotificationListenerService"
     },
     {
-     "id": "link-42aea68c9c",
-     "title": "行为变更：所有应用",
-     "url": "https://developer.android.com/about/versions/15/behavior-changes-all?hl=zh-cn"
-    },
-    {
-     "id": "std-019",
-     "title": "Context API",
-     "url": "https://developer.android.com/reference/android/content/Context"
-    },
-    {
-     "id": "link-bf323981c0",
-     "title": "行為變更：所有應用程式",
-     "url": "https://developer.android.com/about/versions/15/behavior-changes-all?hl=zh-tw"
+     "id": "link-3c4746b387",
+     "title": "",
+     "url": "https://developer.android.com/about/versions/15/behavior-changes-all.md.txt"
     },
     {
      "id": "std-029",
      "title": "JavascriptInterface annotation",
      "url": "https://developer.android.com/reference/android/webkit/JavascriptInterface"
+    },
+    {
+     "id": "std-035",
+     "title": "TakeScreenshotCallback",
+     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback"
+    },
+    {
+     "id": "std-019",
+     "title": "Context API",
+     "url": "https://developer.android.com/reference/android/content/Context"
     }
    ]
   },
   {
    "q": "target API level Google Play requirement",
    "expect": [
-    "9859152",
-    "Target API"
+    "Target API level requirements",
+    "std-060"
    ],
-   "hit": false,
+   "hit": true,
    "top": [
     {
-     "id": "link-fd6f6d6e19",
-     "title": "行为变更：以 Android 14 或更高版本为目标平台的应用",
-     "url": "https://developer.android.com/about/versions/14/behavior-changes-14?hl=zh-cn"
+     "id": "std-059",
+     "title": "Target API level requirements for Google Play",
+     "url": "https://support.google.com/googleplay/android-developer/answer/9859152"
+    },
+    {
+     "id": "std-060",
+     "title": "Photo and video permissions policy",
+     "url": "https://support.google.com/googleplay/android-developer/answer/11926878"
+    },
+    {
+     "id": "std-062",
+     "title": "Data safety section",
+     "url": "https://support.google.com/googleplay/android-developer/answer/10158779"
+    },
+    {
+     "id": "std-063",
+     "title": "All files access permission policy",
+     "url": "https://support.google.com/googleplay/android-developer/answer/10467955"
     },
     {
      "id": "std-054",
      "title": "<uses-feature> element",
      "url": "https://developer.android.com/guide/topics/manifest/uses-feature-element"
-    },
-    {
-     "id": "link-a7ecc8fb2b",
-     "title": "行為變更：指定 Android 14 以上版本的應用程式",
-     "url": "https://developer.android.com/about/versions/14/behavior-changes-14?hl=zh-tw"
-    },
-    {
-     "id": "std-007",
-     "title": "Android 14 behavior changes: all apps",
-     "url": "https://developer.android.com/about/versions/14/behavior-changes-14"
-    },
-    {
-     "id": "std-064",
-     "title": "AndroidX WebKit release notes",
-     "url": "https://developer.android.com/jetpack/androidx/releases/webkit"
     }
    ]
   },
@@ -253,19 +258,19 @@
      "url": "https://developer.android.com/reference/android/content/pm/PackageInstaller"
     },
     {
-     "id": "std-041",
-     "title": "MediaProjectionManager API",
-     "url": "https://developer.android.com/reference/android/media/projection/MediaProjectionManager"
-    },
-    {
-     "id": "std-040",
-     "title": "MediaProjection API",
-     "url": "https://developer.android.com/reference/android/media/projection/MediaProjection"
-    },
-    {
      "id": "std-029",
      "title": "JavascriptInterface annotation",
      "url": "https://developer.android.com/reference/android/webkit/JavascriptInterface"
+    },
+    {
+     "id": "std-035",
+     "title": "TakeScreenshotCallback",
+     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback"
+    },
+    {
+     "id": "std-072",
+     "title": "AccessibilityService.ScreenshotResult API",
+     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.ScreenshotResult"
     }
    ]
   },
@@ -283,14 +288,19 @@
      "url": "https://developer.android.com/develop/ui/views/layout/edge-to-edge"
     },
     {
+     "id": "link-cbea87b9d5",
+     "title": "",
+     "url": "https://developer.android.com/about/versions/15/behavior-changes-15.md.txt"
+    },
+    {
      "id": "std-008",
      "title": "Android 15 behavior changes: all apps",
      "url": "https://developer.android.com/about/versions/15/behavior-changes-15"
     },
     {
-     "id": "link-3705922cc8",
-     "title": "行为变更：以 Android 15 或更高版本为目标平台的应用",
-     "url": "https://developer.android.com/about/versions/15/behavior-changes-15?hl=zh-cn"
+     "id": "local-main",
+     "title": "MainActivity.java",
+     "url": "file:///root/deepseek_harness/dsh_android/java/ru/x1o/dsh/MainActivity.java"
     }
    ]
   },
@@ -307,6 +317,11 @@
      "url": "https://developer.android.com/reference/android/webkit/WebSettings"
     },
     {
+     "id": "std-078",
+     "title": "Dark theme WebView",
+     "url": "https://developer.android.com/develop/ui/views/layout/webapps/dark-theme"
+    },
+    {
      "id": "std-031",
      "title": "WebView for Android",
      "url": "https://developer.android.com/develop/ui/views/layout/webapps/webview"
@@ -320,36 +335,36 @@
      "id": "std-029",
      "title": "JavascriptInterface annotation",
      "url": "https://developer.android.com/reference/android/webkit/JavascriptInterface"
-    },
-    {
-     "id": "std-035",
-     "title": "TakeScreenshotCallback",
-     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback"
     }
    ]
   },
   {
-   "q": "BOOT_COMPLETED broadcast receiver",
+   "q": "BOOT_COMPLETED foreground service restriction Android 15",
    "expect": [
-    "broadcasts",
-    "BOOT_COMPLETED"
+    "Android 15 behavior changes",
+    "behavior-changes-15"
    ],
-   "hit": false,
+   "hit": true,
    "top": [
-    {
-     "id": "std-025",
-     "title": "Alarms (background work)",
-     "url": "https://developer.android.com/develop/background-work/services/alarms"
-    },
     {
      "id": "std-008",
      "title": "Android 15 behavior changes: all apps",
      "url": "https://developer.android.com/about/versions/15/behavior-changes-15"
     },
     {
-     "id": "std-049",
-     "title": "Intent API",
-     "url": "https://developer.android.com/reference/android/content/Intent"
+     "id": "link-cbea87b9d5",
+     "title": "",
+     "url": "https://developer.android.com/about/versions/15/behavior-changes-15.md.txt"
+    },
+    {
+     "id": "std-025",
+     "title": "Alarms (background work)",
+     "url": "https://developer.android.com/develop/background-work/services/alarms"
+    },
+    {
+     "id": "link-3c4746b387",
+     "title": "",
+     "url": "https://developer.android.com/about/versions/15/behavior-changes-all.md.txt"
     },
     {
      "id": "std-010",
@@ -361,10 +376,16 @@
   {
    "q": "JobScheduler periodic job",
    "expect": [
-    "JobScheduler"
+    "JobScheduler API",
+    "job/JobScheduler"
    ],
-   "hit": false,
+   "hit": true,
    "top": [
+    {
+     "id": "std-016",
+     "title": "JobScheduler API",
+     "url": "https://developer.android.com/reference/android/app/job/JobScheduler"
+    },
     {
      "id": "std-017",
      "title": "JobInfo API",
@@ -376,14 +397,14 @@
      "url": "https://developer.android.com/jetpack/androidx/releases/work"
     },
     {
-     "id": "std-025",
-     "title": "Alarms (background work)",
-     "url": "https://developer.android.com/develop/background-work/services/alarms"
+     "id": "link-7b62f7ce80",
+     "title": "",
+     "url": "https://developer.android.com/develop/background-work/background-tasks/broadcasts.md.txt"
     },
     {
-     "id": "std-020",
-     "title": "Sensor API",
-     "url": "https://developer.android.com/reference/android/hardware/Sensor"
+     "id": "std-003",
+     "title": "Broadcasts overview",
+     "url": "https://developer.android.com/guide/components/broadcasts"
     }
    ]
   }

@@ -1,0 +1,13 @@
+{"id": "honor", "name": "Honor", "url": "https://www.honor.com/global/support/", "host": "honor.com"}
+{"id": "honor-dev", "name": "Honor Developer", "url": "https://developer.honor.com/", "host": "developer.honor.com"}
+{"id": "huawei-dev", "name": "Huawei Developer", "url": "https://developer.huawei.com/", "host": "developer.huawei.com"}
+{"id": "samsung-dev", "name": "Samsung Developer", "url": "https://developer.samsung.com/", "host": "developer.samsung.com"}
+{"id": "xiaomi-dev", "name": "Xiaomi Developer", "url": "https://dev.mi.com/", "host": "dev.mi.com"}
+{"id": "oppo-dev", "name": "OPPO Developer", "url": "https://developer.oppo.com/", "host": "developer.oppo.com"}
+{"id": "vivo-dev", "name": "vivo Developer", "url": "https://developer.vivo.com/", "host": "developer.vivo.com"}
+{"id": "aosp", "name": "AOSP", "url": "https://source.android.com/", "host": "source.android.com"}
+{"id": "chromium", "name": "Chromium", "url": "https://www.chromium.org/", "host": "chromium.org"}
+{"id": "lineageos", "name": "LineageOS", "url": "https://lineageos.org/", "host": "lineageos.org"}
+{"id": "grapheneos", "name": "GrapheneOS", "url": "https://grapheneos.org/", "host": "grapheneos.org"}
+{"id": "calyxos", "name": "CalyxOS", "url": "https://calyxos.org/", "host": "calyxos.org"}
+{"id": "f-droid", "name": "F-Droid", "url": "https://f-droid.org/", "host": "f-droid.org"}

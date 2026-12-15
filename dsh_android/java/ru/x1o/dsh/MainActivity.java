@@ -74,6 +74,8 @@ public class MainActivity extends Activity {
 
     private static final String BASE_URL = "https://x1o.ru/dsh/";
     private static final String HOST = "x1o.ru";
+    /** Доверенная ли сейчас основная страница (обновляется при навигации, читается из JS-моста). */
+    private volatile boolean trustedNow = false;
     private static final int REQ_FILE = 1001;
     private static final int REQ_PROJECTION = 1002;
     private static final int REQ_NOTIFY = 1003;
@@ -517,6 +519,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                trustedNow = isTrustedHost(url);
                 progress.setVisibility(View.VISIBLE);
                 pageReady = false;
             }
@@ -528,6 +531,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                trustedNow = isTrustedHost(url);
                 progress.setVisibility(View.GONE);
                 injectAdaptation();
                 applyNightToWebView();
@@ -2310,11 +2314,17 @@ public class MainActivity extends Activity {
 
     /** Мост доступен только странице x1o.ru: чужие сайты в этом WebView не должны им управлять. */
     private boolean trustedPage() {
-        if (webView == null) return false;
-        String url = webView.getUrl();
+        return trustedNow;
+    }
+
+    private boolean isTrustedHost(String url) {
         if (url == null) return false;
-        String host = Uri.parse(url).getHost();
-        return host != null && HOST.equalsIgnoreCase(host);
+        try {
+            String host = Uri.parse(url).getHost();
+            return host != null && HOST.equalsIgnoreCase(host);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private boolean online() {
@@ -2351,18 +2361,20 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String platform() {
-            return "android-" + Build.VERSION.SDK_INT;
+            return trustedNow ? "android-" + Build.VERSION.SDK_INT : "";
         }
 
         /** Копирование в системный буфер: navigator.clipboard в WebView часто запрещён. */
         @JavascriptInterface
         public void copyText(final String text) {
+            if (!trustedNow) return;
             runOnUiThread(() -> setClipboardText(text));
         }
 
         /** Вставка из системного буфера для navigator.clipboard.readText(). */
         @JavascriptInterface
         public String readClipboard() {
+            if (!trustedNow) return "";
             return getClipboardText();
         }
 
@@ -2384,6 +2396,7 @@ public class MainActivity extends Activity {
         /** Результат вкладывания из JS (async-промис не возвращается в evaluateJavascript). */
         @JavascriptInterface
         public void shareResult(final String result) {
+            if (!trustedNow) return;
             runOnUiThread(() -> {
                 String v = result == null ? "" : result;
                 AppLog.i("share", "chat attach " + v);
@@ -2398,12 +2411,14 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getSharedFiles() {
+            if (!trustedNow) return "[]";
             return shareListJson();
         }
 
         /** Чтение файла кусками: большой файл не превращается в одну base64-строку. */
         @JavascriptInterface
         public String readSharedChunk(int index, int offset, int length) {
+            if (!trustedNow) return "";
             try {
                 String[] it = shareItems.get(index);
                 java.io.RandomAccessFile raf = new java.io.RandomAccessFile(it[2], "r");
@@ -2427,7 +2442,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean isNight() {
-            return MainActivity.this.isNight();
+            return trustedNow && MainActivity.this.isNight();
         }
     }
 }

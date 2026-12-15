@@ -69,3 +69,14 @@
 {"id": "std-069", "url": "https://developer.android.com/jetpack/androidx/releases/media3", "kind": "release", "title": "AndroidX Media3 release notes"}
 {"id": "std-070", "url": "https://chromereleases.googleblog.com/", "kind": "release", "title": "Chrome releases blog"}
 {"id": "std-071", "url": "https://android-developers.googleblog.com/", "kind": "release", "title": "Android Developers Blog"}
+{"id": "std-071", "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityServiceInfo", "kind": "reference", "title": "AccessibilityServiceInfo API"}
+{"id": "std-072", "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.ScreenshotResult", "kind": "reference", "title": "AccessibilityService.ScreenshotResult API"}
+{"id": "std-073", "url": "https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo", "kind": "reference", "title": "AccessibilityNodeInfo API"}
+{"id": "std-074", "url": "https://developer.android.com/studio/debug/am-logcat", "kind": "official", "title": "Logcat (debug)"}
+{"id": "std-075", "url": "https://developer.android.com/studio/command-line/logcat", "kind": "official", "title": "logcat command-line tool"}
+{"id": "std-076", "url": "https://developer.android.com/privacy-and-security/security-tips", "kind": "official", "title": "Security tips"}
+{"id": "std-077", "url": "https://developer.android.com/privacy-and-security/security-best-practices", "kind": "official", "title": "Security best practices"}
+{"id": "std-078", "url": "https://developer.android.com/develop/ui/views/layout/webapps/dark-theme", "kind": "official", "title": "Dark theme WebView"}
+{"id": "std-079", "url": "https://developer.android.com/studio/command-line/apksigner", "kind": "official", "title": "apksigner"}
+{"id": "std-080", "url": "https://developer.android.com/studio/publish/app-signing", "kind": "official", "title": "Sign your app"}
+{"id": "std-081", "url": "https://developer.android.com/build/building-cmdline", "kind": "official", "title": "Build your app from the command line"}

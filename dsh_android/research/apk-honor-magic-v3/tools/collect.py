@@ -32,11 +32,17 @@ def save(page, sid, kind_hint="", extra=None):
     text = strip_html(raw)
     links = []
     try:
-        host = (final.split("/")[2] if "://" in final else "")
+        from urllib.parse import urljoin, urlparse
+        host = urlparse(final).netloc
         for m in re.finditer(r'href="([^"#]+)"', raw):
-            l = m.group(1)
-            if l.startswith("/"): l = "https://" + host + l
-            if l.startswith("http") and host in l and l not in links:
+            try:
+                l = urljoin(final, m.group(1).strip())
+            except Exception:
+                continue
+            p = urlparse(l)
+            if p.scheme not in ("http", "https") or p.netloc != host:
+                continue
+            if l not in links:
                 links.append(l)
             if len(links) >= 60: break
     except Exception:
