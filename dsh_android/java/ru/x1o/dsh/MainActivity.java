@@ -227,8 +227,7 @@ public class MainActivity extends Activity {
         // диалог, показанный не по тапу, залипает. Подсказываем в журнале и запускаем
         // службу только когда разрешение уже есть.
         if (StepCounter.enabled(this) && !StepCounter.permissionGranted(this)) {
-            AppLog.w("steps", "сбор шагов включён, но ACTIVITY_RECOGNITION нет — нужен тап "
-                    + "«Шаги и здоровье» в меню");
+            AppLog.w("steps", "сбор шагов включён, но ACTIVITY_RECOGNITION нет — нужен тап «Шаги с сенсора» в настройках");
         } else if (StepCounter.enabled(this)) {
             StepService.start(this);
         }
@@ -956,13 +955,9 @@ public class MainActivity extends Activity {
                 "Открыть в браузере",
                 "Размер текста",
                 ControlService.isRunning() ? "Управление с сервера · включено" : "Управление с сервера",
-                StepCounter.enabled(this) && StepCounter.permissionGranted(this)
-                        ? "Шаги и здоровье · считаются"
-                        : "Шаги и здоровье — разрешить",
                 fullscreen ? "Показать статус-бар" : "Полный экран (без статус-бара)",
                 linksInApp ? "Ссылки: в приложении" : "Ссылки: в браузере",
                 "Обновить приложение",
-                "Журнал: поделиться",
                 barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
                 "О приложении"
         };
@@ -984,25 +979,19 @@ public class MainActivity extends Activity {
                             showControlDialog();
                             break;
                         case 4:
-                            showStepsState();
-                            break;
-                        case 5:
                             fullscreen = !fullscreen;
                             prefs.edit().putBoolean("fullscreen", fullscreen).apply();
                             applyFullscreen();
                             break;
-                        case 6:
+                        case 5:
                             linksInApp = !linksInApp;
                             prefs.edit().putBoolean("links_in_app", linksInApp).apply();
                             toast(linksInApp ? "Ссылки открываются в приложении" : "Ссылки открываются в браузере");
                             break;
-                        case 7:
+                        case 6:
                             maybeCheckUpdates(true);
                             break;
-                        case 8:
-                            shareLogs();
-                            break;
-                        case 9:
+                        case 7:
                             setBarVisible(!barVisible);
                             break;
                         default:
@@ -1417,10 +1406,12 @@ public class MainActivity extends Activity {
                 "жесты, ввод текста, разбор экрана", stA11y[0], (b, on) -> stA11y[0] = on);
         final android.widget.Switch notif = addSwitchRow(box, switches, "Доступ к уведомлениям",
                 "чтение и сброс уведомлений", stNotif[0], (b, on) -> stNotif[0] = on);
-        final android.widget.Switch shot = addSwitchRow(box, switches, "Скриншоты",
-                a11yOn ? "через службу доступности — разрешение не требуется"
-                        : "нужно разрешение MediaProjection (запасной путь)",
-                stShot[0], (b, on) -> stShot[0] = on);
+        // «Скриншоты» показываем только когда служба доступности выключена: она и есть
+        // штатный путь съёмки, а переключатель при живой службе — лишний и сбивал с толку.
+        final android.widget.Switch shot = a11yOn ? null
+                : addSwitchRow(box, switches, "Скриншоты",
+                        "нужно разрешение MediaProjection (запасной путь)",
+                        stShot[0], (b, on) -> stShot[0] = on);
         final android.widget.Switch files = addSwitchRow(box, switches, "Все файлы",
                 "прямое чтение filehash/pull", stFiles[0], (b, on) -> stFiles[0] = on);
         final android.widget.Switch saf = addSwitchRow(box, switches, "Папка для файлов (SAF)",
@@ -1436,16 +1427,6 @@ public class MainActivity extends Activity {
         final android.widget.Switch steps = addSwitchRow(box, switches, "Шаги с сенсора",
                 "работает без Health Connect, отправка раз в час", stSteps[0],
                 (b, on) -> stSteps[0] = on);
-
-        // мастер-переключатель: включает/выключает все пункты, диалог остаётся открытым
-        final android.widget.Switch master = addSwitchRow(box, switches, "Включить все",
-                "сразу включить все пункты выше", false, (b, on) -> {
-                });
-        master.setOnCheckedChangeListener((b, on) -> {
-            for (android.widget.Switch sw : switches) {
-                if (sw != master) sw.setChecked(on);
-            }
-        });
 
         box.addView(link("Журнал: поделиться — " + AppLog.describe(), v -> shareLogs()));
         box.addView(link("Журнал: очистить", v -> {
@@ -1472,7 +1453,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Сохранить", (d, w) -> {
                     prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
                     applyControlSettings(stService[0], stBattery[0], stOverlay[0], stA11y[0],
-                            stNotif[0], stShot[0], stFiles[0], stSaf[0], safOn,
+                            stNotif[0], shot != null && stShot[0], stFiles[0], stSaf[0], safOn,
                             stSteps[0], stDeskFull[0]);
                 })
                 .setNegativeButton("Отмена", null)
