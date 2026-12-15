@@ -46,6 +46,8 @@ import android.widget.Toast;
 public class LinkActivity extends Activity {
 
     public static final String EXTRA_URL = "url";
+    /** Без верхней полосы с доменом; только плавающая кнопка «✕» поверх страницы (как в VNC). */
+    public static final String EXTRA_BARE = "bare";
     private static final int TOOLBAR_DP = 48;
 
     private WebView web;
@@ -54,6 +56,7 @@ public class LinkActivity extends Activity {
     private TextView title;
     private ProgressBar progress;
     private String lastUrl = "";
+    private android.widget.FrameLayout.LayoutParams closeLp = null;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -121,13 +124,15 @@ public class LinkActivity extends Activity {
 
         final String target = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_URL);
         final boolean vnc = target != null && target.contains("/browser/");
+        final boolean bare = getIntent() != null && getIntent().getBooleanExtra(EXTRA_BARE, false);
 
         web.addJavascriptInterface(new ClipboardBridge(), "DshClipboard");
         web.addJavascriptInterface(new InsetBridge(vnc), "DshTopInset");
         web.addJavascriptInterface(new WindowBridge(), "DshWindow");
 
-        if (vnc) {
-            // у viewer.html своя строка с ☰ и ✕ — нативная полоса была бы второй
+        if (vnc || bare) {
+            // у viewer.html своя строка с ☰ и ✕ — нативная полоса была бы второй;
+            // для окна DeepSeek полосу убираем, оставляя только плавающую «✕»
             toolbar.setVisibility(View.GONE);
         }
 
@@ -159,7 +164,31 @@ public class LinkActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
 
         web.setBackgroundColor(bg);
-        root.addView(web, new LinearLayout.LayoutParams(
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (bare && !vnc) {
+            TextView closeFloat = new TextView(this);
+            closeFloat.setText("✕");
+            closeFloat.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            closeFloat.setGravity(Gravity.CENTER);
+            closeFloat.setTextColor(Color.WHITE);
+            closeFloat.setContentDescription("Закрыть");
+            android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
+            box.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+            box.setCornerRadius(dp(12));
+            box.setColor(Color.parseColor("#B80C121C"));
+            box.setStroke(dp(1), Color.parseColor("#38FFFFFF"));
+            closeFloat.setBackground(box);
+            closeFloat.setTextColor(Color.parseColor("#E6EDF7"));
+            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.TOP | Gravity.END);
+            flp.topMargin = dp(8);
+            flp.rightMargin = dp(8);
+            closeLp = flp;
+            closeFloat.setOnClickListener(v -> finish());
+            frame.addView(closeFloat, flp);
+        }
+        root.addView(frame, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         root.setClipChildren(true);
 
@@ -167,7 +196,7 @@ public class LinkActivity extends Activity {
             @Override
             public void onProgressChanged(WebView view, int p) {
                 progress.setProgress(p);
-                progress.setVisibility(p >= 100 ? View.GONE : View.VISIBLE);
+                progress.setVisibility((bare || p >= 100) ? View.GONE : View.VISIBLE);
             }
 
             @Override

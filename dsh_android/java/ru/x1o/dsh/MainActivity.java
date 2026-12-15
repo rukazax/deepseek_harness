@@ -367,6 +367,30 @@ public class MainActivity extends Activity {
         statusView.setTextColor(darkTheme ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
         topBar.addView(statusView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        // Кнопка «DeepSeek chat» с голубой иконкой — левее «Настройки DSH».
+        TextView dsChat = new TextView(this);
+        dsChat.setText("DeepSeek chat");
+        dsChat.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        dsChat.setGravity(Gravity.CENTER_VERTICAL);
+        // надпись тем же цветом, что и стандартная иконка DeepSeek (фирменный синий)
+        dsChat.setTextColor(Color.parseColor("#4D6BFE"));
+        dsChat.setCompoundDrawablePadding(dp(5));
+        try {
+            android.graphics.drawable.Drawable icon = getResources().getDrawable(R.drawable.ic_deepseek, getTheme());
+            int iw = dp(18), ih = dp(13);
+            icon.setBounds(0, 0, iw, ih);
+            dsChat.setCompoundDrawables(icon, null, null, null);
+        } catch (Throwable ignored) {
+        }
+        dsChat.setPadding(dp(9), 0, dp(9), 0);
+        dsChat.setBackground(settingsChip(darkTheme));
+        dsChat.setContentDescription("DeepSeek chat");
+        dsChat.setOnClickListener(v -> openDeepSeekChat());
+        LinearLayout.LayoutParams dsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(28));
+        dsLp.rightMargin = dp(6);
+        topBar.addView(dsChat, dsLp);
+
         TextView menu = new TextView(this);
         menu.setText("Настройки DSH");
         menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -756,6 +780,10 @@ public class MainActivity extends Activity {
     }
 
     private void openLinkWindow(String url) {
+        openLinkWindow(url, false);
+    }
+
+    private void openLinkWindow(String url, boolean bare) {
         try {
             Uri u = Uri.parse(url);
             String p = u.getPath() == null ? "" : u.getPath();
@@ -768,6 +796,7 @@ public class MainActivity extends Activity {
         try {
             Intent i = new Intent(this, LinkActivity.class);
             i.putExtra(LinkActivity.EXTRA_URL, url);
+            if (bare) i.putExtra(LinkActivity.EXTRA_BARE, true);
             startActivity(i);
         } catch (Throwable t) {
             openExternal(Uri.parse(url));
@@ -951,7 +980,11 @@ public class MainActivity extends Activity {
 
     /** Окно чата DeepSeek внутри приложения (отдельный WebView, свой логин). */
     private void openDeepSeekChat() {
-        openLinkWindow("https://chat.deepseek.com/");
+        // как и у «Настройки DSH»: верхняя панель сворачивается при открытии окна,
+        // чтобы после закрытия по «✕» она не оставалась висеть
+        setBarVisible(false);
+        // без верхней полосы: полноэкранная страница и только плавающая «✕»
+        openLinkWindow("https://chat.deepseek.com/", true);
     }
 
     /** Заголовок подменю настроек со стрелкой «←» — возврат в основное меню. */
