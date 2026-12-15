@@ -200,7 +200,7 @@ window.__ModuleLoader__.load({
       lbl.textContent = 'Load';
       const val = document.createElement('span');
       val.className = 'val'; val.textContent = '…';
-      a.append(lbl, svg, val);
+      a.append(svg, lbl, val);   // индикатор левее слова Load
       return a;
     }
 
