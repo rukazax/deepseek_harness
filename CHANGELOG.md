@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — DSH Android 1.9.47: «✕» в «Настройках DSH», иконка DSH (кит) на кнопке настроек / DSH Android 1.9.47: "✕" in "Настройки DSH", DSH fish icon on the settings button
+
+RU: в заголовок диалога «Настройки DSH» добавлена кнопка «✕» (закрывает меню); на кнопке «Настройки DSH» в шапке появилась иконка-кит (как у «DeepSeek chat», но в цвете текста — чёрная в светлой теме, светлая в тёмной). Проверено на устройстве: шапка с двумя китами, диалог «Настройки DSH» с «✕», нажатие «✕» закрывает меню.
+
+EN: added a "✕" button to the "Настройки DSH" dialog title (closes the menu); the "Настройки DSH" header button got the fish icon (like "DeepSeek chat", tinted with the text color — black in the light theme, light in dark). Verified on the device: header with two fish icons, "Настройки DSH" dialog with "✕", tapping "✕" closes the menu.
+
 ## 2026-12-15 — DSH Android 1.9.44–1.9.46: окно DeepSeek на весь экран под строкой состояния / DSH Android 1.9.44–1.9.46: DeepSeek window full-screen under the status bar
 
 RU: окно DeepSeek (LinkActivity в bare-режиме) включило edge-to-edge, чтобы не было двойного отступа от системных insets; затем страница рисуется под строкой состояния Android (root без верхнего padding, статус-бар остаётся видимым поверх страницы, снизу отступ только под клавиатуру) — зазор между строкой состояния и страницей убран, экран чата DeepSeek занимает весь экран. Кнопки «✕» нет, закрытие — свайпом/кнопкой «Назад». Проверено на устройстве владельцем («Отлично!»); сборка 1.9.46 (73), публикация и установка выполнены.

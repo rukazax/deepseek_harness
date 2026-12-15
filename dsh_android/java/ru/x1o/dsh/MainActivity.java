@@ -394,9 +394,17 @@ public class MainActivity extends Activity {
         TextView menu = new TextView(this);
         menu.setText("Настройки DSH");
         menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        menu.setGravity(Gravity.CENTER);
+        menu.setGravity(Gravity.CENTER_VERTICAL);
         menu.setTextColor(darkTheme ? Color.parseColor("#E7E9EC") : Color.parseColor("#2F333B"));
-        menu.setPadding(dp(14), 0, dp(14), 0);
+        menu.setCompoundDrawablePadding(dp(5));
+        try {
+            android.graphics.drawable.Drawable gearIcon = getResources().getDrawable(R.drawable.ic_deepseek, getTheme()).mutate();
+            gearIcon.setBounds(0, 0, dp(18), dp(13));
+            gearIcon.setTint(darkTheme ? Color.parseColor("#E7E9EC") : Color.parseColor("#2F333B"));
+            menu.setCompoundDrawables(gearIcon, null, null, null);
+        } catch (Throwable ignored) {
+        }
+        menu.setPadding(dp(10), 0, dp(12), 0);
         menu.setBackground(settingsChip(darkTheme));
         menu.setOnClickListener(v -> {
             setBarVisible(false);      // панель сворачивается сразу, как только открыли настройки
@@ -1028,6 +1036,29 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    /** Заголовок диалога с кнопкой «✕» справа (закрывает меню настроек). */
+    private android.view.View closeTitle(String title, final android.widget.TextView[] closeOut) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(18), dp(12), dp(8), dp(2));
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        t.setTextColor(darkTheme ? Color.WHITE : Color.parseColor("#2F333B"));
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView x = new TextView(this);
+        x.setText("✕");
+        x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        x.setGravity(Gravity.CENTER);
+        x.setPadding(dp(12), dp(4), dp(12), dp(4));
+        x.setTextColor(darkTheme ? Color.parseColor("#E7E9EC") : Color.parseColor("#2F333B"));
+        x.setContentDescription("Закрыть");
+        row.addView(x);
+        if (closeOut != null) closeOut[0] = x;
+        return row;
+    }
+
     private void showMenu() {
         final String[] items = {
                 "Размер текста",
@@ -1039,9 +1070,10 @@ public class MainActivity extends Activity {
                 "Чат DeepSeek",
                 "О приложении"
         };
-        new AlertDialog.Builder(this)
-                .setTitle("Настройки DSH")
-                .setItems(items, (d, which) -> {
+        final android.widget.TextView[] menuClose = new android.widget.TextView[1];
+        AlertDialog.Builder menuBuilder = new AlertDialog.Builder(this);
+        menuBuilder.setCustomTitle(closeTitle("Настройки DSH", menuClose));
+        menuBuilder.setItems(items, (d, which) -> {
                     switch (which) {
                         case 0:
                             chooseZoom();
@@ -1085,8 +1117,17 @@ public class MainActivity extends Activity {
                             break;
                         }
                     }
-                })
-                .show();
+                });
+        AlertDialog menuDlg = menuBuilder.create();
+        if (menuClose[0] != null) {
+            menuClose[0].setOnClickListener(v -> {
+                try {
+                    menuDlg.dismiss();
+                } catch (Throwable ignored) {
+                }
+            });
+        }
+        menuDlg.show();
     }
 
     /** Ползунок 50…300 % без фиксированных «ступенек» + режим «как в системе». */
