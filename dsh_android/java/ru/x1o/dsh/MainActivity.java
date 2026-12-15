@@ -949,6 +949,11 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ menu / actions
 
+    /** Окно чата DeepSeek внутри приложения (отдельный WebView, свой логин). */
+    private void openDeepSeekChat() {
+        openLinkWindow("https://chat.deepseek.com/");
+    }
+
     /** Заголовок подменю настроек со стрелкой «←» — возврат в основное меню. */
     private android.view.View backTitle(String title, final android.widget.TextView[] backOut) {
         LinearLayout row = new LinearLayout(this);
@@ -998,6 +1003,7 @@ public class MainActivity extends Activity {
                 linksInApp ? "Открывать ссылки: в приложении" : "Открывать ссылки: в браузере",
                 "Обновить приложение",
                 barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
+                "Чат DeepSeek",
                 "О приложении"
         };
         new AlertDialog.Builder(this)
@@ -1025,6 +1031,9 @@ public class MainActivity extends Activity {
                             break;
                         case 5:
                             setBarVisible(!barVisible);
+                            break;
+                        case 6:
+                            openDeepSeekChat();
                             break;
                         default: {
                             final android.widget.TextView[] back = new android.widget.TextView[1];
