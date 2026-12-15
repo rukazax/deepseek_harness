@@ -184,7 +184,10 @@ public class MainActivity extends Activity {
         }
         maybeCheckUpdates(false);
         showFirstRunHint();
-        maybeAskProjection();
+        // Автоматический запрос MediaProjection убран: он повторялся при каждом входе в
+        // приложение и раздражал владельца. Разрешение запрашивается только по явному
+        // включению переключателя «Скриншоты» в настройках (и не нужно, если жива служба
+        // доступности — она снимает экран без MediaProjection).
         // мост может открыть настройки или сразу диалог разрешения (команда phone health)
         Intent incoming = getIntent();
         if (incoming != null) {
@@ -203,13 +206,15 @@ public class MainActivity extends Activity {
         if (ControlService.isRunning() && AccessibilityAgent.get() == null) {
             AppLog.w("a11y", "служба доступности выключена: тапы, ui и скриншоты недоступны");
             long lastHint = prefs.getLong("a11y_hint_at", 0L);
-            if (System.currentTimeMillis() - lastHint > 30L * 60L * 1000L) {
+            if (System.currentTimeMillis() - lastHint > 24L * 60L * 60L * 1000L) {
                 prefs.edit().putLong("a11y_hint_at", System.currentTimeMillis()).apply();
                 new AlertDialog.Builder(this)
                         .setTitle("Специальные возможности выключены")
                         .setMessage("Без службы «DSH» не работают нажатия, разбор экрана "
                                 + "и скриншоты по команде с сервера.\n\n"
-                                + "Настройки → Специальные возможности → DSH → включить.")
+                                + "Настройки → Специальные возможности → Загруженные службы → "
+                                + "DSH → включить (Honor может сбросить после обновления "
+                                + "приложения или перезагрузки).")
                         .setPositiveButton("Открыть настройки", (d, w) -> openAccessibilitySettings())
                         .setNegativeButton("Позже", null)
                         .show();
@@ -1568,6 +1573,17 @@ public class MainActivity extends Activity {
     }
 
     private void openAccessibilitySettings() {
+        // сначала пытаемся открыть карточку именно DSH (скрытое, но поддерживаемое действие)
+        try {
+            android.content.ComponentName cn =
+                    new android.content.ComponentName(this, AccessibilityAgent.class);
+            Intent details = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS");
+            details.putExtra(Intent.EXTRA_COMPONENT_NAME, cn);
+            startActivity(details);
+            AppLog.i("a11y", "открыта карточка службы DSH в настройках");
+            return;
+        } catch (Throwable ignored) {
+        }
         try {
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         } catch (Throwable t) {
