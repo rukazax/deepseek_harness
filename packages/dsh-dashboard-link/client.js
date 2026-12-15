@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
       .x1o-dash-link svg{display:block}
       [data-collapsed="true"] .x1o-dash-link{width:36px;height:36px}
       .x1o-balance-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;
-        height:26px;padding:0 2px;margin-right:2px;border-radius:8px;cursor:pointer;
+        height:26px;padding:0 2px;margin-right:-6px;border-radius:8px;cursor:pointer;
         font-family:inherit;font-size:14.026px;font-weight:400;line-height:1;letter-spacing:normal;
         color:var(--dsw-alias-fg-primary,#f9fafb);background:transparent;border:0;
         text-decoration:none;white-space:nowrap;transition:color .12s ease,opacity .12s ease}
@@ -39,7 +39,7 @@ window.__ModuleLoader__.load({
       .x1o-balance-chip .dot{width:6px;height:6px;border-radius:50%;background:#8b949e;opacity:.95;
         box-shadow:0 0 0 2px rgba(139,148,158,.15)}
       .x1o-load-chip{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;
-        height:26px;padding:0 2px;border-radius:8px;cursor:pointer;font-family:inherit;
+        margin-left:auto;margin-right:-6px;height:26px;padding:0 2px;border-radius:8px;cursor:pointer;font-family:inherit;
         font-size:14.026px;font-weight:400;line-height:1;letter-spacing:normal;
         color:var(--dsw-alias-fg-primary,#f9fafb);background:transparent;border:0;
         text-decoration:none;white-space:nowrap;font-variant-numeric:tabular-nums;
@@ -169,10 +169,10 @@ window.__ModuleLoader__.load({
     function makeLoadChip() {
       const a = document.createElement('a');
       a.className = 'x1o-load-chip';
-      a.href = '/ai/#instr';
+      a.href = '/ai/';
       a.setAttribute('data-x1o-load-chip', '1');
       a.dataset.level = 'err';
-      a.title = 'Load 1m — средняя нагрузка за минуту, % от 4 vCPU';
+      a.title = 'Load 1m — средняя нагрузка за минуту, % от 4 vCPU · открыть дашборд /ai/';
       const NS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(NS, 'svg');
       svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
@@ -219,7 +219,7 @@ window.__ModuleLoader__.load({
         const nd = chip.querySelector('.x1o-ld-needle');
         if (nd) nd.style.transform = 'rotate(' + (-ang).toFixed(1) + 'deg)';
         chip.title = 'Load 1m: ' + Number(j.load1).toFixed(2) + ' на ' + j.cores + ' vCPU = ' + pct + '%'
-          + ' (порог: 80% жёлтый, 100% красный) · открыть приборы /ai/';
+          + ' (порог: 80% жёлтый, 100% красный) · открыть дашборд /ai/';
       } catch (e) {
         chip.dataset.level = 'err';
         const val = chip.querySelector('.val');
