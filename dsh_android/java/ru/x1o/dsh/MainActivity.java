@@ -949,64 +949,99 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ menu / actions
 
+    /** Заголовок подменю настроек со стрелкой «←» — возврат в основное меню. */
+    private android.view.View backTitle(String title, final android.widget.TextView[] backOut) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(16), dp(2));
+        TextView back = new TextView(this);
+        back.setText("←");
+        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        back.setPadding(dp(10), dp(6), dp(18), dp(6));
+        back.setTextColor(darkTheme ? Color.parseColor("#E7E9EC") : Color.parseColor("#2F333B"));
+        back.setContentDescription("Назад");
+        row.addView(back);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        t.setTextColor(darkTheme ? Color.WHITE : Color.parseColor("#2F333B"));
+        row.addView(t);
+        if (backOut != null) backOut[0] = back;
+        return row;
+    }
+
+    /** Привязать стрелку «←» к диалогу: закрыть подменю и вернуть основное меню настроек. */
+    private void wireBack(final AlertDialog dlg, final TextView back) {
+        if (back == null) return;
+        back.setOnClickListener(v -> {
+            try {
+                dlg.dismiss();
+            } catch (Throwable ignored) {
+            }
+            showMenu();
+        });
+    }
+
+    /** Диалог подменю настроек с заголовком «← Заголовок». */
+    private AlertDialog.Builder settingsSubmenu(String title, final TextView[] backOut) {
+        AlertDialog.Builder b = new AlertDialog.Builder(this);
+        b.setCustomTitle(backTitle(title, backOut));
+        return b;
+    }
+
     private void showMenu() {
         final String[] items = {
-                "Обновить страницу",
-                "Открыть в браузере",
                 "Размер текста",
                 ControlService.isRunning() ? "Управление с сервера · включено" : "Управление с сервера",
                 fullscreen ? "Показать статус-бар" : "Полный экран (без статус-бара)",
-                linksInApp ? "Ссылки: в приложении" : "Ссылки: в браузере",
+                linksInApp ? "Открывать ссылки: в приложении" : "Открывать ссылки: в браузере",
                 "Обновить приложение",
                 barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
                 "О приложении"
         };
         new AlertDialog.Builder(this)
-                .setTitle("DSH")
+                .setTitle("Настройки DSH")
                 .setItems(items, (d, which) -> {
                     switch (which) {
                         case 0:
-                            hideError();
-                            webView.reload();
-                            break;
-                        case 1:
-                            openExternal(Uri.parse(BASE_URL));
-                            break;
-                        case 2:
                             chooseZoom();
                             break;
-                        case 3:
+                        case 1:
                             showControlDialog();
                             break;
-                        case 4:
+                        case 2:
                             fullscreen = !fullscreen;
                             prefs.edit().putBoolean("fullscreen", fullscreen).apply();
                             applyFullscreen();
                             break;
-                        case 5:
+                        case 3:
                             linksInApp = !linksInApp;
                             prefs.edit().putBoolean("links_in_app", linksInApp).apply();
-                            toast(linksInApp ? "Ссылки открываются в приложении" : "Ссылки открываются в браузере");
+                            toast(linksInApp ? "Ссылки будут открываться в приложении" : "Ссылки будут открываться в браузере");
                             break;
-                        case 6:
+                        case 4:
                             maybeCheckUpdates(true);
                             break;
-                        case 7:
+                        case 5:
                             setBarVisible(!barVisible);
                             break;
-                        default:
-                            new AlertDialog.Builder(this)
-                                    .setTitle("DSH для Android")
-                                    .setMessage("Версия " + AppInfo.VERSION + "\nОбёртка веб-интерфейса DeepSeek Harness.\n\n"
-                                            + "• сохраняет сессию входа\n"
-                                            + "• не перезагружается при складывании экрана\n"
-                                            + "• шапка скрыта: свайп вниз от верхней кромки открывает меню\n"
-                                            + "• учитывает вырез камеры, навбар и клавиатуру\n"
-                                            + "• увеличивает зоны нажатия мелких кнопок\n"
-                                            + "• ссылки открываются в отдельном окне приложения")
-                                    .setPositiveButton("ОК", null)
-                                    .show();
+                        default: {
+                            final android.widget.TextView[] back = new android.widget.TextView[1];
+                            AlertDialog.Builder b = settingsSubmenu("О приложении", back);
+                            b.setMessage("Версия " + AppInfo.VERSION + "\nОбёртка веб-интерфейса DeepSeek Harness.\n\n"
+                                    + "• сохраняет сессию входа\n"
+                                    + "• не перезагружается при складывании экрана\n"
+                                    + "• шапка скрыта: свайп вниз от верхней кромки открывает меню\n"
+                                    + "• учитывает вырез камеры, навбар и клавиатуру\n"
+                                    + "• увеличивает зоны нажатия мелких кнопок\n"
+                                    + "• ссылки открываются в отдельном окне приложения")
+                                    .setPositiveButton("ОК", null);
+                            AlertDialog dlg = b.create();
+                            wireBack(dlg, back[0]);
+                            dlg.show();
                             break;
+                        }
                     }
                 })
                 .show();
@@ -1047,13 +1082,15 @@ public class MainActivity extends Activity {
         });
         box.addView(bar);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Размер текста")
-                .setView(box)
+        final android.widget.TextView[] back = new android.widget.TextView[1];
+        AlertDialog.Builder b = settingsSubmenu("Размер текста", back);
+        b.setView(box)
                 .setPositiveButton("Применить", (d, w) -> applyTextZoom(bar.getProgress() + 50))
                 .setNeutralButton("Как в системе", (d, w) -> applyTextZoom(-1))
-                .setNegativeButton("Отмена", null)
-                .show();
+                .setNegativeButton("Отмена", null);
+        AlertDialog dlg = b.create();
+        wireBack(dlg, back[0]);
+        dlg.show();
     }
 
     private void setBarVisible(boolean visible) {
@@ -1447,18 +1484,19 @@ public class MainActivity extends Activity {
         scroller.addView(box, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        new AlertDialog.Builder(this)
-                .setTitle("Настройки DSH")
-                .setView(scroller)
+        final android.widget.TextView[] back = new android.widget.TextView[1];
+        AlertDialog.Builder b = settingsSubmenu("Управление с сервера", back);
+        b.setView(scroller)
                 .setPositiveButton("Сохранить", (d, w) -> {
                     prefs.edit().putString("ctrl_token", tokenField.getText().toString().trim()).apply();
                     applyControlSettings(stService[0], stBattery[0], stOverlay[0], stA11y[0],
                             stNotif[0], shot != null && stShot[0], stFiles[0], stSaf[0], safOn,
                             stSteps[0], stDeskFull[0]);
                 })
-                .setNegativeButton("Отмена", null)
-                .create()
-                .show();
+                .setNegativeButton("Отмена", null);
+        AlertDialog dlg = b.create();
+        wireBack(dlg, back[0]);
+        dlg.show();
     }
 
     /** Применяет выбранное в диалоге: служба и SAF — сразу, системные разрешения — экранами. */
@@ -1925,14 +1963,14 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (!manual && remote == skipped) return;
-                runOnUiThread(() -> showUpdateDialog(m));
+                runOnUiThread(() -> showUpdateDialog(m, manual));
             } catch (Throwable t) {
                 if (manual) runOnUiThread(() -> toast("Не удалось проверить: " + t.getMessage()));
             }
         }, "dsh-check").start();
     }
 
-    private void showUpdateDialog(final org.json.JSONObject m) {
+    private void showUpdateDialog(final org.json.JSONObject m, boolean manual) {
         final int code = m.optInt("versionCode", 0);
         final String name = m.optString("versionName", String.valueOf(code));
         final String apk = m.optString("apk", "");
@@ -1950,9 +1988,11 @@ public class MainActivity extends Activity {
             }
             text = sb.length() == 0 ? "Новая версия приложения." : sb.toString();
         }
-        AlertDialog.Builder b = new AlertDialog.Builder(this)
-                .setTitle("Доступно обновление " + name)
-                .setMessage(text)
+        final android.widget.TextView[] back = new android.widget.TextView[1];
+        AlertDialog.Builder b = manual
+                ? settingsSubmenu("Доступно обновление " + name, back)
+                : new AlertDialog.Builder(this).setTitle("Доступно обновление " + name);
+        b.setMessage(text)
                 .setPositiveButton("Обновить", (d, w) -> {
                     if (apk.isEmpty()) {
                         toast("В манифесте нет ссылки на APK");
@@ -1973,7 +2013,9 @@ public class MainActivity extends Activity {
                 toast("Версия " + name + " пропущена");
             });
         }
-        b.show();
+        AlertDialog dlg = b.create();
+        wireBack(dlg, back[0]);
+        dlg.show();
     }
 
     /** Закрывает диалог, если он ещё открыт (переключатели уводят в системные настройки). */
