@@ -15,7 +15,7 @@ from common import BASE, SOURCES, read_jsonl, append_jsonl
 from collect import fetch, save
 
 RELEVANT = re.compile(r"/(guide|develop|about|reference|media|jetpack|docs|build|training|studio)/", re.I)
-SKIP = re.compile(r"(/intl/|\.(pdf|zip|png|jpg|svg|css|js)$|/sitemap|/search\?|#)", re.I)
+SKIP = re.compile(r"(/intl/|[?&]hl=|\.(pdf|zip|png|jpg|svg|css|js)$|/sitemap|/search\?|#)", re.I)
 
 def main():
     ap = argparse.ArgumentParser()

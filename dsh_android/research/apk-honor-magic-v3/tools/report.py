@@ -29,6 +29,7 @@ def main():
         hit = sum(1 for q in qs if all(w in low for w in q.lower().split()[:2]))
         topic_cov.append((t["id"], len(qs), hit))
     gaps = [tid for tid, _, hit in topic_cov if hit == 0]
+    unique_base = len({r.get("url","").split("?")[0] for r in src})
     deep = len([p for p in (BASE / "deepread").glob("*/text.txt")])
     recall = None
     rp = BASE / "bench" / "recall.json"
@@ -37,7 +38,7 @@ def main():
     lines = [f"# DASHBOARD · исследование Android/DSH APK · {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}", "",
              f"- Реестр организаций/проектов: **{len(reg)}** (цель ≥100)",
              f"- Темы: **{len(topics)}** (цель ≥20); стандарты/официальные доки в списке: **{len(std)}**",
-             f"- Источников собрано: **{len(src)}**; проиндексировано: **{idx}**; глубоко прочитано: **{deep}**",
+             f"- Источников собрано: **{len(src)}** (уникальных базовых URL: **{unique_base}**); проиндексировано: **{idx}**; глубоко прочитано: **{deep}**",
              f"- recall@k: **{recall if recall is not None else '—'}**",
              f"- Предсказания: открытых **{sum(1 for p in preds if p.get('status')=='open')}**, закрытых **{sum(1 for p in preds if p.get('status')!='open')}**",
              f"- Прогонов записано: **{len(runs)}**", "",

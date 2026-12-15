@@ -72,12 +72,28 @@ public class StepService extends Service {
         running = true;
         channel();
         // тип задаём явно: иначе система наследует типы других служб приложения
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            // dataSync на Android 15+ ограничен 6 ч/24 ч (onTimeout → стоп) — шагам он не нужен
+            try {
+                startForeground(NOTIFICATION_ID, notification(0),
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } catch (Throwable t) {
+                startForeground(NOTIFICATION_ID, notification(0),
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            }
+        } else if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification(0),
                     android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } else {
             startForeground(NOTIFICATION_ID, notification(0));
         }
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        AppLog.w("steps", "onTimeout type=" + fgsType + " — служба шагов остановлена системой");
+        shutdown();
+        super.onTimeout(startId, fgsType);
     }
 
     @Override

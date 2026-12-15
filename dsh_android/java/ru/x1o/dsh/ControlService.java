@@ -123,6 +123,14 @@ public class ControlService extends Service {
     }
 
     @Override
+    public void onTimeout(int startId, int fgsType) {
+        // Android 15+: пришёл лимит dataSync (6 ч/24 ч) — обязаны остановиться за секунды.
+        logFgs("onTimeout type=" + fgsType + " — останавливаюсь");
+        stopSelf();
+        super.onTimeout(startId, fgsType);
+    }
+
+    @Override
     public void onDestroy() {
         running = false;
         instance = null;
@@ -193,18 +201,18 @@ public class ControlService extends Service {
                 ? android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;
         int projection = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
         if (Build.VERSION.SDK_INT < 29) return new int[]{0};
-        if (boot) {
-            return special > 0
-                    ? new int[]{dataSync, dataSync | special}
-                    : new int[]{dataSync};
-        }
-        // Android 14+ считает службу с типом mediaProjection «показом экрана»: в шторке
-        // появляется «Конфиденциальные данные скрыты», а система запрещает скриншоты
-        // («из-за ограничений приложения»). Экран снимает служба доступности (API 30+),
-        // поэтому на 14+ тип mediaProjection не объявляем вообще — иначе плашка висит
-        // постоянно, даже когда проекция не используется.
+        // Android 15 (targetSdk 35), developer.android.com/about/versions/15/behavior-changes-15:
+        //  • dataSync-FGS живёт не более 6 часов за 24 часа, затем вызывается onTimeout() и
+        //    служба ОБЯЗАНА сама остановиться (иначе «did not stop within its timeout» —
+        //    ровно эти падения были в журнале 14.12);
+        //  • ресивер BOOT_COMPLETED не вправе запускать dataSync-FGS вообще.
+        // Поэтому с API 34 постоянный мост — только specialUse; dataSync остаётся фолбэком
+        // для API 29–33, где этих ограничений нет.
         if (Build.VERSION.SDK_INT >= 34) {
-            return special > 0 ? new int[]{dataSync | special, dataSync} : new int[]{dataSync};
+            return special > 0 ? new int[]{special, dataSync | special, dataSync} : new int[]{dataSync};
+        }
+        if (boot) {
+            return new int[]{dataSync};
         }
         if (special > 0) {
             return new int[]{dataSync | special, dataSync | projection | special,
