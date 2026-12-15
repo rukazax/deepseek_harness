@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — DSH Android 1.9.43: окно DeepSeek без «✕», закрытие свайпом «назад» / DSH Android 1.9.43: DeepSeek window without "✕", closed by back swipe
+
+RU: у окна DeepSeek убрана плавающая кнопка «✕»; окно по-прежнему полноэкранное с сохранённой строкой состояния Android (статус-бар виден), без верхней полосы и прогресса; закрывается жестом «назад» (onBackPressed в bare-режиме сразу вызывает finish(), не листая историю страницы). Проверено на устройстве: окно DeepSeek открыто (статус-бар 23:34 на месте, «✕» нет), нажатие «Назад» → возврат в DSH, верхняя панель приложения остаётся скрытой.
+
+EN: removed the floating "✕" from the DeepSeek window; the window stays full-screen with the Android status bar preserved (visible), no top strip/progress; closes by the back gesture (onBackPressed in bare mode calls finish() directly instead of navigating page history). Verified on the device: DeepSeek window open (status bar 23:34 present, no "✕"), pressing Back → returns to DSH, the app top bar stays hidden.
+
 ## 2026-12-15 — DSH Android 1.9.37–1.9.42: кнопка «DeepSeek chat» в шапке, окно DeepSeek как VNC / DSH Android 1.9.37–1.9.42: "DeepSeek chat" header button, DeepSeek window like VNC
 
 RU: в верхнюю панель приложения добавлена кнопка «DeepSeek chat» с фирменной иконкой DeepSeek (кит) и синей надписью #4D6BFE, левее «Настройки DSH»; открывает chat.deepseek.com в отдельном окне (LinkActivity) без верхней полосы с доменом — как окно VNC по иконке монитора: статус-бар виден, страница занимает окно, «✕» — плавающая кнопка в правом верхнем углу (тёмный скруглённый квадрат с рамкой), без прогресс-полосы. При открытии окна верхняя панель сворачивается (как у «Настройки DSH»), после закрытия по «✕» остаётся скрытой. Проверено на устройстве: шапка «DSH x1o.ru [кит DeepSeek chat] [Настройки DSH]», окно DeepSeek (страница входа/чат), ✕ возвращает в DSH со скрытой панелью.

@@ -56,7 +56,7 @@ public class LinkActivity extends Activity {
     private TextView title;
     private ProgressBar progress;
     private String lastUrl = "";
-    private android.widget.FrameLayout.LayoutParams closeLp = null;
+    private boolean bare = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -124,7 +124,7 @@ public class LinkActivity extends Activity {
 
         final String target = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_URL);
         final boolean vnc = target != null && target.contains("/browser/");
-        final boolean bare = getIntent() != null && getIntent().getBooleanExtra(EXTRA_BARE, false);
+        bare = getIntent() != null && getIntent().getBooleanExtra(EXTRA_BARE, false);
 
         web.addJavascriptInterface(new ClipboardBridge(), "DshClipboard");
         web.addJavascriptInterface(new InsetBridge(vnc), "DshTopInset");
@@ -167,27 +167,6 @@ public class LinkActivity extends Activity {
         FrameLayout frame = new FrameLayout(this);
         frame.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (bare && !vnc) {
-            TextView closeFloat = new TextView(this);
-            closeFloat.setText("✕");
-            closeFloat.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-            closeFloat.setGravity(Gravity.CENTER);
-            closeFloat.setTextColor(Color.WHITE);
-            closeFloat.setContentDescription("Закрыть");
-            android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
-            box.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-            box.setCornerRadius(dp(12));
-            box.setColor(Color.parseColor("#B80C121C"));
-            box.setStroke(dp(1), Color.parseColor("#38FFFFFF"));
-            closeFloat.setBackground(box);
-            closeFloat.setTextColor(Color.parseColor("#E6EDF7"));
-            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.TOP | Gravity.END);
-            flp.topMargin = dp(8);
-            flp.rightMargin = dp(8);
-            closeLp = flp;
-            closeFloat.setOnClickListener(v -> finish());
-            frame.addView(closeFloat, flp);
-        }
         root.addView(frame, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         root.setClipChildren(true);
@@ -281,6 +260,11 @@ public class LinkActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (bare) {
+            // окно DeepSeek закрывается жестом «назад» (свайпом), а не историей страницы
+            finish();
+            return;
+        }
         if (web != null && web.canGoBack()) {
             web.goBack();
             return;
