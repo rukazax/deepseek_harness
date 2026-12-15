@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — DSH Android 1.9.44–1.9.46: окно DeepSeek на весь экран под строкой состояния / DSH Android 1.9.44–1.9.46: DeepSeek window full-screen under the status bar
+
+RU: окно DeepSeek (LinkActivity в bare-режиме) включило edge-to-edge, чтобы не было двойного отступа от системных insets; затем страница рисуется под строкой состояния Android (root без верхнего padding, статус-бар остаётся видимым поверх страницы, снизу отступ только под клавиатуру) — зазор между строкой состояния и страницей убран, экран чата DeepSeek занимает весь экран. Кнопки «✕» нет, закрытие — свайпом/кнопкой «Назад». Проверено на устройстве владельцем («Отлично!»); сборка 1.9.46 (73), публикация и установка выполнены.
+
+EN: the DeepSeek window (LinkActivity in bare mode) switched to edge-to-edge to avoid the double system-inset padding; then the page is drawn under the Android status bar (root without top padding, status bar stays visible over the page, bottom inset only for the keyboard) — the gap between the status bar and the page is gone, the DeepSeek chat screen fills the display. No "✕" button; it closes by back swipe/key. Verified on the device by the owner ("Отлично!"); build 1.9.46 (73), published and installed.
+
 ## 2026-12-15 — DSH Android 1.9.43: окно DeepSeek без «✕», закрытие свайпом «назад» / DSH Android 1.9.43: DeepSeek window without "✕", closed by back swipe
 
 RU: у окна DeepSeek убрана плавающая кнопка «✕»; окно по-прежнему полноэкранное с сохранённой строкой состояния Android (статус-бар виден), без верхней полосы и прогресса; закрывается жестом «назад» (onBackPressed в bare-режиме сразу вызывает finish(), не листая историю страницы). Проверено на устройстве: окно DeepSeek открыто (статус-бар 23:34 на месте, «✕» нет), нажатие «Назад» → возврат в DSH, верхняя панель приложения остаётся скрытой.

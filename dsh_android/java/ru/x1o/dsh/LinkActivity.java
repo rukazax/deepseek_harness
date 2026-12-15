@@ -63,6 +63,19 @@ public class LinkActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        // edge-to-edge: иначе система сама отступает от статус-бара, и наш insets-padding
+        // даёт двойной отступ — между строкой состояния и страницей остаётся зазор
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                getWindow().setDecorFitsSystemWindows(false);
+            } else {
+                getWindow().getDecorView().setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            }
+        } catch (Throwable ignored) {
+        }
 
         int bg = Color.parseColor("#151517");
         int chrome = Color.parseColor("#1B1F27");
@@ -232,7 +245,20 @@ public class LinkActivity extends Activity {
                     left = insets.getSystemWindowInsetLeft();
                     right = insets.getSystemWindowInsetRight();
                 }
-                root.setPadding(left, top, right, bottom);
+                if (bare) {
+                    int ib = 0;
+                    try {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            ib = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                        } else {
+                            ib = bottom;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    root.setPadding(0, 0, 0, ib);
+                } else {
+                    root.setPadding(left, top, right, bottom);
+                }
             } catch (Throwable ignored) {
             }
             return insets;
