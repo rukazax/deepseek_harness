@@ -1,21 +1,26 @@
 /**
- * dsh-autorouter — виртуальный провайдер `autorouter`.
+ * dsh-autorouter — виртуальный провайдер `autorouter` (0.3.1).
  *
- * Зачем: держать самый дешёвый маршрут по умолчанию и автоматически поднимать
- * ставку только когда это оправдано длиной/сложностью запроса, а при отказе
- * бесплатного веб-канала — бесшумно переезжать на платный API и продолжать работу.
+ * Запрос выбирает ступень сложности (длина/маркеры/параллельность) и идёт по
+ * приоритетной цепочке моделей из конфигурации `chain`. Отказ модели (AUTH, QUOTA,
+ * TIMEOUT, NO_ADAPTER, 429, NETWORK…) — переключение на следующий пункт цепочки;
+ * `${provider}/${model}@${effort}` в журнале. Ядро DSH не патчится.
  *
- * Как устроено: плагин регистрирует адаптер через публичный `ctx.llm.registerAdapter`
- * и делегирует запрос через публичный `ctx.llm.stream()` другому провайдеру.
- * Ядро DSH не патчится; всё живёт в профиле и в его `cordis.patch.yml`.
+ * Приоритетная цепочка по умолчанию:
+ *   deepseek-chat high → deepseek-chat max → deepseek-reasoner high → deepseek-reasoner max
+ *   → glm-5.3-flash low → glm-5.3-flash high → glm-5.3-flash max
+ *   → deepseek-v4.1-flash low → deepseek-v4.1-flash high → deepseek-v4.1-flash max
  *
- * Маршруты (настраиваются в конфиге плагина):
- *   cheap  → deepseek-web / deepseek-chat      (бесплатно, thinking off)
- *   deep   → deepseek-web / deepseek-reasoner  (бесплатно, thinking on)
- *   api    → deepseek-official / deepseek-flash (платно, без лимитов 60 с / 16k)
+ * Старт по сложности (выбор владельца 16.12.2026):
+ *   простой/короткий → deepseek-chat high;
+ *   сложный (маркеры / ≥ 6000 симв. / ≥ 3 блоков кода) → deepseek-reasoner high;
+ *   очень длинный (> 40000) / параллельный → deepseek-reasoner max;
+ *   при отказе — вниз по цепочке (chat max остаётся в цепочке для простых запросов).
+ * При `mode=api` веб-модели пропускаются, старт: simple → glm-5.3-flash low,
+ * complex → glm-5.3-flash high, large → glm-5.3-flash max.
  */
 
-import { appendFileSync, renameSync, statSync } from 'node:fs'
+import { appendFileSync, renameSync, statSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 
 export const name = 'dsh-autorouter'
 export const inject = ['llm']
@@ -23,6 +28,30 @@ export const inject = ['llm']
 const PROVIDER = 'autorouter'
 const MODEL = 'auto'
 const LOG_MAX_BYTES = 2 * 1024 * 1024
+const VERSION = (() => {
+  try { return JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version || 'unknown' } catch { return 'unknown' }
+})()
+
+/** Модели — как в окне чата DSH; effort — low/high/max из селектора. */
+export const DEFAULT_CHAIN = [
+  { provider: 'deepseek-web', model: 'deepseek-chat', effort: 'high' },
+  { provider: 'deepseek-web', model: 'deepseek-chat', effort: 'max' },
+  { provider: 'deepseek-web', model: 'deepseek-reasoner', effort: 'high' },
+  { provider: 'deepseek-web', model: 'deepseek-reasoner', effort: 'max' },
+  { provider: 'zai', model: 'glm-5.3-flash', effort: 'low' },
+  { provider: 'zai', model: 'glm-5.3-flash', effort: 'high' },
+  { provider: 'zai', model: 'glm-5.3-flash', effort: 'max' },
+  { provider: 'deepseek-official', model: 'deepseek-flash', effort: 'low' },
+  { provider: 'deepseek-official', model: 'deepseek-flash', effort: 'high' },
+  { provider: 'deepseek-official', model: 'deepseek-flash', effort: 'max' },
+]
+
+const WEB_START = {
+  simple: { provider: 'deepseek-web', model: 'deepseek-chat', effort: 'high' },
+  complex: { provider: 'deepseek-web', model: 'deepseek-reasoner', effort: 'high' },
+  large: { provider: 'deepseek-web', model: 'deepseek-reasoner', effort: 'max' },
+}
+const API_START_EFFORT = { simple: 'low', complex: 'high', large: 'max' }
 
 const DEFAULTS = {
   log: '/var/log/dsh-autorouter.log',
@@ -38,17 +67,14 @@ const DEFAULTS = {
     'параллельн', 'одновременно', 'несколько задач', 'массов', 'по всем файлам',
     'все файлы', 'цикл по', 'batch', 'по каждому', 'во всех',
   ],
-  routes: {
-    cheap: { provider: 'deepseek-web', model: 'deepseek-chat' },
-    deep: { provider: 'deepseek-web', model: 'deepseek-reasoner' },
-    api: { provider: 'deepseek-official', model: 'deepseek-flash' },
-  },
+  chain: DEFAULT_CHAIN,
   failoverCodes: [
     'AUTH', 'INVALID_CREDENTIAL', 'QUOTA', 'ACCOUNT_QUOTA', 'TIMEOUT',
     'NO_ADAPTER', 'HTTP_401', 'HTTP_403', 'HTTP_429', 'NETWORK', 'RATE_LIMIT',
   ],
   contextWindow: 1048576,
   defaultMaxTokens: 32768,
+  effort: { simple: 'high', complex: 'high', large: 'max' },
 }
 
 /** Текст одного блока/сообщения без привязки к внутренним типам. */
@@ -74,53 +100,113 @@ export function analyze(messages = [], cfg = DEFAULTS) {
   const last = users.length > 0 ? users[users.length - 1] : undefined
   const text = messageText(last)
   // Отсекаем служебный рантайм-контекст, который DSH дописывает к сообщению:
-  // иначе его слова («параллельно», «архитектура») ложно включают сложный маршрут.
+  // иначе его слова («параллельно», «архитектура») ложно включали бы сложный маршрут.
   const cut = text.search(/Current runtime context|Текущий рантайм-контекст/i)
   const prompt = cut > 0 ? text.slice(0, cut) : text
   const chars = prompt.length
   const hay = prompt.toLowerCase()
-  const complex = cfg.complexMarkers.some((m) => hay.includes(m))
-  const parallel = cfg.parallelMarkers.some((m) => hay.includes(m))
+  const complex = (cfg.complexMarkers || DEFAULTS.complexMarkers).some((m) => hay.includes(m))
+  const parallel = (cfg.parallelMarkers || DEFAULTS.parallelMarkers).some((m) => hay.includes(m))
   const fences = (prompt.match(/```/g) || []).length
   return { chars, complex, parallel, fences, text: prompt }
 }
 
-/** Куда отправить запрос: правило по длине/сложности, затем failover в API. */
-export function decide(messages, cfg = DEFAULTS) {
-  const { chars, complex, parallel, fences } = analyze(messages, cfg)
-  let route = 'cheap'
-  let reason = 'короткий простой запрос'
-  if (parallel) {
-    route = 'api'
-    reason = 'параллельная/пакетная задача'
-  } else if (chars > cfg.reasonerMaxChars) {
-    route = 'api'
-    reason = `длина ${chars} > ${cfg.reasonerMaxChars}`
-  } else if (chars >= cfg.cheapMaxChars) {
-    route = 'deep'
-    reason = `длина ${chars} ≥ ${cfg.cheapMaxChars}`
-  } else if (complex) {
-    route = 'deep'
-    reason = 'маркер сложности'
-  } else if (fences >= 3) {
-    route = 'deep'
-    reason = `блоков кода: ${fences}`
-  }
-  return { route, reason, chars, complex, parallel, fences, target: cfg.routes[route] }
+/** Ступень сложности: simple / complex / large. */
+export function complexity(messages = [], cfg = DEFAULTS) {
+  const a = analyze(messages, cfg)
+  const cheapMax = cfg.cheapMaxChars ?? DEFAULTS.cheapMaxChars
+  const reasonerMax = cfg.reasonerMaxChars ?? DEFAULTS.reasonerMaxChars
+  if (a.parallel) return { ...a, tier: 'large', reason: 'параллельная/пакетная задача' }
+  if (a.chars > reasonerMax) return { ...a, tier: 'large', reason: `длина ${a.chars} > ${reasonerMax}` }
+  if (a.chars >= cheapMax) return { ...a, tier: 'complex', reason: `длина ${a.chars} ≥ ${cheapMax}` }
+  if (a.complex) return { ...a, tier: 'complex', reason: 'маркер сложности' }
+  if (a.fences >= 3) return { ...a, tier: 'complex', reason: `блоков кода: ${a.fences}` }
+  return { ...a, tier: 'simple', reason: 'короткий простой запрос' }
 }
 
-const isContentChunk = (chunk) => chunk != null && chunk.type !== 'finish' && chunk.type !== 'usage'
+/** Старый API: {route, reason, chars, …, target} — route = tier. */
+export function decide(messages, cfg = DEFAULTS) {
+  const c = complexity(messages, cfg)
+  const chain = chainFor(cfg, c.tier, false)
+  return { ...c, route: c.tier, target: chain[0] }
+}
+
+/** Путь к файлу режима; в тестах переопределяется DSH_AUTOROUTER_MODE_FILE. */
+const modeFile = () => process.env.DSH_AUTOROUTER_MODE_FILE || '/var/lib/dsh-autorouter/mode.json'
+
+/** Текущий режим канала. Правило владельца: пока веб-канал не подтверждён вручную,
+ *  весь трафик идёт через API; проверка — только кнопкой в дашборде. */
+export function readMode() {
+  try {
+    const raw = readFileSync(modeFile(), 'utf8')
+    const data = JSON.parse(raw)
+    return data && data.mode === 'api' ? 'api' : 'web'
+  } catch {
+    return 'web'
+  }
+}
+
+export function writeMode(mode, reason) {
+  try {
+    const file = modeFile()
+    mkdirSync(file.replace(/\/[^/]+$/, ''), { recursive: true })
+    writeFileSync(file, JSON.stringify({ mode, reason: String(reason).slice(0, 300), at: new Date().toISOString() }, null, 0))
+  } catch {
+    /* режим не должен ломать запрос */
+  }
+}
+
+/** Чанк с реальным содержимым ответа. Служебные (start/metadata) не считаются:
+ *  иначе отказ в `finish` после `start` прошёл бы клиенту без запасного хода. */
+const isContentChunk = (chunk) => {
+  if (chunk == null || typeof chunk !== 'object') return false
+  if (chunk.type === 'finish' || chunk.type === 'usage') return false
+  if (typeof chunk.text === 'string' && chunk.text.length > 0) return true
+  if (typeof chunk.reasoning === 'string' && chunk.reasoning.length > 0) return true
+  if (chunk.toolCall || chunk.image || chunk.audio || chunk.block) return true
+  return /text|delta|reason|think|tool|content/i.test(String(chunk.type || ''))
+}
 const failureOf = (chunk) =>
   chunk?.type === 'finish' && chunk.reason?.kind === 'error' ? chunk.reason.failure : undefined
+
+const isWebChannel = (_cfg, target) => target.provider === 'deepseek-web'
+
+function chainOf(cfg) {
+  const list = Array.isArray(cfg.chain) && cfg.chain.length ? cfg.chain : DEFAULT_CHAIN
+  return list.filter((t) => t && t.provider && t.model)
+    .map((t) => ({ provider: t.provider, model: t.model, effort: t.effort || 'high' }))
+}
+
+/** Цепочка попыток от выбранной стартовой модели вниз по приоритету.
+ *  forced=true (mode=api): веб-модели пропускаются, старт — первая не-веб запись
+ *  с усилием ступени (simple→low, complex→high, large→max). */
+export function chainFor(cfg, tier = 'simple', forced = false) {
+  const all = chainOf(cfg)
+  if (!forced) {
+    const want = WEB_START[tier] || WEB_START.simple
+    let idx = all.findIndex((t) => t.provider === want.provider && t.model === want.model && t.effort === want.effort)
+    if (idx < 0) idx = all.findIndex((t) => t.effort === want.effort)
+    if (idx < 0) idx = 0
+    return all.slice(idx)
+  }
+  const nonweb = all.filter((t) => t.provider !== 'deepseek-web')
+  const wantEffort = API_START_EFFORT[tier] || 'low'
+  let idx = nonweb.findIndex((t) => t.effort === wantEffort)
+  if (idx < 0) idx = 0
+  return nonweb.slice(idx)
+}
 
 export function apply(ctx, config = {}) {
   const cfg = {
     ...DEFAULTS,
     ...config,
-    routes: { ...DEFAULTS.routes, ...(config.routes || {}) },
+    chain: Array.isArray(config.chain) && config.chain.length
+      ? config.chain
+      : (config.routes && Array.isArray(config.routes.chain) ? config.routes.chain : DEFAULTS.chain),
     complexMarkers: config.complexMarkers || DEFAULTS.complexMarkers,
     parallelMarkers: config.parallelMarkers || DEFAULTS.parallelMarkers,
     failoverCodes: config.failoverCodes || DEFAULTS.failoverCodes,
+    effort: { ...DEFAULTS.effort, ...(config.effort || {}) },
   }
 
   const log = (line) => {
@@ -138,22 +224,20 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  const call = (options, target) =>
-    ctx.llm.stream({ ...options, provider: target.provider, model: target.model })
+  const call = (options, target, effort) => ctx.llm.stream({
+    ...options, provider: target.provider, model: target.model, reasoningEffort: effort,
+  })
 
-  async function* run(options) {
-    const aux = typeof options.purpose === 'string'
-    const d = aux
-      ? { route: 'cheap', reason: `служебный запрос (${options.purpose})`, chars: 0, target: cfg.routes.cheap }
-      : decide(options.messages, cfg)
-
-    log(`route=${d.route} ${d.target.provider}/${d.target.model} chars=${d.chars} reason="${d.reason}"`)
-
-    // Буферизуем самое начало: пока не пришёл контент, отказ ещё можно переиграть.
+  /** Одна попытка: буферизуем начало, пока нет контента — отказ ещё можно переиграть. */
+  async function* attempt(options, target, tier, effort) {
     const head = []
     let contentSeen = false
-    let iter = call(options, d.target)[Symbol.asyncIterator]()
-
+    let iter
+    try {
+      iter = call(options, target, effort)[Symbol.asyncIterator]()
+    } catch (error) {
+      return { failure: { code: String(error?.code || '') }, error }
+    }
     try {
       for (;;) {
         const { value, done } = await iter.next()
@@ -170,29 +254,57 @@ export function apply(ctx, config = {}) {
           continue
         }
         const failure = failureOf(value)
-        if (failure) {
-          const switchable = cfg.failoverCodes.includes(String(failure.code))
-          if (switchable && d.target.provider !== cfg.routes.api.provider) {
-            log(
-              `FAILOVER ${d.target.provider}/${d.target.model} -> ${cfg.routes.api.provider}/${cfg.routes.api.model} code=${failure.code}`,
-            )
-            yield* call(options, cfg.routes.api)
-            return
-          }
-          for (const buffered of head) yield buffered
-          yield value
-          return
-        }
+        if (failure) return { failure, head, finish: value }
         head.push(value)
       }
       for (const buffered of head) yield buffered
+      return { failure: undefined }
     } catch (error) {
-      if (!contentSeen && d.target.provider !== cfg.routes.api.provider) {
-        log(`FAILOVER(throw) ${d.target.provider}/${d.target.model} -> api: ${String(error?.code || error?.message || error).slice(0, 120)}`)
-        yield* call(options, cfg.routes.api)
+      if (contentSeen) throw error
+      return { failure: { code: String(error?.code || '') }, error }
+    }
+  }
+
+  async function* run(options) {
+    const aux = typeof options.purpose === 'string'
+    const forced = readMode() === 'api'
+    const c = aux
+      ? { chars: 0, complex: false, parallel: false, fences: 0, tier: 'simple', reason: `служебный запрос (${options.purpose})` }
+      : complexity(options.messages, cfg)
+    const chain = chainFor(cfg, c.tier, forced)
+    if (chain.length === 0) throw new Error('autorouter: пустая цепочка моделей')
+    const override = options.reasoningEffort
+    const effortOf = (t) => override ?? t.effort ?? cfg.effort[c.tier] ?? 'high'
+    const reason = c.reason + (forced ? ' · режим api (веб-канал не подтверждён)' : '')
+    log(
+      `route=${c.tier} ${chain.map((t) => `${t.provider}/${t.model}@${effortOf(t)}`).join(' -> ')} ` +
+      `chars=${c.chars || 0} reason="${reason}"${forced ? ' mode=api' : ''}`,
+    )
+
+    let queue = chain
+    while (queue.length > 0) {
+      const current = queue[0]
+      const result = yield* attempt(options, current, c.tier, effortOf(current))
+      if (!result.failure) return
+      const code = String(result.failure.code || '')
+      const switchable = cfg.failoverCodes.includes(code)
+      const web = isWebChannel(cfg, current)
+      const why = result.error ? String(result.error?.code || result.error?.message || result.error).slice(0, 120) : code
+      // Режим api — только при отказе самого веб-канала; сбой Z.ai/официального API его не меняет.
+      if (web && switchable) writeMode('api', `failover code=${code}`)
+      let rest = switchable ? queue.slice(1) : []
+      // Веб-канал только что признан недоступным: остальные веб-модели в этом же запросе пропускаем.
+      if (web && switchable) rest = rest.filter((t) => t.provider !== 'deepseek-web')
+      const next = rest[0]
+      if (!next) {
+        log(`FAIL ${current.provider}/${current.model}@${effortOf(current)} code=${why} (запасного хода нет)`)
+        for (const buffered of result.head || []) yield buffered
+        if (result.finish) yield result.finish
+        else throw result.error || new Error(code || 'llm stream failed')
         return
       }
-      throw error
+      log(`FAILOVER ${current.provider}/${current.model}@${effortOf(current)} -> ${next.provider}/${next.model}@${effortOf(next)} code=${why}`)
+      queue = rest
     }
   }
 
@@ -216,8 +328,9 @@ export function apply(ctx, config = {}) {
           id: MODEL,
           name: 'AutoRouter · авто',
           description:
-            'Самый дешёвый подходящий маршрут: короткое — deepseek-chat, сложное — deepseek-reasoner, ' +
-            'длинное/параллельное — API; при отказе веб-канала автоматически уходит на API.',
+            'Приоритетная цепочка: deepseek-chat high → max → deepseek-reasoner high → max → ' +
+            'glm-5.3-flash low → high → max → DeepSeek-V4.1-Flash low → high → max; ' +
+            'старт по сложности запроса, при отказе — следующая модель цепочки.',
         },
       ]
     },
@@ -245,5 +358,5 @@ export function apply(ctx, config = {}) {
 
   ctx.llm.registerAdapter([PROVIDER], adapter)
   ctx.logger?.info?.(`dsh-autorouter: provider "${PROVIDER}" зарегистрирован, модель "${MODEL}"`)
-  log('start plugin dsh-autorouter 0.1.0')
+  log(`start plugin dsh-autorouter ${VERSION}`)
 }

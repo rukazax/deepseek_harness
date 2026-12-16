@@ -1,0 +1,106 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { apply, chainFor, DEFAULT_CHAIN } from '/root/pkgs/dsh-autorouter/index.js'
+// Боевой mode.json не трогаем: тест работает со своим временным файлом.
+process.env.DSH_AUTOROUTER_MODE_FILE = '/tmp/dsh-autorouter-test-mode.json'
+const MODE = process.env.DSH_AUTOROUTER_MODE_FILE
+const GOOD = '{"mode":"web","reason":"ручная проверка прошла (3807 мс)","at":"2026-12-16T05:23:32Z"}'
+writeFileSync(MODE, GOOD)
+const chain = [
+  { provider: 'deepseek-web', model: 'deepseek-chat', effort: 'high' },
+  { provider: 'deepseek-web', model: 'deepseek-chat', effort: 'max' },
+  { provider: 'deepseek-web', model: 'deepseek-reasoner', effort: 'high' },
+  { provider: 'deepseek-web', model: 'deepseek-reasoner', effort: 'max' },
+  { provider: 'zai', model: 'glm-5.3-flash', effort: 'low' },
+  { provider: 'zai', model: 'glm-5.3-flash', effort: 'high' },
+  { provider: 'zai', model: 'glm-5.3-flash', effort: 'max' },
+  { provider: 'deepseek-official', model: 'deepseek-flash', effort: 'low' },
+  { provider: 'deepseek-official', model: 'deepseek-flash', effort: 'high' },
+  { provider: 'deepseek-official', model: 'deepseek-flash', effort: 'max' },
+]
+let plan = {}, calls = []
+function mk() {
+  return {
+    logger: { info() {} },
+    llm: {
+      registerAdapter(p, a) { this.adapter = a },
+      async *stream(o) {
+        const k = `${o.provider}/${o.model}/${o.reasoningEffort}`
+        const kk = `${o.provider}/${o.model}`
+        calls.push(k)
+        const b = plan[k] ?? plan[kk]
+        if (b === 'throw') throw Object.assign(new Error('boom'), { code: 'HTTP_429' })
+        if (b) {
+          yield { type: 'start' }
+          yield { type: 'finish', reason: { kind: 'error', failure: { code: b } } }
+          return
+        }
+        yield { type: 'start' }
+        yield { type: 'text', text: `ok ${o.model}` }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      },
+    },
+  }
+}
+async function go(cfg, msg, purpose, opts = {}, p = {}) {
+  plan = p; calls = []
+  const ctx = mk(); apply(ctx, cfg)
+  let out = '', fin = ''
+  try {
+    for await (const c of ctx.llm.adapter.stream({ messages: [{ role: 'user', content: msg }], purpose, ...opts })) {
+      if (c.type === 'text') out += c.text
+      if (c.type === 'finish') fin = JSON.stringify(c.reason)
+    }
+  } catch (e) { fin = 'THROW ' + (e.code || e.message) }
+  return { ctx, calls, out, fin }
+}
+let bad = 0
+const t = (name, ok, info) => { if (!ok) bad++; console.log(ok ? 'PASS' : 'FAIL', name, '|', info) }
+const cfg = { log: '/tmp/ar-test.log', chain }
+const X9 = 'x'.repeat(9000), X40 = 'x'.repeat(41000)
+let r = await go(cfg, 'hi')
+t('simple -> deepseek-chat high', JSON.stringify(r.calls) === '["deepseek-web/deepseek-chat/high"]', r.calls.join(' > '))
+r = await go(cfg, 'почему не работает этот код')
+t('complex marker -> deepseek-reasoner high', JSON.stringify(r.calls) === '["deepseek-web/deepseek-reasoner/high"]', r.calls.join(' > '))
+r = await go(cfg, X9)
+t('>=6000 -> deepseek-reasoner high', JSON.stringify(r.calls) === '["deepseek-web/deepseek-reasoner/high"]', r.calls.join(' > '))
+r = await go(cfg, X40)
+t('>40000 -> deepseek-reasoner max', JSON.stringify(r.calls) === '["deepseek-web/deepseek-reasoner/max"]', r.calls.join(' > '))
+r = await go(cfg, 'сделай параллельно по всем файлам')
+t('parallel -> deepseek-reasoner max', JSON.stringify(r.calls) === '["deepseek-web/deepseek-reasoner/max"]', r.calls.join(' > '))
+writeFileSync(MODE, GOOD)
+r = await go(cfg, 'hi', undefined, {}, { 'deepseek-web/deepseek-chat/high': 'AUTH' })
+t('chat high AUTH -> skip remaining web, go to zai low', r.calls.join('>') === 'deepseek-web/deepseek-chat/high>zai/glm-5.3-flash/low' && r.out.includes('glm-5.3-flash'), r.calls.join(' > '))
+writeFileSync(MODE, GOOD)
+r = await go(cfg, 'hi', undefined, {}, {
+  'deepseek-web/deepseek-chat': 'AUTH', 'deepseek-web/deepseek-reasoner': 'AUTH',
+  'zai/glm-5.3-flash': 'QUOTA', 'deepseek-official/deepseek-flash': 'HTTP_401',
+})
+t('web AUTH -> remaining chain without web entries (7) then error', r.calls.length === 7 && r.calls[1] === 'zai/glm-5.3-flash/low' && r.fin.includes('HTTP_401'), `${r.calls.length}: ` + r.calls.join(' > ') + ' fin=' + r.fin.slice(0, 60))
+writeFileSync(MODE, GOOD)
+r = await go(cfg, 'hi', 'title')
+t('aux purpose -> deepseek-chat high', JSON.stringify(r.calls) === '["deepseek-web/deepseek-chat/high"]', r.calls.join(' > '))
+writeFileSync(MODE, '{"mode":"api","reason":"test"}')
+r = await go(cfg, 'hi')
+t('mode=api simple -> glm-5.3-flash low (web skipped)', r.calls.join('>') === 'zai/glm-5.3-flash/low', r.calls.join(' > '))
+r = await go(cfg, 'почему не работает')
+t('mode=api complex -> glm-5.3-flash high', r.calls.join('>') === 'zai/glm-5.3-flash/high', r.calls.join(' > '))
+r = await go(cfg, X40)
+t('mode=api large -> glm-5.3-flash max', r.calls.join('>') === 'zai/glm-5.3-flash/max', r.calls.join(' > '))
+writeFileSync(MODE, '{"mode":"api","reason":"test"}')
+r = await go(cfg, 'hi', undefined, {}, { 'zai/glm-5.3-flash': 'HTTP_500' })
+t('non-switchable HTTP_500 -> no fallback, error surfaced', r.calls.length === 1 && r.fin.includes('HTTP_500') && JSON.parse(readFileSync(MODE, 'utf8')).mode === 'api', r.calls.join(' > ') + ' fin=' + r.fin.slice(0, 50))
+writeFileSync(MODE, GOOD)
+r = await go(cfg, 'hi', undefined, {}, { 'deepseek-web/deepseek-chat': 'HTTP_500' })
+t('web non-switchable -> no fallback, mode untouched', r.calls.length === 1 && readFileSync(MODE, 'utf8') === GOOD, r.calls.join(' > ') + ' fin=' + r.fin.slice(0, 50))
+const cf = (c, tier, forced) => chainFor(c, tier, forced).map((x) => `${x.provider}/${x.model}@${x.effort}`).join(' -> ')
+t('chainFor simple', cf(cfg, 'simple', false) === chain.map((x) => `${x.provider}/${x.model}@${x.effort}`).join(' -> '), cf(cfg, 'simple', false).slice(0, 60))
+t('chainFor complex', cf(cfg, 'complex', false).startsWith('deepseek-web/deepseek-reasoner@high -> deepseek-web/deepseek-reasoner@max'), cf(cfg, 'complex', false).slice(0, 80))
+t('chainFor large', cf(cfg, 'large', false).startsWith('deepseek-web/deepseek-reasoner@max -> zai/glm-5.3-flash@low'), cf(cfg, 'large', false).slice(0, 80))
+t('chainFor forced simple', cf(cfg, 'simple', true).startsWith('zai/glm-5.3-flash@low'), cf(cfg, 'simple', true).slice(0, 80))
+t('chainFor forced complex', cf(cfg, 'complex', true).startsWith('zai/glm-5.3-flash@high'), cf(cfg, 'complex', true).slice(0, 80))
+t('chainFor forced large', cf(cfg, 'large', true).startsWith('zai/glm-5.3-flash@max'), cf(cfg, 'large', true).slice(0, 80))
+t('DEFAULT_CHAIN length 10', DEFAULT_CHAIN.length === 10, String(DEFAULT_CHAIN.length))
+writeFileSync(MODE, GOOD)
+writeFileSync(MODE, GOOD)
+console.log('mode file final:', readFileSync(MODE, 'utf8'))
+process.exit(bad)

@@ -1,57 +1,62 @@
-# dsh-autorouter
+# dsh-autorouter 0.3.1
 
-Виртуальный провайдер `autorouter` для DeepSeek Harness: под каждый запрос выбирает самый
-дешёвый достаточный маршрут и бесшумно переезжает на API, если бесплатный веб-канал отказал.
-
-A virtual `autorouter` provider for DeepSeek Harness: picks the cheapest adequate route per
-request and silently fails over to the paid API route when the free web route fails.
-
-## Зачем / Why
-
-Веб-версия DeepSeek бесплатна, но упирается в лимиты (один запрос за раз, ~60 с, 16k вывода,
-протухающий токен). API платный, зато стабильный и параллельный. Ручное переключение модели
-на каждом сообщении — лишняя работа, поэтому решение принимает плагин.
+Виртуальный провайдер `autorouter` для DeepSeek Harness: выбирает ступень сложности запроса,
+идёт по приоритетной цепочке моделей и бесшумно переключается на следующую при отказе.
+A virtual `autorouter` provider for DSH: picks a complexity tier, walks an ordered model chain,
+and fails over to the next entry on a switchable error.
 
 ## Как работает / How it works
 
-```mermaid
-flowchart TD
-    A[Запрос агента] --> B{Служебный запрос?<br/>purpose задан}
-    B -- да --> C[cheap: deepseek-web/deepseek-chat]
-    B -- нет --> D{Анализ последнего<br/>сообщения пользователя}
-    D --> E{параллельная задача<br/>или длина > 40 000}
-    E -- да --> F[api: deepseek-official/deepseek-flash]
-    E -- нет --> G{длина ≥ 6 000,<br/>маркер сложности,<br/>≥ 3 блоков кода}
-    G -- да --> H[deep: deepseek-web/deepseek-reasoner]
-    G -- нет --> C
-    C --> I{Ответ пришёл?}
-    H --> I
-    I -- ошибка AUTH/QUOTA/TIMEOUT --> F
-    F --> J[Ответ агента]
-    I -- да --> J
+Ступень сложности последнего пользовательского сообщения (служебный рантайм-контекст отсекается):
+
+| Условие (первое совпадение) | Ступень | Старт (веб-канал) | Усилие |
+|---|---|---|---|
+| параллельная/пакетная задача | `large` | `deepseek-web/deepseek-reasoner` | max |
+| длина > 40 000 символов | `large` | `deepseek-web/deepseek-reasoner` | max |
+| длина ≥ 6 000 символов / маркер сложности / ≥ 3 блоков кода | `complex` | `deepseek-web/deepseek-reasoner` | high |
+| всё остальное (и служебные `purpose`) | `simple` | `deepseek-web/deepseek-chat` | high |
+
+При недоступности/отказе — **вниз по цепочке в порядке убывания приоритета**:
+
 ```
+deepseek-chat high → deepseek-chat max → deepseek-reasoner high → deepseek-reasoner max
+→ glm-5.3-flash low → glm-5.3-flash high → glm-5.3-flash max
+→ deepseek-v4.1-flash low → deepseek-v4.1-flash high → deepseek-v4.1-flash max
+```
+
+Соответствие названий из окна чата DSH:
+
+| В окне чата | Провайдер / модель DSH |
+|---|---|
+| deepseek-chat | `deepseek-web/deepseek-chat` |
+| deepseek-reasoner | `deepseek-web/deepseek-reasoner` |
+| GLM-5.3-Flash | `zai/glm-5.3-flash` |
+| DeepSeek-V4.1-Flash | `deepseek-official/deepseek-flash` (id `deepseek-flash`) |
+
+Старт выбирается по ступени; если модель ступени недоступна или дала переключаемую ошибку —
+следующая запись цепочки (включая тот же провайдер с другим усилием, например chat high → chat max).
+Служебные запросы (`purpose`, например заголовок сессии) идут как `simple`.
+
+Режим веб-канала (`/var/lib/dsh-autorouter/mode.json`, читается на каждом запросе):
+
+- `mode=web` — старт по таблице выше.
+- `mode=api` (веб-канал не подтверждён вручную) — записи `deepseek-web` пропускаются,
+  старт по ступени: simple → `zai/glm-5.3-flash@low`, complex → `zai/glm-5.3-flash@high`,
+  large → `zai/glm-5.3-flash@max`, далее вниз по цепочке.
+- `mode=api` пишется только при **переключаемом** отказе (AUTH/QUOTA/TIMEOUT/NO_ADAPTER/429/NETWORK…)
+  модели `deepseek-web`; сбой `zai`/`deepseek-official` или не-переключаемая ошибка (HTTP 500 и т.п.)
+  режим не меняет.
+- После первого переключаемого отказа `deepseek-web` остальные веб-модели в этом же запросе
+  пропускаются — запрос сразу идёт к первой не-веб записи цепочки.
+
+Переключаемые коды: `AUTH, INVALID_CREDENTIAL, QUOTA, ACCOUNT_QUOTA, TIMEOUT, NO_ADAPTER,
+HTTP_401, HTTP_403, HTTP_429, NETWORK, RATE_LIMIT`. Неотключаемые ошибки сразу отдаются клиенту.
+Переигровка возможна, пока не пришёл содержательный чанк (текст/рассуждение/вызов инструмента);
+служебные `start`/`block-start`/`usage`/`finish` не считаются контентом.
 
 Ядро DSH не патчится: плагин регистрирует адаптер через `ctx.llm.registerAdapter()` и
-делегирует вызов публичным `ctx.llm.stream()`. Настройки живут в профиле DSH
-(`$DSH_HOME/profiles/<profile>/cordis.patch.yml`), поэтому обновление DSH их не затрагивает.
-
-## Установка / Install
-
-```bash
-# из локального каталога пакета
-dsh plugin --profile web add /root/pkgs/dsh-autorouter
-# или из репозитория
-dsh plugin --profile web add github:rukazax/deepseek_harness#packages/dsh-autorouter
-```
-
-Затем выберите модель **AutoRouter · авто** (`autorouter/auto`) — или сделайте её дефолтом:
-
-```yaml
-- id: agent-default-model
-  config:
-    provider: autorouter
-    model: auto
-```
+делегирует вызов публичным `ctx.llm.stream()`. Настройки — в профиле
+(`$DSH_HOME/profiles/<profile>/cordis.patch.yml`).
 
 ## Настройки / Configuration
 
@@ -59,37 +64,72 @@ dsh plugin --profile web add github:rukazax/deepseek_harness#packages/dsh-autoro
 - id: dsh-autorouter
   config:
     log: /var/log/dsh-autorouter.log
-    cheapMaxChars: 6000        # до этой длины — самый дешёвый маршрут
-    reasonerMaxChars: 40000    # дальше — сразу API (веб не переварит)
-    routes:
-      cheap: { provider: deepseek-web, model: deepseek-chat }
-      deep: { provider: deepseek-web, model: deepseek-reasoner }
-      api: { provider: deepseek-official, model: deepseek-flash }
+    cheapMaxChars: 6000
+    reasonerMaxChars: 40000
+    chain:
+      - { provider: deepseek-web, model: deepseek-chat, effort: high }
+      - { provider: deepseek-web, model: deepseek-chat, effort: max }
+      - { provider: deepseek-web, model: deepseek-reasoner, effort: high }
+      - { provider: deepseek-web, model: deepseek-reasoner, effort: max }
+      - { provider: zai, model: glm-5.3-flash, effort: low }
+      - { provider: zai, model: glm-5.3-flash, effort: high }
+      - { provider: zai, model: glm-5.3-flash, effort: max }
+      - { provider: deepseek-official, model: deepseek-flash, effort: low }
+      - { provider: deepseek-official, model: deepseek-flash, effort: high }
+      - { provider: deepseek-official, model: deepseek-flash, effort: max }
 ```
 
-`complexMarkers` / `parallelMarkers` / `failoverCodes` можно переопределить списками.
+`chain` можно переопределить; `complexMarkers` / `parallelMarkers` / `failoverCodes` — списками.
+Ручной выбор усилия в селекторе (`reasoningEffort`) перекрывает `effort` записей цепочки.
+Старые ключи `routes.cheap/deep/api` больше не используются; если `chain` не задан — берётся
+цепочка по умолчанию.
 
 ## Журнал / Log
 
 ```
-2026-12-04T12:40:01.123Z route=cheap deepseek-web/deepseek-chat chars=28 reason="короткий простой запрос"
-2026-12-04T12:41:12.004Z route=deep deepseek-web/deepseek-reasoner chars=812 reason="маркер сложности"
-2026-12-04T12:42:30.771Z FAILOVER deepseek-web/deepseek-chat -> deepseek-official/deepseek-flash code=AUTH
+2026-12-16T09:20:00.000Z route=simple deepseek-web/deepseek-chat@high -> ... chars=12 reason="короткий простой запрос"
+2026-12-16T09:20:01.000Z FAILOVER deepseek-web/deepseek-chat@high -> deepseek-web/deepseek-chat@max code=AUTH
+2026-12-16T09:20:02.000Z FAIL deepseek-web/deepseek-chat@max code=AUTH (запасного хода нет)
 ```
 
-Формат: `route=<маршрут> <провайдер/модель> chars=<длина> reason="<причина>"`, отказы —
-`FAILOVER <откуда> -> <куда> code=<код>`.
+Первая строка каждого запроса содержит всю цепочку с усилиями; `FAILOVER`/`FAIL` — переходы.
 
-## Ограничения / Limitations
+## Тест
 
-- Плагин виртуальный: в истории сессии запрос значится как `autorouter/auto`, фактический
-  маршрут виден только в журнале плагина.
-- Стриминг начинается после первого содержательного чанка: первые байты могут прийти чуть
-  позже, зато отказ можно переиграть без пустого ответа.
-- Failover срабатывает только пока не пришёл контент; обрыв посреди ответа не переигрывается.
-- Стоимость считает внешняя модель (`autorouter/auto`), поэтому внутренние счётчики токенов
-  приблизительны.
+```bash
+node --check /root/pkgs/dsh-autorouter/index.js
+node /root/pkgs/dsh-autorouter/test-failover.mjs   # 20 проверок, в конце mode file final
+```
 
-## Совместимость / Compatibility
+Тест работает со своим временным файлом режима (`DSH_AUTOROUTER_MODE_FILE`,
+`/tmp/dsh-autorouter-test-mode.json`) и боевой `/var/lib/dsh-autorouter/mode.json` не трогает.
 
-`engines.dsh: >=0.2.2-rc.1 <0.3.0-0`, Node.js ≥ 22.19. Проверено на DSH 0.2.2-rc.5.
+## Совместимость
+
+`engines.dsh: ^0.3.0-rc.2`, Node.js ≥ 22.19. Проверено на DSH 0.3.0-rc.2.
+
+## 0.3.1 (16.12.2026) — устойчивость и изоляция теста
+
+- При переключаемом отказе `deepseek-web` оставшиеся веб-записи цепочки в этом же запросе
+  пропускаются (раньше после `AUTH`/`QUOTA` делались ещё 3 заведомо неуспешных веб-вызова).
+- Путь файла режима переопределяется переменной `DSH_AUTOROUTER_MODE_FILE`; тест пишет только
+  во временный файл и не может оставить прод в `mode=api`.
+- Строка `start plugin dsh-autorouter <версия>` берёт версию из `package.json`.
+- Тест: 20 проверок, включая пропуск веб-записей после отказа.
+
+## 0.3.0 (16.12.2026) — приоритетная цепочка моделей
+
+- Новая логика: старт по ступени сложности (simple → chat high, complex → reasoner high,
+  large/parallel → reasoner max) + цепочка из 10 моделей/усилий (DeepSeek Web → GLM-5.3-Flash →
+  DeepSeek-V4.1-Flash), переход вниз по цепочке при переключаемом отказе; повторы одного
+  провайдера с разным усилием допускаются (как в списке приоритетов).
+- `mode=api` пишется только при переключаемом отказе `deepseek-web`; сбой `zai` /
+  `deepseek-official` и не-переключаемые коды режим не меняют.
+- В `mode=api` веб-модели исключаются, старт у `glm-5.3-flash` по усилию ступени.
+- Журнал: `route=<ступень> provider/model@effort -> ...`, `FAILOVER ...@effort -> ...`.
+- Тест обновлён под новую логику (20 проверок).
+
+## 0.2.0 (16.12.2026)
+
+- Цепочка target → fallback → api, `mode=api` только при отказе `deepseek-web`,
+  переигровка до первого содержательного чанка, failover в `finish`-ошибке.

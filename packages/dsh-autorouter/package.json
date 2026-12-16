@@ -1,7 +1,7 @@
 {
   "name": "dsh-autorouter",
-  "version": "0.1.0",
-  "description": "AutoRouter provider for DeepSeek Harness: picks the cheapest adequate model per request (prompt length, complexity, parallelism) and fails over from the free web route to the paid API route automatically.",
+  "version": "0.3.1",
+  "description": "AutoRouter provider for DeepSeek Harness: complexity-tiered start (simple → deepseek-chat high, complex → deepseek-reasoner high, large/parallel → deepseek-reasoner max) followed by an ordered priority chain and failover across DeepSeek Web, GLM-5.3-Flash and DeepSeek-V4.1-Flash.",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -24,7 +24,7 @@
   "license": "MIT",
   "engines": {
     "node": ">=22.19",
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+    "dsh": "^0.3.0-rc.2"
   },
   "dsh": {
     "bundle": {
