@@ -1,0 +1,56 @@
+PASS html lang = ru with browser locale en-US
+PASS main UI contains «Проекты»
+PASS main UI contains «Рабочие области»
+PASS main UI contains «Сессии»
+PASS main UI contains «Очистить»
+PASS main UI contains «Запустить новую сессию»
+PASS main UI contains «Показать действия»
+PASS no English sidebar headings
+PASS MCP panel contains «Выберите, какие серверы MCP включить для вашего агента.»
+PASS MCP panel contains «Серверы MCP ещё не добавлены.»
+PASS MCP panel contains «Добавить или изменить серверы»
+PASS MCP panel contains «Копировать инструкцию»
+PASS MCP panel contains «Уже используете mcp.json?»
+PASS MCP panel contains «Пример конфигурации»
+PASS MCP panel contains «Справочник по конфигурации MCP»
+PASS MCP panel contains «Обновить»
+PASS MCP panel has no «Choose which MCP servers»
+PASS MCP panel has no «Add or edit servers»
+PASS MCP panel has no «Copy instruction»
+PASS MCP panel has no «No MCP servers added here yet»
+PASS MCP panel has no «Configuration example»
+PASS MCP panel keeps technical names
+PASS duty session listed
+PASS chat UI contains «Начало сессии»
+PASS chat UI contains «Написать Pi»
+PASS chat UI contains «Прикрепить файлы»
+PASS chat UI contains «Навигация по чату»
+PASS chat UI contains «В начало»
+PASS chat UI contains «В конец»
+PASS chat UI contains «Слежение в реальном времени»
+PASS chat roles translated
+PASS action palette is Russian
+PASS MCP action is Russian
+PASS settings contains «Настройки PI WEB»
+PASS settings contains «Общие настройки»
+PASS settings contains «Язык и регион»
+PASS settings contains «Горячие клавиши»
+PASS settings contains «Плагины PI WEB»
+PASS settings contains «Значки файлов»
+PASS settings contains «Применяется только в этом браузере, независимо от цветовой темы.»
+PASS settings contains «Управляется переменной PI_WEB_DEFAULT_LOCALIZATION»
+PASS settings contains «Источник:»
+PASS settings has no «File icons»
+PASS settings has no «Controlled by»
+PASS settings has no «Reset saved override»
+PASS language list includes ru and selects it — {"value":"ru","disabled":true,"options":["английский (en)","русский (ru)"]}
+PASS language selector is locked by enforcement
+PASS language-russian plugin is listed and enabled
+PASS language-russian checkbox checked
+PASS plugins page contains «Плагины PI WEB»
+PASS plugins page contains «Обновить плагины»
+PASS plugins page contains «Включить плагин»
+PASS no browser console errors
+PASS no failed HTTP responses
+
+54/54 checks passed; screenshots: /opt/pi-agent/plugins/language-russian/assets
