@@ -232,6 +232,12 @@ install_one "$SRC/x1o-dsh-watch"    "$DEST_ROOT/usr/local/sbin/x1o-dsh-watch"  0
 say "2/10 Правила и скилл Pi / Pi rules and skill"
 install_one "$SRC/AGENTS.pi.md"      "$DEST_ROOT/root/.pi/agent/AGENTS.md"                        0644 doc
 install_one "$SRC/skill/SKILL.md"    "$DEST_ROOT/root/.pi/agent/skills/x1o-dsh-repair/SKILL.md"   0644 doc
+install_one "$SRC/skills/x1o-project-workflow/SKILL.md" \
+  "$DEST_ROOT/root/.pi/agent/skills/x1o-project-workflow/SKILL.md" 0644 doc
+install_one "$SRC/skills/x1o-mcp-services/SKILL.md" \
+  "$DEST_ROOT/root/.pi/agent/skills/x1o-mcp-services/SKILL.md" 0644 doc
+install_one "$SRC/skills/x1o-media-ocr-voice/SKILL.md" \
+  "$DEST_ROOT/root/.pi/agent/skills/x1o-media-ocr-voice/SKILL.md" 0644 doc
 install_one "$SRC/rules/43-pi-agent.md" "$DEST_ROOT/etc/x1o/rules/43-pi-agent.md"                 0644 doc
 
 say "3/10 Конфиги Pi и PI WEB (создаются, если отсутствуют) / configs (create only if missing)"
@@ -325,6 +331,13 @@ cat <<'DSH'
     Значения не печатать. После установки drop-in: systemctl daemon-reload; для sessiond
     drop-in применится при следующем старте (не перезапускать без нужды — он держит Pi-сессии);
     gateway pi-web-server можно перезапустить.
+  * MCP Pi (все 16 серверов: memory-hub, x1o, ocr, markitdown, archive, arxiv, github,
+    yandex, messengers, browser, playwright, wildberries, ozon, yandex_market, avito,
+    aliexpress): если /root/.pi/agent/mcp.json уже существует, install.sh его НЕ перезаписывает.
+    Добавьте серверы из src/mcp.example.json вручную (или замените файл, сделав бэкап), затем
+    `pi mcp list` (должно быть 16 connected) и новый сеанс/`/reload`. Бэкап текущего конфига:
+      cp -a /root/.pi/agent/mcp.json /root/x1o/backups/mcp.json.pre-allmcp-$(date +%Y%m%d-%H%M%S)
+    В новом профиле (mcp.json отсутствует) файл создаётся из src/mcp.example.json.
   * Русификация PI WEB: в существующем /root/.config/pi-web/config.json должны быть
     defaultLocalization {ru, ru-RU, Europe/Moscow, h23} и plugins.language-russian.enabled=true
     (см. src/pi-web-config.example.json; скрипт не перезаписывает существующий config без
@@ -348,6 +361,7 @@ cat <<'VERIFY'
   curl -s http://127.0.0.1:8504/api/pi-web/health
   agent-link health
   agent-link health --json                  # runtime_version / bridge_tested_version / version_matches
+  pi mcp list                               # 16 MCP connected (memory-hub + 15 DSH MCP)
   which pi && pi --version                  # /usr/local/bin/pi → pi-agent-run
   systemctl show pi-web-sessiond pi-web-server -p EnvironmentFiles   # /run/x1o/secrets.env
   /usr/local/bin/pi-agent-run /usr/bin/pi mcp list

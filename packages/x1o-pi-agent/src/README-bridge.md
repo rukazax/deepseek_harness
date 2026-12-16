@@ -363,3 +363,37 @@ DSH — `session-c13ba35b-267f-4996-85c5-f458c251fdab` (пробы, PONG4) и
   `GITHUB_PERSONAL_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`, `ZAI_API_KEY`, `ZAI_CODING_KEY`,
   `CC_DASH_PASSWORD`, `DOC_DB_PASS`, `DOC_ADMIN_PASS`). KeePass (`kdbx`) тоже доступен. Значения
   не печатать; проверено: дежурная сессия, новый PI WEB-сеанс, headless CLI `pi`.
+
+## Дополнения 16.12.2026 (Pi = механизм проектов, доска/Jev, все MCP и медиа-сервисы)
+
+- **Pi использует механизм DSH по умолчанию:** проекты `/ai/projects` (инструкции в `<path>/AGENTS.md`
+  между маркерами; Pi читает `AGENTS.md` из cwd), постановка 4 пункта, микроплан
+  (`ah-x1o-plan-approval`), свежий ревьюер, `board add/doing/done` + `artefact add`, решения только
+  через `decide` (Jev §23, `--state-file /var/lib/dsh-system/decisions-state/T-xxxx-<тема>.json`,
+  `mode=reuse`, `needs_human` → спросить владельца), `cache find/hit`, `kb`/`books`/`encyclopedia`/
+  `memory_save`/`memory_graph`, `route`/`memory_goal`/`dshsys goal/report`, отчёт §35 + §37,
+  длинные выводы в файл (§42), `x1o-note`, `x1o-study-lock`/`x1o-resume`. Скиллы Pi:
+  `/root/.pi/agent/skills/x1o-project-workflow/SKILL.md`, `x1o-mcp-services/SKILL.md`,
+  `x1o-media-ocr-voice/SKILL.md`; AGENTS обновлён (разделы «Все MCP и сервисы», «Проекты и ведение работ»).
+- **Все MCP — в Pi по умолчанию:** `/root/.pi/agent/mcp.json` — **16 серверов, 350 инструментов**
+  (все connected): `memory-hub` (5), `x1o` (17), `ocr` (8), `markitdown` (1), `archive` (7) — direct;
+  `messengers`, `yandex`, `github`, `browser`, `arxiv` — deferred + ключевые read/voice/nav direct;
+  `playwright`, `wildberries`, `ozon`, `yandex_market`, `avito`, `aliexpress` — deferred.
+  `tool_search` ищет по англоязычным описаниям/именам (`ocr image`, `archive extract`,
+  `wildberries wb_search`, `github issues`); разово — `mcp2cli`. Бэкапы — `mcp.json.pre-allmcp-*`,
+  `…pre-hybrid-*`. DSH-серверы (15) + memory-hub; `aps` не настроен. Экспозиция — hybrid по Jev
+  D-0074 (`needs_human`, 0.61 < 0.70; подтвердить у владельца); D-0076 `local_ocr` 0.77 (правило §28;
+  D-0075 `no` — без контекста §28, не применяется); `board comment T-0049`.
+- **Сервисы:** OCR — только локально (`ocr` MCP / `x1o-ocr`, §28); видео/аудио — `video-note`
+  (GigaAM ru / whisper; транскрипт — вход, дальше разбор); голос — `messengers` `transcribe_voice`/
+  `voice_from_chat` (STT) + `send_voice` (piper TTS); документы — `markitdown`/`books`; архивы —
+  `archive` (RAR только чтение); почта/Диск — `yandex`; мессенджеры — `messengers`; браузер —
+  `browser` (видимый Chrome :98) / `playwright` (headless); GitHub — `github`; маркетплейсы —
+  `wildberries`/`ozon`/`yandex_market`/`avito`/`aliexpress`; статьи — `arxiv`.
+- **Проверено:** `pi mcp list` 16/16; Pi headless: OCR `photo2.png` (`quality.ok`, 224 символа),
+  `video-note` + `transcribe_voice` (`selftest.ogg`, GigaAM, одинаковый текст), `markitdown`,
+  `archive_formats` (`rar=true`), `github get_me` (`rukazax`), `yandex mail_folders` (11 папок),
+  `messengers_status`; `cache find`, `board show/comment T-0049`, `decide` (D-0075/D-0076);
+  Pi видит скиллы `x1o-project-workflow`/`x1o-mcp-services`/`x1o-media-ocr-voice` и проект ECONA ABX
+  (в `/var/www/drupal`). `pi-web-sessiond` перезапущен 17:55 (сессии возобновляются; дежурная
+  `01a27ee7-9f13-7052-b40d-cce92d1e2d18` подтвердила новые скиллы/MCP/AGENTS); DSH PID 272619 не менялся.

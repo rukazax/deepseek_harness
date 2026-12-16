@@ -24,6 +24,149 @@
         "TMPDIR": "/var/tmp"
       },
       "description": "Мост x1o: сессии DSH/Pi, память и граф LightRAG, kb, книги, энциклопедия, кэш, доска, диагностика/ремонт DSH"
+    },
+    "ocr": {
+      "command": "/usr/local/bin/ocr-mcp",
+      "exposure": "direct",
+      "timeout": 3600,
+      "description": "Локальное распознавание текста (без облака и токенов): сканы, фото, PDF/DJVU, рукописи; tesseract 5.5 + TrOCR. Инструменты: ocr_status, ocr_detect, ocr_image, ocr_pdf, ocr_djvu, ocr_file, ocr_handwriting, ocr_to_library. Правило §28, CLI x1o-ocr."
+    },
+    "markitdown": {
+      "command": "/opt/extract/bin/markitdown-mcp",
+      "exposure": "direct",
+      "timeout": 120,
+      "description": "Конвертация документов и URL в Markdown: PDF, DOCX, PPTX, XLSX, HTML, изображения (MarkItDown). Для чтения документов и таблиц; тяжёлые сканы — OCR."
+    },
+    "archive": {
+      "command": "/usr/local/bin/archive-mcp",
+      "exposure": "direct",
+      "timeout": 1800,
+      "description": "Архивы 7-Zip/zip/tar/gzip/bzip2/xz; RAR/RAR5 только чтение; пароли из KeePass (никогда не печатать); распаковка в /var/lib/archive-mcp/extract/. Правило §24; CLI archive-mcp."
+    },
+    "arxiv": {
+      "command": "/opt/arxiv/bin/arxiv-mcp-server",
+      "exposure": "deferred",
+      "timeout": 120,
+      "description": "arXiv: поиск статей, abstract, PDF, LaTeX; для исследований и литературы (см. books/kb).",
+      "toolExposure": {
+        "search_papers": "direct",
+        "get_abstract": "direct",
+        "download_paper": "direct",
+        "read_paper": "direct"
+      }
+    },
+    "github": {
+      "command": "/root/.dsh/bin/github-mcp-server",
+      "args": [
+        "stdio"
+      ],
+      "exposure": "deferred",
+      "timeout": 180,
+      "description": "GitHub (PAT x1o-vps-write из env): репозитории, файлы, issues, PR, code search, actions, notifications; правило §16/§40. Для публикации — только свои пути, без секретов и force-push.",
+      "toolExposure": {
+        "get_me": "direct",
+        "search_code": "direct",
+        "get_file_contents": "direct",
+        "list_issues": "direct",
+        "list_pull_requests": "direct",
+        "search_repositories": "direct"
+      }
+    },
+    "yandex": {
+      "command": "/usr/bin/python3",
+      "args": [
+        "/opt/yandex-mcp/server.py"
+      ],
+      "exposure": "deferred",
+      "timeout": 120,
+      "description": "Яндекс 360: Почта amn.control.info@yandex.ru (IMAP: folders/list/read/search), Яндекс.Диск (WebDAV/public links), Заметки; пароли из KeePass. Для писем/ссылок проекта — правило links-video.",
+      "toolExposure": {
+        "mail_folders": "direct",
+        "mail_list": "direct",
+        "mail_read": "direct",
+        "mail_search": "direct",
+        "disk_list": "direct",
+        "disk_public_list": "direct",
+        "disk_public_download": "direct"
+      }
+    },
+    "messengers": {
+      "command": "/usr/local/bin/messengers-mcp",
+      "exposure": "deferred",
+      "timeout": 180,
+      "description": "Мессенджеры владельца (Telegram/WhatsApp/MAX Web через Chrome CDP 9225): chats/messages/open_chat/send_text/send_file/unread_digest; голос: send_voice (piper TTS), transcribe_voice (GigaAM ru / whisper), voice_from_chat. Правило §34.",
+      "toolExposure": {
+        "messengers_status": "direct",
+        "chats": "direct",
+        "messages": "direct",
+        "unread_digest": "direct",
+        "transcribe_voice": "direct",
+        "voice_from_chat": "direct"
+      }
+    },
+    "browser": {
+      "command": "/usr/bin/playwright-mcp",
+      "args": [
+        "--cdp-endpoint",
+        "http://127.0.0.1:9225",
+        "--no-sandbox"
+      ],
+      "exposure": "deferred",
+      "timeout": 120,
+      "description": "Видимый браузер VPS (экран :98, Chrome CDP 9225): навигация, клики, ввод, скриншоты, чтение страниц; для входа/авторизации владельца и работы с web-кабинетами (правила §16, §29, §30).",
+      "toolExposure": {
+        "browser_navigate": "direct",
+        "browser_snapshot": "direct",
+        "browser_click": "direct",
+        "browser_type": "direct",
+        "browser_take_screenshot": "direct",
+        "browser_tabs": "direct",
+        "browser_wait_for": "direct",
+        "browser_evaluate": "direct"
+      }
+    },
+    "playwright": {
+      "command": "/usr/bin/playwright-mcp",
+      "args": [
+        "--headless",
+        "--isolated",
+        "--browser",
+        "chrome",
+        "--no-sandbox"
+      ],
+      "exposure": "deferred",
+      "timeout": 180,
+      "description": "Headless Chromium (Playwright): JS-сайты, скрейпинг, скриншоты, автозаполнение, проверка вёрстки; изолированный профиль. Для видимого браузера — server browser."
+    },
+    "wildberries": {
+      "command": "/usr/local/bin/wb-mcp",
+      "exposure": "deferred",
+      "timeout": 180,
+      "description": "Wildberries: wb_search/wb_card/wb_reviews/wb_compare/wb_analyze/wb_lk/wb_orders/...; ссылка → nm из /catalog/<nm>/; WB только через РФ-канал; правило §21."
+    },
+    "ozon": {
+      "command": "/usr/local/bin/ozon-mcp",
+      "exposure": "deferred",
+      "timeout": 180,
+      "description": "Ozon Seller API + публичный поиск: operations/operation/call, public_search/public_products, ozon_lk/orders/compare/analyze; без ключей call честно скажет «нет ключей»; правило §22."
+    },
+    "yandex_market": {
+      "command": "/usr/local/bin/ym-mcp",
+      "exposure": "deferred",
+      "timeout": 180,
+      "description": "Яндекс Маркет: operations/operation/call, публичный поиск, карточки/отзывы, сравнение/анализ, кабинет; правило §22."
+    },
+    "avito": {
+      "command": "/usr/local/bin/avito-mcp",
+      "exposure": "deferred",
+      "timeout": 180,
+      "description": "Авито: operations/operation/call, публичный поиск (может блокировать IP ДЦ), карточки/отзывы, анализ; правило §22."
+    },
+    "aliexpress": {
+      "command": "/usr/local/bin/aliexpress-mcp",
+      "exposure": "deferred",
+      "timeout": 180,
+      "description": "AliExpress: публичный SSR-поиск public_products/public_search (60/стр, EUR), карточка/отзывы, API operations/operation/call (без ключей честно «нет ключей»); правило §22."
     }
   }
 }

@@ -106,6 +106,58 @@ nginx -t; curl -sk --resolve x1o.ru:443:127.0.0.1 -o /dev/null -w '%{http_code}\
 302 на `/_auth/login?next=/pi/`, upstream 200, чужой Host → 403). Живой E2E ремонта — изолированный
 DSH; боевой рестарт production — по отдельному окну.
 
+
+## 7. Механизм проектов, доска/Jev, все MCP и медиа-сервисы (16.12.2026, указание владельца)
+
+Pi обязан **по умолчанию** использовать тот же механизм ведения проектов/работ, что и DSH, и все
+доступные MCP/сервисы. Рабочие инструкции Pi (загружаются как скиллы):
+`/root/.pi/agent/skills/x1o-project-workflow/SKILL.md`,
+`/root/.pi/agent/skills/x1o-mcp-services/SKILL.md`,
+`/root/.pi/agent/skills/x1o-media-ocr-voice/SKILL.md`; дополнены `/root/.pi/agent/AGENTS.md`
+(разделы «Все MCP и сервисы», «Проекты и ведение работ», «Рабочий цикл»).
+
+- **Проекты и ведение работ:** проекты — `/ai/projects`; инструкции проекта перекрывают глобальные
+  и пишутся блоком в `<path>/AGENTS.md` между `<!-- x1o-project:BEGIN -->`/`END` (блок не править
+  вручную); Pi читает `AGENTS.md` из рабочего каталога (проверено в `/var/www/drupal` → ECONA ABX).
+  Цикл: постановка 4 пункта (что/зачем/ограничения/готово) → новая идея = исследование, доработка =
+  микроплан (`ah-x1o-plan-approval`) → свежий ревьюер → `board add` → `doing` → `artefact` →
+  `done`; автономные решения — **только** `decide` (Jev §23, `--state-file
+  /var/lib/dsh-system/decisions-state/T-xxxx-<тема>.json`, `mode=reuse` при повторе,
+  `needs_human` = спросить владельца и не блокировать задачу); `cache find/hit` перед работой;
+  `route`, `memory_goal`, `dshsys goal/report`; `kb`/`books`/`encyclopedia`/`memory_save`/`memory_graph`
+  (единая память §45); отчёт §35 + §37 после исследования; длинные выводы в файл (§42);
+  `x1o-note` при изменениях; тяжёлое — `x1o-study-lock`/`x1o-resume`. Данные `/var/lib/dsh-system/*.jsonl`
+  — только через CLI.
+- **Все MCP:** `/root/.pi/agent/mcp.json` — **16 серверов, все connected** (`pi mcp list`):
+  `memory-hub` (5), `x1o` (17), `ocr` (8), `markitdown` (1), `archive` (7) — `direct`;
+  `messengers`, `yandex`, `github`, `browser`, `arxiv` — `deferred` + ключевые read/voice/nav-инструменты
+  `direct`; `playwright`, `wildberries`, `ozon`, `yandex_market`, `avito`, `aliexpress` — `deferred`.
+  Это все MCP-серверы DSH (15) + `memory-hub`; пример `aps` не настроен (сервис отключён).
+  **`tool_search` обязателен**, прежде чем говорить «инструмента нет»; запрос лучше по-английски/
+  техническими словами или именем инструмента (`ocr image`, `archive extract`, `wildberries wb_search`,
+  `github issues`, `messengers status`); русская фраза может не найтись. Разово — `mcp2cli`.
+  MCP-серверы Pi наследуют все секреты окружения; секреты не печатать.
+  Экспозиция — **hybrid** по Jev D-0074 (`needs_human`, hybrid 0.61 < 0.70; выбран hybrid, подтвердить
+  у владельца); D-0076 `local_ocr` 0.77 (правило §28; D-0075 `no` был задан без контекста §28 — не применяется).
+- **Текст/видео/голос:** OCR — только локально (`ocr` MCP / `x1o-ocr`, §28; tesseract/poppler/djvulibre/
+  TrOCR; проверять `quality.ok`; никакого «зрения» за токены); видео/аудио — всегда `video-note`
+  (GigaAM ru / whisper; транскрипт — вход, дальше разбор; `/var/lib/video-notes` не чистить);
+  голос — `messengers` `transcribe_voice`/`voice_from_chat` (STT) и `send_voice` (piper TTS);
+  документы — `markitdown`/`books`/`x1o-ocr library`; архивы — `archive` (RAR только чтение, §24);
+  ссылки из переписок — исходные данные (`rules-links-video.md`).
+- **Проверено 16.12.2026:** `pi mcp list` — 16/16 connected (350 tools); Pi headless: `tool_search`
+  → `ocr_status`/`ocr_image` (photo2.png: quality.ok, 224 символа), `video-note` + `transcribe_voice`
+  (selftest.ogg, GigaAM, одинаковый текст), `markitdown`, `archive_formats` (rar=true),
+  `github get_me` (rukazax), `yandex mail_folders` (11 папок), `messengers_status`; `cache find`,
+  `board show/comment T-0049`, `decide` (D-0075/D-0076), `tool_search` Wildberries/GitHub; Pi видит
+  скиллы `x1o-project-workflow`/`x1o-mcp-services`/`x1o-media-ocr-voice` и проект ECONA ABX.
+  `pi-web-sessiond` перезапущен 16.12 17:55 (сессии возобновляются; дежурная
+  `01a27ee7-9f13-7052-b40d-cce92d1e2d18` подтвердила новые скиллы/MCP/AGENTS); `dsh` PID 272619 не менялся.
+- **Ограничения:** `messengers`: Telegram залогинен, WhatsApp/MAX могут быть `logged:false`; `yandex` —
+  чтение/диагностика почты, отправки письма нет; `github` — свои пути/без секретов/force-push;
+  `tool_search` индексирует англоязычные описания; `playwright`/`browser` — разные профили (headless
+  vs видимый Chrome :98); `video-note` без диаризации; рукописный OCR ниже по точности.
+
 _Изменения 16.12.2026: установка Pi/PI WEB, nginx `/pi/`, systemd, MCP `x1o` и `memory-hub`,
 bridge `agent-link`, x1o-dsh-ops/watch, кнопка дашборда, skill, AGENTS Pi. Подробности — runbook 12pi._
 

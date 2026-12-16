@@ -24,7 +24,7 @@ nginx-сниппет, плагин русификации PI WEB `language-russi
 | Слой | Что даёт |
 |---|---|
 | 🧭 **Pi + PI WEB** | Второй автономный агент на сервере: CLI `pi`, веб-интерфейс `https://x1o.ru/pi/` (проекты, сессии, терминал), свои сессии в `/root/.pi/agent/sessions/`. Не зависит от DSH. |
-| 🧠 **Память и знания** | Те же MCP-серверы, что у DSH: `memory-hub` (`ctxdb.sqlite`: поиск по чатам/задачам/фактам) и `x1o` (LightRAG-граф, стиль, анализ, `kb`, `books`, `encyclopedia`, `cache`, `board`, поиск по транскриптам). |
+| 🧠 **Память и знания** | Те же MCP-серверы, что у DSH — **все 16**: `memory-hub` (`ctxdb.sqlite`), `x1o` (LightRAG-граф, стиль, `kb`, `books`, `encyclopedia`, `cache`, `board`, транскрипты), `ocr`, `markitdown`, `archive`, `arxiv`, `github`, `yandex`, `messengers`, `browser`, `playwright`, `wildberries`, `ozon`, `yandex_market`, `avito`, `aliexpress`; плюс механизм проектов/доски/Jev и сервисы OCR/видео/голоса. |
 | 🔁 **Связь DSH ↔ Pi** | `agent-link` и инструменты `mcp__x1o__agent_list/send/result`: список сессий, отправка с ожиданием ответа, псевдонимы `dsh:last`/`pi:last`, новая Pi-сессия `pi:new`, поиск по транскриптам. |
 | 🛠 **Ремонт DSH** | `x1o-dsh-ops` — allowlist-действия (`status`, `diagnose`, `logs`, `restart`, `guard`, `profile-fix`, `repair`); `x1o-dsh-watch` — сторож каждые 2 минуты с лимитами, Telegram-алертами и headless-Pi на крайний случай. |
 | 🧰 **Пакет DSH** | `cordis.patch.yml` с одной строкой `mcp-x1o` — после применения в DSH появляются 17 инструментов `mcp__x1o__*` (HMR, без перезапуска ядра). |
@@ -166,7 +166,8 @@ nginx -t
 Ручная установка — просто разложить файлы из `src/` по путям из таблицы «Состав, порты, пути»:
 скрипты `755`, конфиги/документы `644`; в nginx добавить в server-блок `x1o.ru`
 `include /etc/nginx/snippets/pi-location.conf;` (после `dsh-location.conf`), проверить
-`nginx -t`; в Pi `mcp.json` — `memory-hub` и `x1o` (см. `src/mcp.example.json`).
+`nginx -t`; в Pi `mcp.json` — **16 MCP-серверов** (см. `src/mcp.example.json`; существующий
+`mcp.json` install.sh не перезаписывает — добавьте серверы вручную с бэкапом, затем `pi mcp list`).
 Плагин: `cp -a src/plugins/language-russian /opt/pi-agent/plugins/` + симлинк
 `ln -s /opt/pi-agent/plugins/language-russian /root/.pi-web/plugins/language-russian`;
 drop-in `src/systemd/pi-web-server.service.d/10-ru-locale.conf` →
@@ -190,9 +191,51 @@ drop-in `src/systemd/pi-web-server.service.d/10-ru-locale.conf` →
 `--provider/--model` в CLI. Для ремонта DSH Pi использует API-провайдеры и работает, даже когда
 DSH лежит.
 
+### Проекты, доска, Jev, все MCP и медиа-сервисы (16.12.2026)
+
+Pi использует **тот же механизм ведения проектов, что DSH**, и **все 16 MCP-серверов/сервисы**
+по умолчанию (указание владельца 16.12.2026):
+
+- **Проекты:** `/ai/projects`; инструкции проекта пишутся блоком в `<path>/AGENTS.md` между
+  `<!-- x1o-project:BEGIN -->`/`END` и перекрывают глобальные; Pi читает `AGENTS.md` из cwd
+  (проверено: `/var/www/drupal` → ECONA ABX). Цикл: постановка 4 пункта → исследование (новая идея)
+  или микроплан `ah-x1o-plan-approval` (доработка) → свежий ревьюер → `board add`/`doing`/`done` +
+  `artefact add` → автономные решения **только** `decide` (Jev §23, `--state-file
+  /var/lib/dsh-system/decisions-state/T-xxxx-<тема>.json`, `mode=reuse` при повторе, `needs_human` =
+  спросить владельца) → `cache find/hit` → `kb`/`books`/`encyclopedia`/`memory_save`/`memory_graph`
+  (единая память §45) → `route`/`memory_goal`/`dshsys goal/report` → отчёт §35 + §37 → `x1o-note`;
+  длинные выводы в файл (§42); тяжёлое — `x1o-study-lock`/`x1o-resume`. Данные
+  `/var/lib/dsh-system/*.jsonl` — только через CLI. Инструкции Pi: скиллы
+  `/root/.pi/agent/skills/x1o-project-workflow`, `x1o-mcp-services`, `x1o-media-ocr-voice`.
+- **MCP (16 серверов, 350 инструментов, `pi mcp list` — все connected):** `memory-hub` (5),
+  `x1o` (17), `ocr` (8), `markitdown` (1), `archive` (7) — direct; `messengers`, `yandex`, `github`,
+  `browser`, `arxiv` — deferred + ключевые read/voice/nav-инструменты direct; `playwright`,
+  `wildberries`, `ozon`, `yandex_market`, `avito`, `aliexpress` — deferred через `tool_search`.
+  Это все MCP DSH (15) + `memory-hub`; пример `aps` не настроен (сервис отключён). `tool_search`
+  ищет по англоязычным описаниям/именам (`ocr image`, `archive extract`, `wildberries wb_search`,
+  `github issues`); русская фраза может не найтись — повторить иначе или `pi mcp list`; разово —
+  `mcp2cli`. Экспозиция — **hybrid** по Jev D-0074 (`needs_human`, 0.61 < 0.70; подтвердить у
+  владельца); D-0076 `local_ocr` 0.77 (правило §28; D-0075 `no` — без контекста §28, не применяется).
+- **Текст/видео/голос:** OCR — только локально (`ocr` MCP / `x1o-ocr`: tesseract 5.5, poppler,
+  djvulibre, TrOCR; `quality.ok`; без «зрения» за токены, §28); видео/аудио — всегда `video-note`
+  (GigaAM ru / whisper; транскрипт — вход, дальше разбор; `/var/lib/video-notes` не чистить);
+  голос — `messengers` `transcribe_voice`/`voice_from_chat` (STT) и `send_voice` (piper TTS);
+  документы — `markitdown`/`books`; архивы — `archive` (RAR только чтение, §24); почта/Диск — `yandex`;
+  мессенджеры — `messengers`; браузер — `browser` (видимый Chrome :98) / `playwright` (headless);
+  GitHub — `github`; маркетплейсы — `wildberries`/`ozon`/`yandex_market`/`avito`/`aliexpress`;
+  статьи — `arxiv`; прочее — `x1o-share`, `phone`, `x1o-auth`/`kdbx`/`x1o-2fa`, `dsh-session-prompt`,
+  `x1o-dsh-ops`/`x1o-dsh-watch`, `x1o-study-lock`, `x1o-resume`, `x1o-note`, `x1o-runbook`.
+- **Проверено:** `pi mcp list` — 16/16 connected; Pi headless: OCR `photo2.png` (`quality.ok`, 224
+  символа), `video-note` + `transcribe_voice` (`selftest.ogg`, GigaAM, одинаковый текст), `markitdown`,
+  `archive_formats` (`rar=true`, 9 контейнеров), `github get_me` (`rukazax`), `yandex mail_folders`
+  (11 папок), `messengers_status`; `cache find`, `board show/comment T-0049`, `decide` (D-0075/D-0076),
+  `tool_search` (Wildberries/GitHub); Pi видит 5 скиллов `x1o-*` и проект ECONA ABX;
+  `pi-web-sessiond` перезапущен 17:55 (сессии возобновляются; дежурная
+  `01a27ee7-9f13-7052-b40d-cce92d1e2d18` подтвердила новые скиллы/MCP/AGENTS); DSH PID 272619 не менялся.
+
 ### Память и знания
 
-`/root/.pi/agent/mcp.json` подключает два MCP-сервера (direct exposure):
+`/root/.pi/agent/mcp.json` подключает **16 MCP-серверов** (см. выше; `memory-hub` и `x1o` — direct):
 
 | Сервер | Инструменты |
 |---|---|
@@ -423,8 +466,15 @@ printf '…' | agent-link send --to pi:last --text - --wait
 - `install.sh` 1.0.1 на живой системе не запускался; проверены `bash -n` и песочница `/tmp`.
 - E2E-стенд — минимальный профиль `e2e`, не production `web` с 19 плагинами.
 - Ветка `pendingInput` реализована, но вживую не провоцировалась.
-- Мутирующие CLI (`kb add/supersede`, `books add`, `cache hit`, `board add/comment/move`) на
-  реальных данных не запускались; read-only-вызовы через MCP прошли.
+- `board add/comment/move` (T-0049) и `decide` (D-0074…D-0076) на реальных данных проверены;
+  `kb add/supersede`, `books add`, `cache hit` — нет (read-only-вызовы через MCP прошли).
+- `tool_search` индексирует англоязычные описания/имена: русская фраза может не найтись (повторять
+  по-английски/именем); `messengers` — Telegram залогинен, WhatsApp/MAX могут быть `logged:false`;
+  `yandex` — чтение/диагностика почты (отправки письма нет); `playwright` (headless) и `browser`
+  (видимый Chrome :98) — разные профили; `video-note` без диаризации; рукописный OCR ниже по точности.
+- Jev D-0074 (`hybrid` для экспозиции MCP) вернул `needs_human` (0.61 < 0.70): выбран hybrid,
+  вопрос вынесен владельцу; D-0075 (`no` про OCR) был задан без контекста §28 и не применяется
+  (D-0076 `local_ocr`, 0.77).
 - `memory_saved delete` не удалял реальный факт (проверены список, резолв id, ошибка без id).
 - Вход в `/pi/` через парольный шлюз в браузере — за владельцем; 302 на `/_auth/login?next=/pi/`
   и 403 на чужой Host проверены.
@@ -479,7 +529,7 @@ warning'ов; `x1o-core-integrity.sh check` — «ядро не изменено
 
 ```
 packages/x1o-pi-agent/
-├── package.json              # @local/x1o-pi-agent 1.0.2, dsh.bundle.patch
+├── package.json              # @local/x1o-pi-agent 1.0.3, dsh.bundle.patch
 ├── cordis.patch.yml          # строка mcp-x1o (MCP-сервер x1o для DSH)
 ├── install.sh                # идемпотентный установщик (dry-run по умолчанию)
 ├── README.md, CHANGELOG.md, LICENSE
@@ -495,9 +545,10 @@ packages/x1o-pi-agent/
     ├── APPEND_SYSTEM.md      # язык ответов Pi → /root/.pi/agent/APPEND_SYSTEM.md
     ├── rules/43-pi-agent.md  # правило для агентов → /etc/x1o/rules/
     ├── skill/SKILL.md        # скилл x1o-dsh-repair
+    ├── skills/               # x1o-project-workflow, x1o-mcp-services, x1o-media-ocr-voice
     ├── systemd/              # юниты + pi-web-*.service.d/{10-ru-locale,20-kdbx-secrets}.conf
     ├── nginx/pi-location.conf
-    ├── pi-web-config.example.json, pi-settings.example.json, mcp.example.json
+    ├── pi-web-config.example.json, pi-settings.example.json, mcp.example.json (16 MCP)
     ├── PLUGIN_API_MIGRATION.md # план перехода на плагинный API PI WEB
     ├── runbook-12pi.md       # исходник секции 12pi (генератор /root/gen_runbook.py)
     ├── README-bridge.md      # подробный README моста → /opt/pi-agent/README.md
@@ -547,7 +598,7 @@ server (17 tools); everything else is installed by `install.sh` or manually.
 | Layer | What it gives you |
 |---|---|
 | 🧭 **Pi + PI WEB** | A second autonomous agent on the server: `pi` CLI, web UI at `https://x1o.ru/pi/` (projects, sessions, terminal), its own sessions under `/root/.pi/agent/sessions/`. Independent of DSH. |
-| 🧠 **Memory & knowledge** | The same MCP servers DSH uses: `memory-hub` (`ctxdb.sqlite`: chat/task/fact search) and `x1o` (LightRAG graph, style, analysis, `kb`, `books`, `encyclopedia`, `cache`, `board`, transcript search). |
+| 🧠 **Memory & knowledge** | The same MCP servers DSH uses — **all 16**: `memory-hub` (`ctxdb.sqlite`), `x1o` (LightRAG graph, style, `kb`, `books`, `encyclopedia`, `cache`, `board`, transcripts), `ocr`, `markitdown`, `archive`, `arxiv`, `github`, `yandex`, `messengers`, `browser`, `playwright`, `wildberries`, `ozon`, `yandex_market`, `avito`, `aliexpress`; plus the project/board/Jev workflow and OCR/video/voice services. |
 | 🔁 **DSH ↔ Pi link** | `agent-link` and `mcp__x1o__agent_list/send/result`: list sessions, send with wait, `dsh:last`/`pi:last` aliases, new Pi session `pi:new`, transcript search. |
 | 🛠 **DSH repair** | `x1o-dsh-ops` — allowlisted actions (`status`, `diagnose`, `logs`, `restart`, `guard`, `profile-fix`, `repair`); `x1o-dsh-watch` — a 2-minute watchdog with rate limits, Telegram alerts and headless Pi as the last resort. |
 | 🧰 **DSH bundle** | `cordis.patch.yml` with a single `mcp-x1o` row — after applying, DSH gets 17 `mcp__x1o__*` tools (hot reload, no core restart). |
@@ -686,8 +737,9 @@ What `install.sh` does (idempotent; a second run does not break the system):
 
 Manual install: copy files from `src/` to the paths in the table above (scripts `755`,
 configs/docs `644`); add `include /etc/nginx/snippets/pi-location.conf;` inside the `x1o.ru`
-server block (after `dsh-location.conf`), run `nginx -t`; add `memory-hub` and `x1o` to Pi's
-`mcp.json` (see `src/mcp.example.json`). Plugin: `cp -a src/plugins/language-russian
+server block (after `dsh-location.conf`), run `nginx -t`; add **16 MCP servers** to Pi's
+`mcp.json` (see `src/mcp.example.json`; install.sh keeps an existing `mcp.json` — merge manually
+with a backup, then run `pi mcp list`). Plugin: `cp -a src/plugins/language-russian
 /opt/pi-agent/plugins/` + symlink `ln -s /opt/pi-agent/plugins/language-russian
 /root/.pi-web/plugins/language-russian`; drop-in `src/systemd/pi-web-server.service.d/10-ru-locale.conf`
 → `/etc/systemd/system/pi-web-server.service.d/`; E2E: `src/e2e/*` → `/opt/pi-agent/e2e/`,
@@ -709,9 +761,52 @@ What is **not** wired and why:
 If one API provider is unavailable, switch the model: `/model` in `/pi/` or `--provider/--model`
 in the CLI. For DSH repair Pi uses API providers and works even when DSH is down.
 
+### Projects, board, Jev, all MCP and media services (16.12.2026)
+
+Pi follows **the same project workflow as DSH** and has **all 16 MCP servers/services** available
+by default (owner's instruction, 16.12.2026):
+
+- **Projects:** `/ai/projects`; project instructions are injected into `<path>/AGENTS.md` between
+  `<!-- x1o-project:BEGIN -->`/`END` and override the global ones; Pi reads `AGENTS.md` from its
+  cwd (verified: `/var/www/drupal` → ECONA ABX). Cycle: 4-point brief → research (new idea) or
+  micro-plan `ah-x1o-plan-approval` (change) → fresh reviewer → `board add`/`doing`/`done` +
+  `artefact add` → autonomous choices **only via** `decide` (Jev §23, `--state-file
+  /var/lib/dsh-system/decisions-state/T-xxxx-<topic>.json`, `mode=reuse` on repeat, `needs_human` =
+  ask the owner) → `cache find/hit` → `kb`/`books`/`encyclopedia`/`memory_save`/`memory_graph`
+  (shared memory §45) → `route`/`memory_goal`/`dshsys goal/report` → report §35 + §37 → `x1o-note`;
+  long outputs to a file (§42); heavy jobs — `x1o-study-lock`/`x1o-resume`. Data in
+  `/var/lib/dsh-system/*.jsonl` is changed via CLI only. Pi instructions: skills
+  `/root/.pi/agent/skills/x1o-project-workflow`, `x1o-mcp-services`, `x1o-media-ocr-voice`.
+- **MCP (16 servers, 350 tools, `pi mcp list` — all connected):** `memory-hub` (5), `x1o` (17),
+  `ocr` (8), `markitdown` (1), `archive` (7) — direct; `messengers`, `yandex`, `github`, `browser`,
+  `arxiv` — deferred + key read/voice/nav tools direct; `playwright`, `wildberries`, `ozon`,
+  `yandex_market`, `avito`, `aliexpress` — deferred via `tool_search`. These are all DSH MCPs (15)
+  + `memory-hub`; the `aps` example is not configured (service disabled). `tool_search` indexes
+  English descriptions/names (`ocr image`, `archive extract`, `wildberries wb_search`,
+  `github issues`); a Russian query may miss — retry in English/by tool name or use `pi mcp list`;
+  one-off calls via `mcp2cli`. Exposure — **hybrid** per Jev D-0074 (`needs_human`, 0.61 < 0.70;
+  ask the owner to confirm); D-0076 `local_ocr` 0.77 (rule §28; D-0075 `no` lacked §28 context and
+  is not applied).
+- **Text/video/voice:** OCR — local only (`ocr` MCP / `x1o-ocr`: tesseract 5.5, poppler, djvulibre,
+  TrOCR; `quality.ok`; no vision-for-tokens, §28); video/audio — always `video-note` (GigaAM ru /
+  whisper; transcript is input, then analysis; keep `/var/lib/video-notes`); voice — `messengers`
+  `transcribe_voice`/`voice_from_chat` (STT) and `send_voice` (piper TTS); documents —
+  `markitdown`/`books`; archives — `archive` (RAR read-only, §24); mail/disk — `yandex`;
+  messengers — `messengers`; browser — `browser` (visible Chrome :98) / `playwright` (headless);
+  GitHub — `github`; marketplaces — `wildberries`/`ozon`/`yandex_market`/`avito`/`aliexpress`;
+  papers — `arxiv`; other — `x1o-share`, `phone`, `x1o-auth`/`kdbx`/`x1o-2fa`, `dsh-session-prompt`,
+  `x1o-dsh-ops`/`x1o-dsh-watch`, `x1o-study-lock`, `x1o-resume`, `x1o-note`, `x1o-runbook`.
+- **Verified:** `pi mcp list` 16/16 connected; headless Pi: OCR `photo2.png` (`quality.ok`, 224
+  chars), `video-note` + `transcribe_voice` (`selftest.ogg`, GigaAM, same text), `markitdown`,
+  `archive_formats` (`rar=true`, 9 containers), `github get_me` (`rukazax`), `yandex mail_folders`
+  (11 folders), `messengers_status`; `cache find`, `board show/comment T-0049`, `decide`
+  (D-0075/D-0076), `tool_search` (Wildberries/GitHub); Pi sees 5 `x1o-*` skills and project ECONA
+  ABX; `pi-web-sessiond` restarted at 17:55 (sessions resume; duty
+  `01a27ee7-9f13-7052-b40d-cce92d1e2d18` confirmed new skills/MCP/AGENTS); DSH PID 272619 unchanged.
+
 ### Memory and knowledge
 
-`/root/.pi/agent/mcp.json` connects two MCP servers (direct exposure):
+`/root/.pi/agent/mcp.json` connects **16 MCP servers** (see above; `memory-hub` and `x1o` are direct):
 
 | Server | Tools |
 |---|---|
@@ -943,8 +1038,15 @@ separate task for a PI WEB upgrade/breakage.
   sandbox.
 - The E2E stand is the minimal `e2e` profile, not production `web` with 19 plugins.
 - The `pendingInput` branch is implemented but was not provoked live.
-- Mutating CLIs (`kb add/supersede`, `books add`, `cache hit`, `board add/comment/move`) were not
-  run on real data; read-only calls via MCP succeeded.
+- `board add/comment/move` (T-0049) and `decide` (D-0074…D-0076) were exercised on real data;
+  `kb add/supersede`, `books add`, `cache hit` were not (read-only calls via MCP succeeded).
+- `tool_search` indexes English descriptions/names: a Russian query may miss (retry in English/by
+  tool name); `messengers` — Telegram logged in, WhatsApp/MAX may be `logged:false`; `yandex` —
+  mail read/diagnostics only (no sending); `playwright` (headless) and `browser` (visible Chrome
+  :98) are different profiles; `video-note` has no diarization; handwritten OCR is less accurate.
+- Jev D-0074 (MCP exposure `hybrid`) returned `needs_human` (0.61 < 0.70): `hybrid` was chosen and
+  the question is raised to the owner; D-0075 (`no` on OCR) lacked §28 context and is not applied
+  (D-0076 `local_ocr`, 0.77).
 - `memory_saved delete` did not delete a real fact (list, id resolution and missing-id error were
   checked).
 - The browser login through the password gate is the owner's check; 302 to
@@ -999,7 +1101,7 @@ Also: `language-russian` — `node tools/validate.mjs` 0 errors (75/75 namespace
 
 ```
 packages/x1o-pi-agent/
-├── package.json              # @local/x1o-pi-agent 1.0.2, dsh.bundle.patch
+├── package.json              # @local/x1o-pi-agent 1.0.3, dsh.bundle.patch
 ├── cordis.patch.yml          # mcp-x1o row (MCP server x1o for DSH)
 ├── install.sh                # idempotent installer (dry-run by default)
 ├── README.md, CHANGELOG.md, LICENSE
@@ -1015,9 +1117,10 @@ packages/x1o-pi-agent/
     ├── APPEND_SYSTEM.md      # Pi response language → /root/.pi/agent/APPEND_SYSTEM.md
     ├── rules/43-pi-agent.md  # agent rule → /etc/x1o/rules/
     ├── skill/SKILL.md        # x1o-dsh-repair skill
+    ├── skills/               # x1o-project-workflow, x1o-mcp-services, x1o-media-ocr-voice
     ├── systemd/              # units + pi-web-*.service.d/{10-ru-locale,20-kdbx-secrets}.conf
     ├── nginx/pi-location.conf
-    ├── pi-web-config.example.json, pi-settings.example.json, mcp.example.json
+    ├── pi-web-config.example.json, pi-settings.example.json, mcp.example.json (16 MCP)
     ├── PLUGIN_API_MIGRATION.md # PI WEB plugin-API migration plan
     ├── runbook-12pi.md       # source of runbook section 12pi (generator /root/gen_runbook.py)
     ├── README-bridge.md      # detailed bridge README → /opt/pi-agent/README.md

@@ -17,7 +17,8 @@
 | PI WEB 1.202612.4 | `@jmfederico/pi-web`; `/usr/bin/pi-web`, `pi-web-sessiond`, `pi-web-server`; API `127.0.0.1:8504` |
 | systemd | `pi-web-sessiond.service`, `pi-web-server.service` (root, `Restart=always`, `After/Wants` network-online + x1o-secrets, лимиты 1.5G/3G и 512M/1G, `TMPDIR=/var/tmp`); `x1o-dsh-watch.timer/.service` (каждые 2 мин); drop-in `pi-web-server.service.d/10-ru-locale.conf` (locale enforcement) |
 | Обёртка env | `/usr/local/bin/pi-agent-run` — безопасно читает `/run/x1o/secrets.env` (без `source`), мапит `ZAI_API_KEY`=`ZAI_CODING_KEY`, ставит `HOME=/root`, `PI_CODING_AGENT_DIR=/root/.pi/agent`, `execvp` команды; `/usr/local/bin/pi` — обёртка для CLI `pi` (всегда через `pi-agent-run`); drop-ins `20-kdbx-secrets.conf` у `pi-web-sessiond`/`pi-web-server` (`EnvironmentFile=-/run/x1o/secrets.env`, как у DSH) |
-| Конфиг Pi | `/root/.pi/agent/`: `AGENTS.md`, `APPEND_SYSTEM.md` (ответы по-русски), `settings.json` (default `deepseek/deepseek-flash`, thinking high, skills `/root/.dsh/skills` + `~/.pi/agent/skills`, packages PI WEB), `mcp.json` (`memory-hub`, `x1o`, direct, timeout 900), `skills/x1o-dsh-repair/`, `sessions/` |
+| Конфиг Pi | `/root/.pi/agent/`: `AGENTS.md`, `APPEND_SYSTEM.md` (все диалоги по-русски: ответы, рассуждения,
+  межагентные сообщения, подсессии), `settings.json` (default `deepseek/deepseek-flash`, thinking high, skills `/root/.dsh/skills` + `~/.pi/agent/skills`, packages PI WEB), `mcp.json` (`memory-hub`, `x1o`, direct, timeout 900), `skills/x1o-dsh-repair/`, `sessions/` |
 | Конфиг PI WEB | `/root/.config/pi-web/config.json` (`installationName:"Pi-агент x1o.ru"`, `host 127.0.0.1`, `port 8504`, `hostAccess restricted: x1o.ru/127.0.0.1/localhost`, `pathAccess`, spawn/subsessions/sessionMessages/crossProjectSessionMessages=true, `defaultLocalization {ru, ru-RU, Europe/Moscow, h23}`, `plugins.language-russian.enabled:true`); данные `/root/.pi-web/` |
 | Проекты PI WEB | `/root` («Pi-агент x1o.ru»), `/root/deepseek_harness` («DeepSeek Harness»), `/var/www/drupal` («Drupal x1o.ru»), `/opt/pi-agent` («Pi-агент (служебный)»); добавить/переименовать: `POST/PATCH /api/machines/local/projects` |
 | Веб-маршрут | nginx `/etc/nginx/snippets/pi-location.conf` (include после `dsh-location.conf`): `location = /pi` → 308 `/pi/`; `location ^~ /pi/` → `include x1o-gate.inc`, `proxy_pass http://127.0.0.1:8504/`, WS Upgrade, `Host $http_host`, `Origin $http_origin`, `X-Forwarded-*`, буферизация off, таймауты 3600 с, `client_max_body_size 128m`. Из `sites-enabled` перенесён старый `x1o.ru.conf.bak-fix-…` в `/root/x1o/nginx-backups/`. |
@@ -104,6 +105,51 @@
   проектов/сессий/моделей/провайдеров, контент переписки, вывод инструментов/команд и stderr-диагностика
   (`session-naming` «Automatic naming failed…» — лог, не UI), технические имена в MCP-инструкции.
   Полный список — в README плагина.
+
+### Механизм проектов, доска/Jev, все MCP и медиа-сервисы (16.12.2026, указание владельца)
+
+- **Pi = тот же механизм ведения проектов, что DSH, по умолчанию.** Проекты — `/ai/projects`
+  (инструкции в `<path>/AGENTS.md` между `<!-- x1o-project:BEGIN ... -->`/`END`, блок не править
+  вручную; Pi читает `AGENTS.md` из cwd — проверено на `/var/www/drupal` → ECONA ABX). Цикл:
+  постановка 4 пункта → (новая идея) исследование / (доработка) микроплан `ah-x1o-plan-approval` →
+  свежий ревьюер → `board add`/`doing`/`done` + `artefact add` → автономные решения только `decide`
+  (Jev §23, `--state-file /var/lib/dsh-system/decisions-state/T-xxxx-<тема>.json`; `mode=reuse` при
+  повторе; `needs_human` = спросить владельца, не блокировать) → `cache find/hit` → `kb`/`books`/
+  `encyclopedia`/`memory_save`/`memory_graph` (единая память §45) → `route`/`memory_goal`/
+  `dshsys goal/report` → отчёт §35 + §37 → `x1o-note`; длинные выводы в файл (§42); тяжёлое —
+  `x1o-study-lock`/`x1o-resume`. Рабочие инструкции Pi: скиллы `/root/.pi/agent/skills/`
+  `x1o-project-workflow`, `x1o-mcp-services`, `x1o-media-ocr-voice`; обновлён
+  `/root/.pi/agent/AGENTS.md` (разделы «Все MCP и сервисы», «Проекты и ведение работ»).
+- **Все MCP — в Pi по умолчанию:** `/root/.pi/agent/mcp.json` — **16 серверов, 350 инструментов**
+  (`pi mcp list`: все connected): `memory-hub` (5), `x1o` (17), `ocr` (8), `markitdown` (1),
+  `archive` (7) — `direct`; `messengers`, `yandex`, `github`, `browser`, `arxiv` — `deferred` +
+  ключевые read/voice/nav-инструменты `direct`; `playwright`, `wildberries`, `ozon`,
+  `yandex_market`, `avito`, `aliexpress` — `deferred` (через `tool_search`/codemode). Это все MCP
+  DSH (15) + `memory-hub`; `aps` не настроен (пример, сервис отключён). `tool_search` — до вывода
+  «инструмента нет»; запрос лучше по-английски/именем (`ocr image`, `archive extract`,
+  `wildberries wb_search`, `github issues`); русская фраза может не найтись. Разово — `mcp2cli`.
+  Бэкап старого конфига — `/root/x1o/backups/mcp.json.pre-allmcp-*` и `…pre-hybrid-*`.
+  Экспозиция — hybrid по Jev **D-0074** (`needs_human`, hybrid 0.61 < 0.70; выбран hybrid —
+  подтвердить у владельца); **D-0076** `local_ocr` 0.77 (правило §28; **D-0075** `no` был задан без
+  контекста §28 — не применяется); `board comment T-0049` записан.
+- **Текст/видео/голос:** OCR — только локально (`ocr` MCP / `x1o-ocr`, §28; без «зрения» за токены;
+  `quality.ok`); видео/аудио — всегда `video-note` (GigaAM ru / whisper; транскрипт — вход, дальше
+  разбор; `/var/lib/video-notes` не чистить); голос — `messengers` `transcribe_voice`/`voice_from_chat`
+  (STT) и `send_voice` (piper TTS); документы — `markitdown`/`books`; архивы — `archive` (RAR только
+  чтение, §24); ссылки из переписок — исходные данные (`rules-links-video.md`).
+- **Проверено (16.12.2026):** `pi mcp list` — 16/16 connected; Pi headless: `ocr_status`/`ocr_image`
+  на `/var/lib/ocr-mcp/test/photo2.png` (`quality.ok`, 224 символа, кириллица 0.856), `video-note` +
+  `transcribe_voice` на `selftest.ogg` (GigaAM, одинаковый текст), `markitdown` (правило 23 → MD),
+  `archive_formats` (`rar=true`, 9 контейнеров), `github get_me` (`rukazax`), `yandex mail_folders`
+  (11 папок), `messengers_status` (Telegram logged, WA/MAX нет), `cache find`, `board show/comment
+  T-0049`, `decide` (D-0075/D-0076), `tool_search` (Wildberries/GitHub); Pi видит 5 скиллов `x1o-*`
+  и проект ECONA ABX. `pi-web-sessiond` перезапущен 17:55 (сессии возобновляются; дежурная
+  `01a27ee7-9f13-7052-b40d-cce92d1e2d18` подтвердила новые скиллы/MCP/AGENTS); `pi-web-server`
+  перезапускался 17:08; `dsh` PID 272619 не менялся. CSP/иные правила не менялись.
+- **Ограничения:** `messengers` — Telegram залогинен, WhatsApp/MAX могут быть `logged:false`;
+  `yandex` — чтение/диагностика почты, отправки письма нет; `github` — свои пути, без секретов и
+  force-push; `tool_search` индексирует англоязычные описания; `playwright` (headless) и `browser`
+  (видимый Chrome :98) — разные профили; `video-note` без диаризации; рукописный OCR ниже по точности.
 
 ### Память и знания
 
@@ -217,3 +263,52 @@ cd /opt/pi-agent/plugins/language-russian/tools && NODE_PATH=/usr/lib/node_modul
 E2E-стенд, `PLUGIN_API_MIGRATION.md`, правила, skill, тесты, `install.sh` (на живой системе не
 запускался; проверен в песочнице); корневой `CHANGELOG.md` не правили — он был с чужим
 незакоммиченным изменением; запись 1.0.1 — в `packages/x1o-pi-agent/CHANGELOG.md`.
+
+### Отделение от ядра и обновления — правило 44 (16.12.2026, владелец)
+
+**ЖЁСТКОЕ ПРАВИЛО:** все улучшения/настройки/плагины/патчи Pi — только вне ядра
+(`/usr/lib/node_modules/@earendil-works/pi-coding-agent`, `@jmfederico/pi-web` — только
+чтение), чтобы любое обновление ничего не теряло. Текст — `/etc/x1o/rules/44-pi-yadro-otdelno.md`;
+для Pi — раздел 5 в `/root/.pi/agent/AGENTS.md`; скилл — `x1o-pi-audit`. `npm install -g`
+пакетов Pi поверх живых сервисов запрещён (урок инцидента DSH).
+
+- **Манифест целостности:** `/usr/local/sbin/x1o-pi-integrity` (`check` / `update --force`;
+  база `/var/lib/x1o-pi/core-manifest.json`, 25 044 файла на 16.12.2026: pi 1.10.0 +
+  pi-web 1.202612.4). Негативный тест пройден: лишний файл в ядре → FAIL, после удаления → OK.
+- **Патч-реестр:** `/opt/pi-agent/patches/apply-all.sh` (`--check-only`); правка внутри ядра —
+  только идемпотентным скриптом с `--check`/`--revert` и `.orig` вне ядра. В реестре один
+  патч — русификация private-input (`patch-private-input.py`, 30/30 строк, sha c8ef5816…).
+- **Staged-апгрейд:** `/usr/local/sbin/x1o-pi-upgrade` — `--check` (версии vs npm) /
+  `--install --yes [pkg@ver]`: бэкап конфигов → stage-prefix → стоп sessiond/server → подмена
+  каталогов → apply-all → манифест → старт → smoke ≤90 с (health 8504, sessiond, канарейка
+  `/pi/`, `pi --version`) → АВТООТКАТ (прежние версии в `/var/lib/x1o-pi/prev/`). Без `--yes`
+  — только план.
+- **Автоконтроль:** `x1o-dsh-weekly-audit` (вс 05:30) проверяет Pi-ядро и патчи: потерянные
+  патчи возвращает, обновление вне контура — finding + авто-возврат патчей/манифеста.
+  Аудит 16.12.2026: ядро Pi чистое (единственная правка внутри ядра — private-input, она
+  за реестром), pi-coding-agent — 0 правок.
+
+### Единая память Pi ↔ DSH — правило 45 (16.12.2026, владелец)
+
+**ЖЁСТКОЕ правило сервера:** DSH и Pi на единой памяти и базе знаний, пополняют/настраивают
+равноценно; улучшение памяти в одном агенте автоматически действует на второй. Текст —
+`/etc/x1o/rules/45-edinaya-pamyat-pi-dsh.md`; в AGENTS.md обоих агентов (DSH §45, Pi §4a).
+Единые источники: `ctxdb.sqlite` (memory-hub: DSH встроенные tools, Pi MCP `memory-hub`),
+`/usr/local/bin/x1o-agent-mcp` (kb/books/encyclopedia/cache/board/sessions/agent_*/dsh_*),
+`/var/lib/dsh-knowledge`, `/var/lib/dsh-system`, LightRAG 9621. Улучшения — в общие сервисы
+(один экземпляр, без форков); wiring `mcp.json` Pi ↔ `cordis.patch.yml` DSH (mcp-x1o) —
+зеркально. Контроль: `/usr/local/sbin/x1o-memory-parity` (`--json`; rc≠0 = дрейф), встроен в
+`x1o-dsh-weekly-audit` (16.12: parity ok — pi_memoryhub_db=ctxdb.sqlite, dsh_mcp_x1o=True,
+CLI все на месте, LightRAG живой).
+
+### Визуальные маркеры чата — плагин chat-markers (16.12.2026)
+
+Браузерный плагин `/opt/pi-agent/plugins/chat-markers/` (apiVersion 5, только оформление,
+ядро не тронуто; симлинк `/root/.pi-web/plugins/chat-markers`, `plugins["chat-markers"].enabled`
+в config.json): **(1)** разделение авторов — сообщения владельца синяя полоса + бейдж «ВЫ»,
+агента — фиолетовая + «PI» (селекторы `data-speaker`, `msg/group-msg` — внутренние классы
+хоста 1.202612.4, при обновлении перепроверять); **(2)** Markdown-блоки `:::задача` / `:::решение`
+→ карточки 📌/✅; **(3)** чипы `T-xxxx`/`K-xxxx`. Файлы отдаются по
+`/pi-web-plugins/<id>/revisions/sha256%3A…/<file>` (text/css и application/javascript — проверено);
+сервер подхватывает плагин без рестарта, активация — перезагрузка вкладки `/pi/`.
+Маркерный формат закреплён в APPEND_SYSTEM.md («Маркеры задач/решений»).

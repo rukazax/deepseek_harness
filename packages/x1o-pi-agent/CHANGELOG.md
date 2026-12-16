@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.0.3 — 2026-12-16
+
+Pi-agent 1.0.3: Pi uses the DSH project workflow (projects, board, Jev decisions, cache, kb/books,
+reports) and all 16 MCP servers/services (OCR, video-note, voice, markitdown, archive, arxiv,
+github, yandex, messengers, browser/playwright, marketplaces) by default.
+
+RU:
+- **Механизм проектов/доски/Jev:** Pi по умолчанию ведёт работы как DSH — `/ai/projects` (инструкции
+  в `<path>/AGENTS.md`, Pi читает их из cwd), постановка 4 пункта, микроплан `ah-x1o-plan-approval`,
+  свежий ревьюер, `board add/doing/done` + `artefact add`, автономные решения только через `decide`
+  (Jev §23, `--state-file`, `mode=reuse`, `needs_human` → владельцу), `cache find/hit`,
+  `kb`/`books`/`encyclopedia`/`memory_save`/`memory_graph`, `route`/`memory_goal`/`dshsys goal/report`,
+  отчёт §35 + §37, длинные выводы в файл (§42), `x1o-note`, `x1o-study-lock`/`x1o-resume`.
+- **Все MCP:** `/root/.pi/agent/mcp.json` — **16 серверов / 350 инструментов** (все connected):
+  `memory-hub` (5), `x1o` (17), `ocr` (8), `markitdown` (1), `archive` (7) — direct; `messengers`,
+  `yandex`, `github`, `browser`, `arxiv` — deferred + ключевые read/voice/nav direct; `playwright`,
+  `wildberries`, `ozon`, `yandex_market`, `avito`, `aliexpress` — deferred через `tool_search`.
+  `tool_search` — по-английски/именем инструмента; разово — `mcp2cli`.
+- **Сервисы:** OCR — только локально (`ocr` MCP / `x1o-ocr`, §28; без «зрения» за токены; `quality.ok`);
+  видео/аудио — всегда `video-note` (GigaAM ru / whisper; транскрипт → разбор); голос — `messengers`
+  `transcribe_voice`/`voice_from_chat` + `send_voice` (piper TTS); документы — `markitdown`/`books`;
+  архивы — `archive` (RAR только чтение); почта/Диск — `yandex`; мессенджеры — `messengers`; браузер —
+  `browser`/`playwright`; GitHub — `github`; маркетплейсы — MCP; статьи — `arxiv`; прочее — `x1o-share`,
+  `phone`, `x1o-auth`/`kdbx`/`x1o-2fa`, `dsh-session-prompt`, `x1o-dsh-ops`/`watch`, `x1o-study-lock`,
+  `x1o-resume`, `x1o-note`, `x1o-runbook`.
+- **Скиллы Pi:** `x1o-project-workflow`, `x1o-mcp-services`, `x1o-media-ocr-voice`; обновлены
+  `AGENTS.pi.md`, `rules/43-pi-agent.md`, `runbook-12pi.md`, `README-bridge.md`, `mcp.example.json`,
+  `install.sh`, README (RU/EN).
+- **Проверено:** `pi mcp list` 16/16 connected; Pi headless: OCR `photo2.png` (`quality.ok`, 224
+  символа), `video-note` + `transcribe_voice` (`selftest.ogg`, GigaAM, одинаковый текст), `markitdown`,
+  `archive_formats` (`rar=true`), `github get_me` (`rukazax`), `yandex mail_folders` (11 папок),
+  `messengers_status`; `cache find`, `board show/comment T-0049`, `decide` D-0075/D-0076;
+  `tool_search` Wildberries/GitHub; Pi видит скиллы и проект ECONA ABX; `pi-web-sessiond`
+  перезапущен 17:55 (сессии возобновляются, дежурная подтвердила); DSH PID 272619 не менялся.
+  Jev D-0074 (`hybrid` экспозиция MCP) — `needs_human` (0.61 < 0.70), hybrid выбран, вопрос владельцу;
+  D-0076 `local_ocr` 0.77 (D-0075 `no` — без контекста §28, не применяется).
+
+EN:
+- Project workflow/board/Jev, all 16 MCP servers (350 tools), OCR/video/voice and other services are
+  now default for Pi; skills `x1o-project-workflow`, `x1o-mcp-services`, `x1o-media-ocr-voice`;
+  verified with headless Pi and the live duty session (all 16 MCP connected; OCR/video-note/voice/
+  markitdown/archive/github/yandex/messengers; board/decide/project AGENTS).
+
 ## 1.0.2 — 2026-12-16
 
 Pi-agent 1.0.2: all `/run/x1o/secrets.env` secrets are available to Pi by default on par with DSH
