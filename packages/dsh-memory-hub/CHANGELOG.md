@@ -1,5 +1,19 @@
 # Changelog — dsh-memory-hub
 
+## 0.4.1 — 2026-12-16
+
+### Fixed / Исправлено
+
+- **RU:** проектная память (`mh_sessions`, `mh_goals`, `mh_skills`) теперь заполняется в DSH 0.3.
+  `turn/start` приходит раньше `user/message`, поэтому `sessionTouch`/`goalCreate` перенесены в
+  обработчик `user/message` (на первом сообщении хода), а `openTurns.delete` — в project-memory
+  слушатель `turn/end` после `sessionFinalize`/`registerSkill` (раньше ingest-слушатель удалял
+  состояние до финализации). Проверено на живой базе: таблицы были пустыми при 23 466 шагах.
+- **EN:** project memory (`mh_sessions`, `mh_goals`, `mh_skills`) is populated on DSH 0.3 again:
+  `turn/start` fires before `user/message`, so `sessionTouch`/`goalCreate` moved to the
+  `user/message` handler (first message of a turn), and `openTurns.delete` moved to the
+  project-memory `turn/end` listener after `sessionFinalize`/`registerSkill`.
+
 ## 0.3.0 — 2026-11-17
 
 ### Added / Добавлено

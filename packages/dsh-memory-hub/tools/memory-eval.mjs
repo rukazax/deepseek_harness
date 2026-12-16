@@ -104,7 +104,7 @@ if (MODE === "native" && assoc.size > 0) log(`associations: ${assoc.size} terms`
 /* ── plugin primitives ─────────────────────────────────────────────────── */
 
 const { __test } = await import(PLUGIN);
-const { embed, cosine, coverage, clip } = __test;
+const { embed, cosine, coverage, clip, stemsOf } = __test;
 const buildQuery = __test.buildQuery ?? ((q, idfView) => ({ query: q, vec: embed(q, idfView), terms: [], expanded: q }));
 const asMap = (v) => (v instanceof Map ? v : new Map(JSON.parse(String(v || "[]"))));
 const scoreCandidate = __test.scoreCandidate ?? ((qc, cand, opts) => {
@@ -161,15 +161,22 @@ if (goldFile !== "") {
 
 const LIVE = (() => {
 	try {
-		const p = "/srv/apps/dsh/dsh-home/profiles/web/cordis.patch.yml";
+		const p = process.env.DSH_PATCH ?? "/root/.dsh/profiles/web/cordis.patch.yml";
 		const text = fs.readFileSync(p, "utf8");
 		const block = /- id: memory-hub[\s\S]*?(?=\n- id:|\n*$)/.exec(text)?.[0] ?? "";
 		const num = (k, d) => {
 			const m = new RegExp(`${k}:\\s*([0-9.]+)`).exec(block);
 			return m ? Number(m[1]) : d;
 		};
-		return { minRecallScore: num("minRecallScore", 0.32), recallLimit: Math.round(num("recallLimit", 3)), recallChars: Math.round(num("recallChars", 900)) };
-	} catch { return { minRecallScore: 0.32, recallLimit: 3, recallChars: 900 }; }
+		const override = arg("min-score", "");
+		const base = { minRecallScore: num("minRecallScore", 0.32), recallLimit: Math.round(num("recallLimit", 3)), recallChars: Math.round(num("recallChars", 900)),
+			gateMinScore: num("gateMinScore", 0), gateMinMargin: num("gateMinMargin", 0) };
+		if (override !== "") base.minRecallScore = Number(override);
+		return base;
+	} catch {
+		const override = arg("min-score", "");
+		return { minRecallScore: override !== "" ? Number(override) : 0.32, recallLimit: 3, recallChars: 900 };
+	}
 })();
 
 const t0 = Date.now();
@@ -180,7 +187,7 @@ for (const q of queries) {
 	const scored = [];
 	for (const c of chunks) {
 		if (c.ts >= q.ts || c.id === q.id) continue;
-		scored.push({ id: c.id, score: scoreCandidate(qc, c, opts) });
+		scored.push({ id: c.id, score: scoreCandidate(qc, c, opts), exact: coverage(qc.terms, stemsOf(c.text)) });
 	}
 	scored.sort((a, b) => b.score - a.score);
 	const pos = new Set(positives.get(q.id) ?? []);
@@ -192,8 +199,9 @@ for (const q of queries) {
 		id: q.id,
 		rank,
 		top1: scored[0]?.score ?? 0,
+		top1Exact: scored[0]?.exact ?? 0,
 		positiveCount: pos.size,
-		injected: (scored[0]?.score ?? 0) >= LIVE.minRecallScore,
+		injected: (scored[0]?.score ?? 0) >= LIVE.minRecallScore && (scored[0]?.score ?? 0) >= (LIVE.gateMinScore ?? 0),
 		labelled: pos.size > 0,
 		top1IsPositive: rank === 1,
 		unrelated: unrelated.includes(q.id)
@@ -259,6 +267,19 @@ if (flag("grid")) {
 	}
 }
 
+const gridExact = [];
+if (flag("grid")) {
+	for (let t = 0.0; t <= 0.3001; t += 0.02) {
+		const level = Number(t.toFixed(2));
+		const fired = perQuery.filter((r) => r.top1 >= LIVE.minRecallScore && (r.top1Exact ?? 0) >= level);
+		const firedPos = fired.filter((r) => r.top1IsPositive).length;
+		const unrelFired = fired.filter((r) => r.unrelated).length;
+		gridExact.push({ exact: level, fireRate: Number((fired.length / Math.max(1, perQuery.length)).toFixed(3)),
+			recallWhenFired: Number((firedPos / Math.max(1, labelled.length)).toFixed(3)),
+			falseFireRate: Number((unrelFired / Math.max(1, neg.length)).toFixed(3)) });
+	}
+}
+
 const report = {
 	at: new Date().toISOString(),
 	mode: MODE,
@@ -272,6 +293,7 @@ const report = {
 		hitAt5: Number((goldResults.filter((r) => r.rank > 0).length / goldResults.length).toFixed(3)),
 		details: goldResults
 	} : undefined,
+	gridExact: gridExact.length > 0 ? gridExact : undefined,
 	metrics: {
 		recallAt1: Number(at(1).toFixed(3)),
 		recallAt3: Number(at(3).toFixed(3)),

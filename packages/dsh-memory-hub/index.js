@@ -27,6 +27,24 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
+/* ── Saved vs derived memory (P0.3) ────────────────────────────────────────
+ * saved   = явные факты (memory_save → kind="fact")
+ * derived = выведенное из истории (chat_user/chat_assistant/task/doc) и графа LightRAG
+ * Тумблеры читаются на каждом вызове из /etc/x1o/memory.json, без перезапуска.
+ */
+const MEMORY_TOGGLES_FILE = "/etc/x1o/memory.json";
+function memoryToggles() {
+	try {
+		const raw = JSON.parse(fs.readFileSync(MEMORY_TOGGLES_FILE, "utf8"));
+		return { useHistory: raw.useHistory !== false, useGraph: raw.useGraph !== false };
+	} catch {
+		return { useHistory: true, useGraph: true };
+	}
+}
+function originLabel(kind) {
+	return kind === "fact" ? "saved" : `history:${kind}`;
+}
+
 /** Loader identity. */
 const name = "memory-hub";
 
@@ -60,6 +78,10 @@ function normalizeConfig(raw) {
 		recallChars: Math.round(num("recallChars", 900, 200, 4000)),
 		recallLimit: Math.round(num("recallLimit", 3, 1, 8)),
 		minRecallScore: num("minRecallScore", 0.32, 0.05, 0.95),
+		/* Self-RAG гейт (P1): не подставлять слабое/неоднозначное совпадение */
+		gateMinScore: num("gateMinScore", 0, 0, 0.95),
+		gateMinMargin: num("gateMinMargin", 0, 0, 0.5),
+		gateMinExact: num("gateMinExact", 0, 0, 0.9),
 		/* near-miss rescue: 0 disables it (default — no surprise tokens) */
 		recallFallbackScore: num("recallFallbackScore", 0, 0, 0.95),
 		fallbackChars: Math.round(num("fallbackChars", 160, 80, 600)),
@@ -550,7 +572,14 @@ function sha256(text) {
 
 function clip(text, max) {
 	const t = String(text).replace(/\s+/g, " ").trim();
-	return t.length <= max ? t : `${t.slice(0, Math.max(1, max - 1))}…`;
+	if (t.length <= max) return t;
+	/* Обрезка не должна разрывать суррогатную пару (эмодзи/редкие иероглифы):
+	   иначе остаётся одиночный суррогат, JSON.stringify пишет \udXXX, и DeepSeek API
+	   отвергает весь запрос («Failed to parse the request body as JSON … hex escape»). */
+	let end = Math.max(1, max - 1);
+	const last = t.charCodeAt(end - 1);
+	if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+	return `${t.slice(0, end)}…`;
 }
 
 /* ── retrieval (module level: shared by the plugin, MCP, HTTP and eval) ── */
@@ -582,6 +611,7 @@ function searchMemory(store, query, options = {}) {
 		if (Number(cand.vver ?? 0) !== VEC_VERSION) continue;
 		const item = { ...cand, vecMap: new Map(JSON.parse(String(cand.vec ?? "[]"))), stems: stemsFor(cand.id, cand.text) };
 		item.score = scoreCandidate(qc, item, { project });
+		item.exact = coverage(qc.terms, item.stems);
 		item.sameProject = project !== "" && cand.project === project;
 		scored.push(item);
 	}
@@ -598,6 +628,10 @@ function searchMemory(store, query, options = {}) {
 		seen.add(key);
 		picks.push(item);
 	}
+	/* Self-RAG: критик релевантности — абсолютный порог и отрыв от второго места */
+	if (picks.length > 0 && config.gateMinScore > 0 && picks[0].score < config.gateMinScore) picks.length = 0;
+	if (picks.length > 0 && config.gateMinExact > 0 && picks[0].exact < config.gateMinExact) picks.length = 0;
+	if (picks.length > 1 && config.gateMinMargin > 0 && (picks[0].score - picks[1].score) < config.gateMinMargin) picks.length = 1;
 	let fallback = null;
 	if (picks.length === 0 && config.recallFallbackScore > 0 && scored.length > 0) {
 		const best = scored[0];
@@ -1308,11 +1342,19 @@ function apply(ctx, rawConfig) {
 					const text = (msg.content ?? []).filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n");
 					if (text.trim().length < 12) return;
 					addChunk("chat_user", text, meta.project, meta.sessionId, data.turn ?? 0);
-					const open = openTurns.get(session) ?? { turn: data.turn ?? 0, project: meta.project, sessionId: meta.sessionId, title: "", userText: "", solution: "", startedAt: ts };
+					const prevOpen = openTurns.get(session);
+					const open = prevOpen ?? { turn: data.turn ?? 0, project: meta.project, sessionId: meta.sessionId, title: "", userText: "", solution: "", startedAt: ts };
 					open.turn = data.turn ?? open.turn;
 					open.title = open.title ?? clip(text, 160);
 					open.userText = clip(text, 1200);
 					openTurns.set(session, open);
+					if (prevOpen === undefined) {
+						// DSH 0.3: turn/start приходит раньше user/message — сессию и цель фиксируем здесь.
+						store.sessionTouch(meta.sessionId, meta.project, clip(open.title || text, 120), ts);
+						if (text.trim().length >= 12 && store.goalActiveSession(meta.sessionId) === undefined) {
+							store.goalCreate(meta.sessionId, meta.project, clip(open.userText, 400), [...embed(open.userText, idfCurrent())], ts);
+						}
+					}
 					if (config.lightragEnabled) {
 						try {
 							const quick = rankMemory(open.userText, { project: meta.project, limit: 1 });
@@ -1351,7 +1393,7 @@ function apply(ctx, rawConfig) {
 				const tokenId = sha256(`${open.sessionId}|${open.turn}|${key}`);
 				store.taskUpsert(tokenId, open.project, open.sessionId, open.turn, open.title || clip(open.userText, 120), key, open.solution || null, open.startedAt, Date.now());
 				addChunk("task", `${open.title || clip(open.userText, 120)} ${open.solution ? clip(open.solution, 600) : ""}`, open.project, open.sessionId, open.turn);
-				openTurns.delete(session);
+				// openTurns удаляет project-memory-слушатель после финализации (он получает turn/end вторым)
 				if (config.autoMine) runMining(false);
 			} catch (error) {
 				warn(ctx, `turn folder failed: ${String(error)}`);
@@ -1404,11 +1446,7 @@ function apply(ctx, rawConfig) {
 				const open = openTurns.get(session);
 
 				if (type === "turn/start") {
-					if (open === undefined) return;
-					store.sessionTouch(meta.sessionId, meta.project, clip(open.userText, 120), ts);
-					if (open.userText.trim().length >= 12 && store.goalActiveSession(meta.sessionId) === undefined) {
-						store.goalCreate(meta.sessionId, meta.project, clip(open.userText, 400), [...embed(open.userText, idfCurrent())], ts);
-					}
+					// sessionTouch/goalCreate выполняются в user/message (см. выше): в DSH 0.3 turn/start раньше user/message.
 					return;
 				}
 
@@ -1420,6 +1458,7 @@ function apply(ctx, rawConfig) {
 					const summary = clip([clip(open.userText, 200), clip(open.solution ?? "", 420)].filter(Boolean).join(" → "), 620);
 					if (summary.length >= 40) store.sessionFinalize(meta.sessionId, summary, [...embed(summary, idfCurrent())], ts);
 					registerSkill(meta, open, ts);
+					openTurns.delete(session);
 					return;
 				}
 
@@ -1733,6 +1772,17 @@ function apply(ctx, rawConfig) {
 		graphInflight.set(key, task);
 	}
 
+	/** Сильнейшее совпадение — первым и последним (Lost in the Middle, arXiv:2307.03172). */
+	function lostInMiddle(list) {
+		if (list.length <= 2) return list;
+		const out = [list[0]];
+		for (let i = 2; i < list.length; i += 2) out.push(list[i]);
+		const tail = [];
+		for (let i = 1; i < list.length; i += 2) tail.push(list[i]);
+		tail.reverse();
+		return out.concat(tail);
+	}
+
 	function recallFor(session, query, kinds = []) {
 		return rankMemory(query, { project: sessionMeta(session).project, kinds }).picks;
 	}
@@ -1779,13 +1829,16 @@ function apply(ctx, rawConfig) {
 						].join("\n"));
 					}
 					const ranked = rankMemory(query, { project: sessionMeta(session).project });
-					const picks = ranked.picks;
+					const tg = memoryToggles();
+					const picks = tg.useHistory ? ranked.picks : ranked.picks.filter((p) => p.kind === "fact");
 					if (picks.length > 0) {
 						stats.recallHits += 1;
 						store.metaPut("recallHits", String(stats.recallHits));
 						const refCost = 26; // «[#ab12cd34 · kind · ws · дата]»
 						const perItem = Math.max(70, Math.floor((config.recallChars / Math.max(1, picks.length)) - refCost));
-						parts.push(picks.map((p) => `• [${sourceStamp(p)}] ${clip(p.text, perItem)}`).join("\n"));
+						/* Lost in the Middle (arXiv:2307.03172): сильнейшее — первым и последним */
+						const ordered = lostInMiddle(picks);
+						parts.push(ordered.map((p) => `• [${originLabel(p.kind)} · ${sourceStamp(p)}] ${clip(p.text, perItem)}`).join("\n"));
 						for (const p of picks) store.punchHit(p.id);
 					} else if (ranked.fallback !== null) {
 						/* near miss: one short line instead of silence, only when enabled */
@@ -1796,7 +1849,7 @@ function apply(ctx, rawConfig) {
 						store.punchHit(best.id);
 					}
 					let graphUsed = 0;
-					if (config.lightragEnabled && (config.lightragAlways || picks.length === 0 || Number(ranked.best ?? 0) < config.lightragWeakBelow)) {
+					if (config.lightragEnabled && tg.useGraph && (config.lightragAlways || picks.length === 0 || Number(ranked.best ?? 0) < config.lightragWeakBelow)) {
 						const project = sessionMeta(session).project;
 						const raw = graphCached(query, project);
 						if (raw !== null) {
@@ -1924,7 +1977,7 @@ function apply(ctx, rawConfig) {
 					required: ["query"],
 					properties: {
 						query: { type: "string", description: "What to find" },
-						kinds: { type: "array", items: { type: "string", enum: ["chat_user", "chat_assistant", "task", "doc"] }, description: "Limit memory kinds" },
+						kinds: { type: "array", items: { type: "string", enum: ["fact", "chat_user", "chat_assistant", "task", "doc"] }, description: "Limit memory kinds" },
 						limit: { type: "integer", description: "Max hits (default 5)" }
 					}
 				},
@@ -1941,10 +1994,12 @@ function apply(ctx, rawConfig) {
 						limit,
 						minScore: 0.28
 					});
-					const rows = ranked.picks;
+					const tg = memoryToggles();
+					let rows = ranked.picks;
+					if (!tg.useHistory && !(args.kinds ?? []).includes("fact")) rows = rows.filter((r) => r.kind === "fact");
 					for (const row of rows) store.punchHit(row.id);
 					return {
-						hits: rows.map((r, i) => `${i + 1}. [${sourceStamp(r)}] score ${r.score.toFixed(2)} — ${clip(r.text, 300)}`),
+						hits: rows.map((r, i) => `${i + 1}. [${originLabel(r.kind)} · ${sourceStamp(r)}] score ${r.score.toFixed(2)} — ${clip(r.text, 300)}`),
 						count: rows.length
 					};
 				}
@@ -1978,6 +2033,62 @@ function apply(ctx, rawConfig) {
 						].join("\n"));
 					}
 					return { id: id ?? "", saved: ok };
+				}
+			}));
+
+			disposers.push(ctx.tools.register({
+				name: "memory_saved",
+				description: "Управление только явно сохранёнными фактами (saved memory), без истории чатов: list — показать сохранённое с id и датой, delete — удалить запись по id, add — сохранить факт. Выведенная память (история/граф) включается тумблерами /etc/x1o/memory.json и на панели /ai/memory.",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					required: ["action"],
+					properties: {
+						action: { type: "string", enum: ["list", "delete", "add"], description: "list | delete | add" },
+						id: { type: "string", description: "id записи для delete (можно #ab12cd34)" },
+						text: { type: "string", description: "текст факта для add" },
+						limit: { type: "integer", description: "сколько показать, по умолчанию 20" }
+					}
+				},
+				output: {
+					schema: {
+						type: "object", additionalProperties: false, required: ["ok", "text"],
+						properties: { ok: { type: "boolean" }, text: { type: "string" }, count: { type: "integer" } }
+					},
+					render: (_args, value) => [{ type: "text", text: value.text }]
+				},
+				async execute(args) {
+					const action = String(args.action || "list");
+					if (action === "add") {
+						const text = String(args.text || "").trim();
+						if (text.length < 12) return { ok: false, text: "Текст факта слишком короткий — минимум 12 символов." };
+						const id = addChunk("fact", text, "agent", "", 0);
+						return { ok: id !== null, text: id === null ? "❌ Не сохранено" : `✅ Сохранено (${chunkRef(id)})` };
+					}
+					if (action === "delete") {
+						const raw = String(args.id || "").trim();
+						if (!raw) return { ok: false, text: "Нужен id записи из list." };
+						const id = raw.replace(/^#/, "");
+						const row = store.db.prepare(`SELECT id FROM chunks WHERE id = ? AND kind = 'fact'`).get(id)
+							?? store.db.prepare(`SELECT id FROM chunks WHERE id LIKE ? AND kind = 'fact'`).get(`${id}%`);
+						if (!row) return { ok: false, text: `Среди сохранённых фактов нет записи ${raw}.` };
+						store.deleteChunk(row.id);
+						return { ok: true, text: `🗑 Удалено: ${chunkRef(row.id)}` };
+					}
+					const limit = Math.max(1, Math.min(200, Number(args.limit) || 20));
+					const items = store.db.prepare(`SELECT id, text, ts FROM chunks WHERE kind = 'fact' ORDER BY ts DESC LIMIT ?`).all(limit);
+					const total = store.db.prepare(`SELECT COUNT(*) AS n FROM chunks WHERE kind = 'fact'`).get()?.n ?? 0;
+					const tg = memoryToggles();
+					const lines = items.map((r) => {
+						const d = new Date(Number(r.ts ?? 0));
+						const when = Number.isNaN(d.getTime()) ? "—" : d.toISOString().slice(0, 16).replace("T", " ");
+						return `• ${chunkRef(r.id)} · ${when} — ${clip(r.text, 200)}`;
+					});
+					return {
+						ok: true, count: total,
+						text: `Сохранённые факты: ${items.length} из ${total}. Выведенная память — история: ${tg.useHistory ? "вкл" : "выкл"}, граф: ${tg.useGraph ? "вкл" : "выкл"}.\n`
+							+ (lines.join("\n") || "пусто — сохраните факт через memory_save.")
+					};
 				}
 			}));
 
@@ -2161,11 +2272,13 @@ function apply(ctx, rawConfig) {
 			const handler = (make) => (req, res) => { try { json(res, make()); } catch (e) { warn(ctx, String(e)); res.end(JSON.stringify({ error: String(e) })); } };
 			disposers.push(ctx.webServer.register({
 				kind: "exact",
+				auth: 'anonymous',
 				path: "/api/memory-hub/stats",
 				handler: handler(() => statsPayload())
 			}));
 			disposers.push(ctx.webServer.register({
 				kind: "exact",
+				auth: 'anonymous',
 				path: "/api/memory-hub/analysis",
 				handler: handler(() => ({
 					at: Number(store.metaGet("lastAnalysisAt") ?? 0),
@@ -2174,17 +2287,20 @@ function apply(ctx, rawConfig) {
 			}));
 			disposers.push(ctx.webServer.register({
 				kind: "exact",
+				auth: 'anonymous',
 				path: "/api/memory-hub/run-analysis",
 				handler: (req, res) => { try { const analysis = runWeeklyAnalysis(); json(res, { ok: true, analysis }); } catch (e) { warn(ctx, String(e)); json(res, { error: String(e) }); } }
 			}));
 			disposers.push(ctx.webServer.register({
 				kind: "exact",
+				auth: 'anonymous',
 				path: "/api/memory-hub/run-mining",
 				handler: async (req, res) => { try { await runMining(true); json(res, { ok: true }); } catch (e) { warn(ctx, String(e)); json(res, { error: String(e) }); } }
 			}));
 			/* read-only search for other clients (dashboard, scripts) — no tokens */
 			disposers.push(ctx.webServer.register({
 				kind: "exact",
+				auth: 'anonymous',
 				path: "/api/memory-hub/search",
 				handler: (req, res) => {
 					try {
@@ -2212,6 +2328,7 @@ function apply(ctx, rawConfig) {
 			}));
 			disposers.push(ctx.webServer.register({
 				kind: "exact",
+				auth: 'anonymous',
 				path: "/api/memory-hub/source",
 				handler: (req, res) => {
 					try {
@@ -2237,6 +2354,7 @@ function apply(ctx, rawConfig) {
 			   clients can use the same knowledge without touching LightRAG directly */
 			disposers.push(ctx.webServer.register({
 				kind: "exact",
+				auth: 'anonymous',
 				path: "/api/memory-hub/graph",
 				handler: async (req, res) => {
 					try {
@@ -2250,6 +2368,7 @@ function apply(ctx, rawConfig) {
 			}));
 			disposers.push(ctx.webServer.register({
 				kind: "exact",
+				auth: 'anonymous',
 				path: "/api/memory-hub/lightrag",
 				handler: async (req, res) => {
 					const out = { enabled: config.lightragEnabled, url: config.lightragUrl, mode: config.lightragMode, topK: config.lightragTopK, ok: false };
@@ -2270,6 +2389,7 @@ function apply(ctx, rawConfig) {
 			}));
 			disposers.push(ctx.webServer.register({
 				kind: "exact",
+				auth: 'anonymous',
 				path: "/api/memory-hub/rebuild",
 				handler: (req, res) => {
 					try {
@@ -2335,6 +2455,9 @@ function apply(ctx, rawConfig) {
 			// which numbers the RUNNING plugin actually uses.
 			config: {
 				recallChars: config.recallChars,
+				gateMinScore: config.gateMinScore,
+				gateMinMargin: config.gateMinMargin,
+				gateMinExact: config.gateMinExact,
 				recallLimit: config.recallLimit,
 				minRecallScore: config.minRecallScore,
 				recallFallbackScore: config.recallFallbackScore,
@@ -2419,5 +2542,4 @@ const __test = {
 	VEC_VERSION
 };
 export { name, Config, inject, apply, __test };
-
 

@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-memory-hub',
+  id: '@local/dsh-memory-hub',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -114,7 +114,8 @@ window.__ModuleLoader__.load({
         try { console.info('[memory-hub] client boot (l10n-safe paths)'); } catch {}
         ctx.effect?.(() => () => { /* registrations below are effect-owned via slots.inject */ });
         // Informer under the composer
-        ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register(
+        // [x1o] информер под композером отключён владельцем (2026-12-08)
+        if (false) ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register(
           { name: 'conversation.composer.dock', id: 'memory-hub-informer', order: 5 },
           () => Informer({ onOpen: () => ctx.sidebarRight?.openTab?.('memoryHubDashboard') })
         ));
