@@ -54,19 +54,14 @@ window.__ModuleLoader__.load({
       .x1o-load-chip[data-level="err"]{color:#8b949e;opacity:.55}
       .x1o-load-chip:hover,.x1o-load-chip:focus-visible{filter:brightness(1.25);outline:none}
       /* 16.12.2026: цветовая подсветка строк сессий в сайдбаре (только палитра DSH).
-         run  — выполняется сейчас (business/blue); wait — ждёт ответа (warn/amber);
+         Красим ТОЛЬКО текст заголовка (без фона/полос/обводки — чтобы строка не выглядела кнопкой):
+         run — выполняется сейчас (business/blue); wait — ждёт ответа (warn/amber);
          done — выполнила действие и не открыта с тех пор (success/green; ядро снимает при открытии). */
-      [data-row-key^="session:"][data-x1o-state]{--x1o-hl:var(--dsw-alias-state-success-primary,#22c55e);
-        background-color:color-mix(in srgb,var(--x1o-hl) 15%,transparent)!important;
-        box-shadow:inset 3px 0 0 0 var(--x1o-hl)!important;
-        transition:background-color .18s ease,box-shadow .18s ease}
       [data-row-key^="session:"][data-x1o-state] > span:nth-child(2){font-weight:600;
         color:color-mix(in srgb,var(--x1o-hl) 72%,var(--dsw-alias-fg-primary,#f9fafb))!important}
       [data-row-key^="session:"][data-x1o-state="run"]{--x1o-hl:var(--dsw-alias-state-business-primary,#4d93f8)}
       [data-row-key^="session:"][data-x1o-state="wait"]{--x1o-hl:var(--dsw-alias-state-warn-primary,#f59e0b)}
       [data-row-key^="session:"][data-x1o-state="done"]{--x1o-hl:var(--dsw-alias-state-success-primary,#22c55e)}
-      [data-row-key^="session:"][data-x1o-state][aria-selected="true"]{
-        background-color:color-mix(in srgb,var(--x1o-hl) 22%,rgba(255,255,255,.06))!important}
     `;
 
     function ensureStyle() {
