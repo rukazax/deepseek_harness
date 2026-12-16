@@ -222,6 +222,7 @@ window.__ModuleLoader__.load({
       a.href = '/ai/';
       a.setAttribute('data-x1o-load-chip', '1');
       a.dataset.level = 'err';
+      a.setAttribute('aria-label', 'Load 1m — открыть дашборд /ai/');
       a.title = 'Load 1m — средняя нагрузка за минуту, % от 4 vCPU · открыть дашборд /ai/';
       const NS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(NS, 'svg');
@@ -245,12 +246,9 @@ window.__ModuleLoader__.load({
       hub.setAttribute('fill', 'currentColor');
       needle.append(nl, hub);
       svg.append(arc, needle);
-      const lbl = document.createElement('span');
-      lbl.className = 'x1o-ld-label';
-      lbl.textContent = 'Load';
       const val = document.createElement('span');
       val.className = 'val'; val.textContent = '…';
-      a.append(svg, lbl, val);   // индикатор левее слова Load
+      a.append(svg, val);   // интерактивный индикатор + процент, без слова Load
       return a;
     }
 

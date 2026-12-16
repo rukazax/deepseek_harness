@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 — DSH Web: Load без слова, только интерактивный индикатор и % (0.5.23) / DSH Web: gauge and % only, no "Load" word (0.5.23)
+
+RU: у чипа нагрузки в нижнем ряду сайдбара DSH убрано слово **Load**; оставлены интерактивный SVG-индикатор со стрелкой и процент (`18%`), клик ведёт на `/ai/`. Опрос `GET /x1o-load` и обновление раз в 2 с сохранены; `title`/`aria-label` описывают Load 1m. В живой панели 264 px зазоры ряда ≈15/16 px.
+
+EN: the Load chip in the DSH sidebar bottom row no longer shows the word **Load**; it keeps the interactive SVG gauge with needle and the percentage (`18%`), and clicking it opens `/ai/`. Polling `GET /x1o-load` every 2 s is preserved; `title`/`aria-label` describe Load 1m. In the live 264 px row the gaps are ≈15/16 px.
+
 ## 2026-12-16 — DSH Web: равномерное распределение Load / баланс / Pi (0.5.22) / DSH Web: even distribution of Load / balance / Pi (0.5.22)
 
 RU: в широкой боковой панели DSH три чипа теперь равномерно распределены между настройками и дашбордом: строка получила `justify-content: space-between` и `gap: 0`, у Load/баланса убраны автоотступы и отрицательные поля, шрифт уменьшен до 12 px, шестерёнка настроек — 28×32 px, Pi — `box-sizing: border-box`. В живой панели 264 px зазоры между настройками → Load → баланс → Pi → дашборд равны 6 / 6 / 6 / 6 px.
