@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 — DSH Web: Pi в фирменном цвете Pi-agent (0.5.25) / DSH Web: Pi in Pi-agent brand colour (0.5.25)
+
+RU: текст ярлыка **Pi** в нижнем ряду сайдбара DSH окрашен в фирменный цвет Pi-agent: `#008C82` в светлой теме и `#00F0D8` в тёмной (`body[data-ds-dark-theme]`, CSS-переменная `--x1o-pi-brand`). При наведении цвет сохраняется, меняется только фон; цвет кнопки дашборда не изменён. Проверено в живом WebView: тёмная тема → `rgb(0, 240, 216)`, светлая → `rgb(0, 140, 130)`.
+
+EN: the **Pi** label in the DSH sidebar bottom row now uses the Pi-agent brand colour: `#008C82` in light theme and `#00F0D8` in dark (`body[data-ds-dark-theme]`, CSS variable `--x1o-pi-brand`). Hover keeps the brand colour and only changes the background; the dashboard icon colour is untouched. Verified in the live WebView: dark → `rgb(0, 240, 216)`, light → `rgb(0, 140, 130)`.
+
 ## 2026-12-16 — DSH Web: цвет баланса на сумме, без точки (0.5.24) / DSH Web: balance color on the amount, no dot (0.5.24)
 
 RU: у чипа баланса в сайдбаре DSH убрана цветная точка, цветовая индикация перенесена на саму сумму. Используются токены DSH `--dsw-alias-state-success-primary` (>10), `--dsw-alias-state-warn-primary` (5–10) и `--dsw-alias-state-error-primary` (<5); при недоступном балансе — `--dsw-alias-fg-secondary` + `opacity: .55`. Цвет не сбрасывается при наведении (яркость меняется фильтром); проверено в живом WebView: точки нет, цвета состояний `#22c55e` / `#f59e0b` / `#f25a5a`, при ошибке — серый.
