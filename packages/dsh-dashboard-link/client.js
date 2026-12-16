@@ -21,6 +21,15 @@ window.__ModuleLoader__.load({
         color:var(--dsw-alias-fg-primary,#e7e9ee);outline:none}
       .x1o-dash-link:active{transform:translateY(1px)}
       .x1o-dash-link svg{display:block}
+      .x1o-pi-link{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+        min-width:26px;height:28px;padding:0 4px;border-radius:8px;cursor:pointer;
+        color:var(--dsw-alias-fg-secondary,#a9b0bd);background:transparent;
+        border:1px solid transparent;text-decoration:none;
+        font-family:inherit;font-size:12px;font-weight:600;line-height:1;letter-spacing:.2px;
+        transition:background .12s ease,color .12s ease}
+      .x1o-pi-link:hover,.x1o-pi-link:focus-visible{background:var(--dsw-alias-bg-secondary,rgba(255,255,255,.08));
+        color:var(--dsw-alias-fg-primary,#e7e9ee);outline:none}
+      .x1o-pi-link:active{transform:translateY(1px)}
       [data-collapsed="true"] .x1o-dash-link{width:36px;height:36px}
       .x1o-balance-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;
         height:26px;padding:0 2px;margin-right:-6px;border-radius:8px;cursor:pointer;
@@ -102,6 +111,38 @@ window.__ModuleLoader__.load({
         window.location.assign('/ai/');
       });
       return a;
+    }
+
+    function makePiLink() {
+      const a = document.createElement('a');
+      a.className = 'x1o-pi-link';
+      a.href = '/pi/';
+      a.title = 'Pi-agent — открыть x1o.ru/pi/ (запустить, если остановлен)';
+      a.setAttribute('aria-label', 'Pi-agent');
+      a.setAttribute('data-x1o-pi-link', '1');
+      a.textContent = 'Pi';
+      a.addEventListener('click', (ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+        ev.preventDefault();
+        // Тот же запуск, что у кнопки «Pi-agent» на /ai/: systemctl start + health.
+        // Если запрос не удался — всё равно открываем /pi/ (шлюз покажет состояние).
+        fetch('/ai/api/fix', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: 'launch_pi' }),
+        }).catch(() => {}).finally(() => window.location.assign('/pi/'));
+      });
+      return a;
+    }
+
+    /** Pi-ярлык в широкой строке — строго между балансом и кнопкой «Дашборд». */
+    function ensurePiLink(target, link, wide) {
+      if (!wide || !target || !link) return;
+      let pi = target.querySelector('[data-x1o-pi-link]');
+      if (!pi) pi = makePiLink();
+      if (pi.nextElementSibling !== link) target.insertBefore(pi, link);
     }
 
     const SYMBOL = { USD: '$', CNY: '¥', EUR: '€' };
@@ -338,7 +379,10 @@ window.__ModuleLoader__.load({
         return seat && seat.parentElement;
       })();
       const target = wide ? row : (actions || row.parentElement);
-      if (existing && existing.parentElement === target) return true;
+      if (existing && existing.parentElement === target) {
+        ensurePiLink(target, existing, wide);
+        return true;
+      }
       const link = existing || makeLink();
       if (wide) {
         // настройки занимают всю строку — разрешаем им сжаться, чтобы кнопка встала справа
@@ -383,6 +427,7 @@ window.__ModuleLoader__.load({
           });
         }
       }
+      ensurePiLink(target, link, wide);
       return true;
     }
 

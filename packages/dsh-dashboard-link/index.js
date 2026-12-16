@@ -165,6 +165,7 @@ async function sessionStates(ctx) {
 export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
+    auth: 'anonymous',
     path: '/x1o-balance',
     handler: async (req, res) => {
       const url = new URL(String(req.url ?? '/'), 'http://127.0.0.1')
@@ -177,6 +178,7 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
+    auth: 'anonymous',
     path: '/x1o-desktop',
     handler: async (req, res) => {
       if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
@@ -186,6 +188,7 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
+    auth: 'anonymous',
     path: '/x1o-load',
     handler: async (req, res) => {
       if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
@@ -197,6 +200,7 @@ export function apply(ctx) {
   // POST /x1o-session-states/seen  → {id, updatedAt} | {seen:{id:updatedAt,...}} — отметить открытым/прочитанным
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
+    auth: 'anonymous',
     path: '/x1o-session-states',
     handler: async (req, res) => {
       const url = new URL(String(req.url ?? '/'), 'http://127.0.0.1')
