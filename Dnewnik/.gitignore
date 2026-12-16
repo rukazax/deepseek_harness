@@ -1,0 +1,11 @@
+# Публикуется только каркас. Личные данные, разборы, записи и состояние — локально.
+*
+!.gitignore
+!README.md
+!RULES.md
+!scripts/
+!scripts/*.py
+!entries/
+!entries/README.md
+!analysis/
+!analysis/_template-weekly.md
