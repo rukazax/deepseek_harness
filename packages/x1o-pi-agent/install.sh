@@ -225,6 +225,7 @@ install_one "$SRC/tests/test_bridge.py" "$DEST_ROOT/opt/pi-agent/test_bridge.py"
 install_one "$SRC/agent-link"       "$DEST_ROOT/usr/local/bin/agent-link"      0755 code
 install_one "$SRC/x1o-agent-mcp"    "$DEST_ROOT/usr/local/bin/x1o-agent-mcp"   0755 code
 install_one "$SRC/pi-agent-run"     "$DEST_ROOT/usr/local/bin/pi-agent-run"    0755 code
+install_one "$SRC/pi"               "$DEST_ROOT/usr/local/bin/pi"              0755 code
 install_one "$SRC/x1o-dsh-ops"      "$DEST_ROOT/usr/local/sbin/x1o-dsh-ops"    0755 code
 install_one "$SRC/x1o-dsh-watch"    "$DEST_ROOT/usr/local/sbin/x1o-dsh-watch"  0755 code
 
@@ -244,6 +245,10 @@ install_one "$SRC/systemd/pi-web-sessiond.service" "$DEST_ROOT/etc/systemd/syste
 install_one "$SRC/systemd/pi-web-server.service"   "$DEST_ROOT/etc/systemd/system/pi-web-server.service"   0644 doc
 install_one "$SRC/systemd/pi-web-server.service.d/10-ru-locale.conf" \
   "$DEST_ROOT/etc/systemd/system/pi-web-server.service.d/10-ru-locale.conf" 0644 doc
+install_one "$SRC/systemd/pi-web-sessiond.service.d/20-kdbx-secrets.conf" \
+  "$DEST_ROOT/etc/systemd/system/pi-web-sessiond.service.d/20-kdbx-secrets.conf" 0644 doc
+install_one "$SRC/systemd/pi-web-server.service.d/20-kdbx-secrets.conf" \
+  "$DEST_ROOT/etc/systemd/system/pi-web-server.service.d/20-kdbx-secrets.conf" 0644 doc
 install_one "$SRC/systemd/x1o-dsh-watch.service"   "$DEST_ROOT/etc/systemd/system/x1o-dsh-watch.service"   0644 doc
 install_one "$SRC/systemd/x1o-dsh-watch.timer"     "$DEST_ROOT/etc/systemd/system/x1o-dsh-watch.timer"     0644 doc
 step systemctl daemon-reload
@@ -311,8 +316,15 @@ cat <<'DSH'
     перезапуск DSH не нужен. Учтите: в профиле уже может быть mcp-x1o — не дублировать.
   * Пакеты Pi/PI WEB (если ещё не установлены):
       npm install -g @earendil-works/pi-coding-agent@1.10.0 @jmfederico/pi-web@1.202612.4
-  * Секреты (DEEPSEEK_API_KEY, ZAI_CODING_KEY, TELEGRAM_BOT_TOKEN) — только в
-    /run/x1o/secrets.env; в файлы пакета они не входят.
+  * Секреты — только в /run/x1o/secrets.env (600, из KeePass через x1o-secrets.service);
+    в файлы пакета они не входят. Pi получает ВСЕ переменные по умолчанию наравне с DSH:
+    systemd drop-in 20-kdbx-secrets.conf у pi-web-sessiond/pi-web-server, pi-agent-run и
+    обёртка /usr/local/bin/pi (CLI). Сейчас: JEV_API_KEY, DEEPSEEK_API_KEY,
+    GITHUB_PERSONAL_ACCESS_TOKEN, TELEGRAM_BOT_TOKEN, ZAI_API_KEY/ZAI_CODING_KEY,
+    CC_DASH_PASSWORD, DOC_DB_PASS, DOC_ADMIN_PASS; KeePass (kdbx) тоже доступен (root).
+    Значения не печатать. После установки drop-in: systemctl daemon-reload; для sessiond
+    drop-in применится при следующем старте (не перезапускать без нужды — он держит Pi-сессии);
+    gateway pi-web-server можно перезапустить.
   * Русификация PI WEB: в существующем /root/.config/pi-web/config.json должны быть
     defaultLocalization {ru, ru-RU, Europe/Moscow, h23} и plugins.language-russian.enabled=true
     (см. src/pi-web-config.example.json; скрипт не перезаписывает существующий config без
@@ -336,6 +348,8 @@ cat <<'VERIFY'
   curl -s http://127.0.0.1:8504/api/pi-web/health
   agent-link health
   agent-link health --json                  # runtime_version / bridge_tested_version / version_matches
+  which pi && pi --version                  # /usr/local/bin/pi → pi-agent-run
+  systemctl show pi-web-sessiond pi-web-server -p EnvironmentFiles   # /run/x1o/secrets.env
   /usr/local/bin/pi-agent-run /usr/bin/pi mcp list
   /usr/local/sbin/x1o-dsh-ops status
   /usr/local/sbin/x1o-dsh-watch --dry-run

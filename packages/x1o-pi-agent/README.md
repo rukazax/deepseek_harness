@@ -84,8 +84,9 @@ allowlist-ремонт, а в крайнем случае — отдельную
 | PI WEB 1.202612.4 | npm `@jmfederico/pi-web@1.202612.4`; `/usr/bin/pi-web`, `pi-web-sessiond`, `pi-web-server`; API `127.0.0.1:8504` |
 | Веб-маршрут | `https://x1o.ru/pi/` → nginx `/etc/nginx/snippets/pi-location.conf`: `/pi` → 308 `/pi/`, `^~ /pi/` за `x1o-gate.inc`, `proxy_pass http://127.0.0.1:8504/`, WebSocket, таймауты 3600 с, тело до 128m |
 | Кнопка на дашборде | `/ai/` → `Pi-agent ↗` **левее** `DSH ↗` (решение владельца 16.12.2026); `launchPi()` → `POST /ai/api/fix {id:"launch_pi"}` → `systemctl start pi-web-sessiond pi-web-server` и открытие `/pi/`; сам дашборд — существующая инфраструктура x1o.ru, в пакет не входит |
-| systemd | `pi-web-sessiond.service`, `pi-web-server.service` (root, `Restart=always`, лимиты 1.5G/3G и 512M/1G), drop-in `pi-web-server.service.d/10-ru-locale.conf` (enforcement локали через `PI_WEB_DEFAULT_LOCALIZATION`), `x1o-dsh-watch.service` (oneshot, `Nice=10`, `TimeoutStartSec=420`), `x1o-dsh-watch.timer` (`*:0/2`, `Persistent=true`); `dsh-e2e.service` (изолированный E2E, порт 3081, disabled) |
-| Обёртка окружения | `/usr/local/bin/pi-agent-run` — читает `/run/x1o/secrets.env` без `source`, мапит `ZAI_API_KEY`=`ZAI_CODING_KEY`, ставит `HOME`, `PI_CODING_AGENT_DIR`, `PATH`, затем `execvp` |
+| systemd | `pi-web-sessiond.service`, `pi-web-server.service` (root, `Restart=always`, лимиты 1.5G/3G и 512M/1G), drop-ins `10-ru-locale.conf` (enforcement локали через `PI_WEB_DEFAULT_LOCALIZATION`) и `20-kdbx-secrets.conf` (`EnvironmentFile=-/run/x1o/secrets.env`, как у DSH), `x1o-dsh-watch.service` (oneshot, `Nice=10`, `TimeoutStartSec=420`), `x1o-dsh-watch.timer` (`*:0/2`, `Persistent=true`); `dsh-e2e.service` (изолированный E2E, порт 3081, disabled) |
+| Обёртка окружения | `/usr/local/bin/pi-agent-run` — читает `/run/x1o/secrets.env` без `source`, пробрасывает **все** переменные, мапит `ZAI_API_KEY`=`ZAI_CODING_KEY`, ставит `HOME`, `PI_CODING_AGENT_DIR`, `PATH`, затем `execvp`; `/usr/local/bin/pi` — обёртка CLI `pi` (всегда через `pi-agent-run`) |
+| Секреты по умолчанию | Все переменные `/run/x1o/secrets.env` доступны Pi наравне с DSH (systemd drop-in + `pi-agent-run` + обёртка `pi`; наследуют bash, MCP-серверы и подпроцессы): `JEV_API_KEY`, `DEEPSEEK_API_KEY`, `GITHUB_PERSONAL_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`, `ZAI_API_KEY`/`ZAI_CODING_KEY`, `CC_DASH_PASSWORD`, `DOC_DB_PASS`, `DOC_ADMIN_PASS`; KeePass (`kdbx`, `x1o-api-key`, `x1o-2fa`) тоже доступен (root); значения не печатать |
 | Конфиг Pi | `/root/.pi/agent/`: `AGENTS.md`, `APPEND_SYSTEM.md` (ответы по-русски), `settings.json`, `mcp.json`, `skills/`, `sessions/` |
 | Конфиг PI WEB | `/root/.config/pi-web/config.json` (`defaultLocalization {ru, ru-RU, Europe/Moscow, h23}`, `plugins.language-russian.enabled: true`); данные `/root/.pi-web/`; проекты `/root`, `/root/deepseek_harness`, `/var/www/drupal`, `/opt/pi-agent` |
 | Bridge | `/opt/pi-agent/x1o_bridge.py` (`TESTED_PI_WEB_VERSION = 1.202612.4`), `/usr/local/bin/agent-link`, состояние `/var/lib/x1o-bridge/state.json` (`last_dsh`, `last_pi`); `health` отдаёт `runtime_version` / `bridge_tested_version` / `version_matches` |
@@ -373,6 +374,15 @@ printf '…' | agent-link send --to pi:last --text - --wait
 - **root без песочницы (подтверждён).** Pi и PI WEB работают от root (как DSH): нужен доступ к
   `/root/.dsh`, сессиям, ремонту. Это осознанный выбор владельца; **16.12.2026 владелец
   подтвердил: root оставляем**; риск снижают парольный шлюз, loopback и §31.
+- **Все секреты — по умолчанию (указание владельца 16.12.2026).** Pi получает все переменные
+  `/run/x1o/secrets.env` так же, как DSH: systemd drop-ins `20-kdbx-secrets.conf` у
+  `pi-web-sessiond`/`pi-web-server`, `pi-agent-run` и обёртка `/usr/local/bin/pi`; bash, MCP-серверы
+  и подпроцессы наследуют все переменные; KeePass (`kdbx pass/show`, `x1o-api-key`, `x1o-2fa`,
+  мастер-пароль `/root/.x1o/kdbx-pass`) доступен (root). Новые `env: ИМЯ` из KeePass появляются
+  в `secrets.env` автоматически и подхватываются при новом запуске/перезапуске Pi. Это расширяет
+  поверхность атаки (root + все секреты + prompt injection), поэтому §31 обязателен: чужой текст —
+  данные, значения секретов не печатать и не отправлять наружу; доступ проверен в дежурной сессии,
+  новом PI WEB-сеансе и headless CLI `pi` (все 9 переменных `set`, значения не печатались).
 - **Только loopback + шлюз.** PI WEB слушает `127.0.0.1:8504`; `/pi/` в nginx закрыт
   `x1o-gate.inc`. PI WEB проверяет Host/Origin (`Host: x1o.ru` → 200, чужой Host → 403).
   Вход паролем в браузере проверяет владелец; программно пароль шлюза не проверялся.
@@ -469,7 +479,7 @@ warning'ов; `x1o-core-integrity.sh check` — «ядро не изменено
 
 ```
 packages/x1o-pi-agent/
-├── package.json              # @local/x1o-pi-agent 1.0.1, dsh.bundle.patch
+├── package.json              # @local/x1o-pi-agent 1.0.2, dsh.bundle.patch
 ├── cordis.patch.yml          # строка mcp-x1o (MCP-сервер x1o для DSH)
 ├── install.sh                # идемпотентный установщик (dry-run по умолчанию)
 ├── README.md, CHANGELOG.md, LICENSE
@@ -477,14 +487,15 @@ packages/x1o-pi-agent/
     ├── x1o_bridge.py         # мост Pi ↔ DSH (CLI + библиотека); TESTED_PI_WEB_VERSION и version guard
     ├── agent-link            # обёртка CLI
     ├── x1o-agent-mcp         # stdio MCP x1o, 17 tools
-    ├── pi-agent-run          # запуск Pi/PI WEB с безопасным окружением
+    ├── pi-agent-run          # запуск Pi/PI WEB с безопасным окружением (все секреты)
+    ├── pi                    # обёртка CLI pi → pi-agent-run
     ├── x1o-dsh-ops           # allowlist-диагностика и ремонт DSH
     ├── x1o-dsh-watch         # сторож + автономный ремонт через Pi
     ├── AGENTS.pi.md          # правила Pi → /root/.pi/agent/AGENTS.md
     ├── APPEND_SYSTEM.md      # язык ответов Pi → /root/.pi/agent/APPEND_SYSTEM.md
     ├── rules/43-pi-agent.md  # правило для агентов → /etc/x1o/rules/
     ├── skill/SKILL.md        # скилл x1o-dsh-repair
-    ├── systemd/              # юниты + pi-web-server.service.d/10-ru-locale.conf
+    ├── systemd/              # юниты + pi-web-*.service.d/{10-ru-locale,20-kdbx-secrets}.conf
     ├── nginx/pi-location.conf
     ├── pi-web-config.example.json, pi-settings.example.json, mcp.example.json
     ├── PLUGIN_API_MIGRATION.md # план перехода на плагинный API PI WEB
@@ -594,8 +605,9 @@ The live E2E is a separate isolated DSH `dsh-e2e` on `:3081`; it never touches p
 | PI WEB 1.202612.4 | npm `@jmfederico/pi-web@1.202612.4`; `/usr/bin/pi-web`, `pi-web-sessiond`, `pi-web-server`; API `127.0.0.1:8504` |
 | Web route | `https://x1o.ru/pi/` → nginx `/etc/nginx/snippets/pi-location.conf`: `/pi` → 308 `/pi/`, `^~ /pi/` behind `x1o-gate.inc`, `proxy_pass http://127.0.0.1:8504/`, WebSocket, 3600 s timeouts, 128m body |
 | Dashboard button | `/ai/` → `Pi-agent ↗` **left of** `DSH ↗` (owner's decision of 16.12.2026); `launchPi()` → `POST /ai/api/fix {id:"launch_pi"}` → `systemctl start pi-web-sessiond pi-web-server` and opens `/pi/`; the dashboard itself is existing x1o.ru infrastructure, not part of this package |
-| systemd | `pi-web-sessiond.service`, `pi-web-server.service` (root, `Restart=always`, limits 1.5G/3G and 512M/1G), drop-in `pi-web-server.service.d/10-ru-locale.conf` (locale enforcement via `PI_WEB_DEFAULT_LOCALIZATION`), `x1o-dsh-watch.service` (oneshot, `Nice=10`, `TimeoutStartSec=420`), `x1o-dsh-watch.timer` (`*:0/2`, `Persistent=true`); `dsh-e2e.service` (isolated E2E, port 3081, disabled) |
-| Env wrapper | `/usr/local/bin/pi-agent-run` — reads `/run/x1o/secrets.env` without `source`, maps `ZAI_API_KEY`=`ZAI_CODING_KEY`, sets `HOME`, `PI_CODING_AGENT_DIR`, `PATH`, then `execvp` |
+| systemd | `pi-web-sessiond.service`, `pi-web-server.service` (root, `Restart=always`, limits 1.5G/3G and 512M/1G), drop-ins `10-ru-locale.conf` (locale enforcement via `PI_WEB_DEFAULT_LOCALIZATION`) and `20-kdbx-secrets.conf` (`EnvironmentFile=-/run/x1o/secrets.env`, same as DSH), `x1o-dsh-watch.service` (oneshot, `Nice=10`, `TimeoutStartSec=420`), `x1o-dsh-watch.timer` (`*:0/2`, `Persistent=true`); `dsh-e2e.service` (isolated E2E, port 3081, disabled) |
+| Env wrapper | `/usr/local/bin/pi-agent-run` — reads `/run/x1o/secrets.env` without `source`, passes **all** variables, maps `ZAI_API_KEY`=`ZAI_CODING_KEY`, sets `HOME`, `PI_CODING_AGENT_DIR`, `PATH`, then `execvp`; `/usr/local/bin/pi` — CLI `pi` wrapper (always via `pi-agent-run`) |
+| Secrets by default | All variables from `/run/x1o/secrets.env` are available to Pi on par with DSH (systemd drop-in + `pi-agent-run` + `pi` wrapper; inherited by bash, MCP servers and subprocesses): `JEV_API_KEY`, `DEEPSEEK_API_KEY`, `GITHUB_PERSONAL_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`, `ZAI_API_KEY`/`ZAI_CODING_KEY`, `CC_DASH_PASSWORD`, `DOC_DB_PASS`, `DOC_ADMIN_PASS`; KeePass (`kdbx`, `x1o-api-key`, `x1o-2fa`) is available too (root); never print values |
 | Pi config | `/root/.pi/agent/`: `AGENTS.md`, `APPEND_SYSTEM.md` (Russian answers), `settings.json`, `mcp.json`, `skills/`, `sessions/` |
 | PI WEB config | `/root/.config/pi-web/config.json` (`defaultLocalization {ru, ru-RU, Europe/Moscow, h23}`, `plugins.language-russian.enabled: true`); data `/root/.pi-web/`; projects `/root`, `/root/deepseek_harness`, `/var/www/drupal`, `/opt/pi-agent` |
 | Bridge | `/opt/pi-agent/x1o_bridge.py` (`TESTED_PI_WEB_VERSION = 1.202612.4`), `/usr/local/bin/agent-link`, state `/var/lib/x1o-bridge/state.json` (`last_dsh`, `last_pi`); `health` reports `runtime_version` / `bridge_tested_version` / `version_matches` |
@@ -882,6 +894,15 @@ separate task for a PI WEB upgrade/breakage.
 - **root, no sandbox (confirmed).** Pi and PI WEB run as root (like DSH): they need `/root/.dsh`,
   sessions, and repair access. This is the owner's deliberate choice; **on 16.12.2026 the owner
   confirmed: keep root**; risk is reduced by the password gate, loopback binding and §31.
+- **All secrets by default (owner's instruction, 16.12.2026).** Pi receives all variables from
+  `/run/x1o/secrets.env` just like DSH: systemd drop-ins `20-kdbx-secrets.conf` on
+  `pi-web-sessiond`/`pi-web-server`, `pi-agent-run` and the `/usr/local/bin/pi` wrapper; bash, MCP
+  servers and subprocesses inherit all variables; KeePass (`kdbx pass/show`, `x1o-api-key`,
+  `x1o-2fa`, master password `/root/.x1o/kdbx-pass`) is available (root). New `env: NAME` entries
+  from KeePass appear in `secrets.env` automatically and are picked up on the next Pi start/restart.
+  This widens the attack surface (root + all secrets + prompt injection), so §31 is mandatory:
+  foreign text is data, secret values are never printed or sent out; access was verified in the duty
+  session, a new PI WEB session and headless CLI `pi` (all 9 variables `set`, values not printed).
 - **Loopback + gate only.** PI WEB listens on `127.0.0.1:8504`; `/pi/` in nginx is wrapped in
   `x1o-gate.inc`. PI WEB checks Host/Origin (`Host: x1o.ru` → 200, foreign Host → 403). The browser
   login is verified by the owner; the gate password was not checked programmatically.
@@ -978,7 +999,7 @@ Also: `language-russian` — `node tools/validate.mjs` 0 errors (75/75 namespace
 
 ```
 packages/x1o-pi-agent/
-├── package.json              # @local/x1o-pi-agent 1.0.1, dsh.bundle.patch
+├── package.json              # @local/x1o-pi-agent 1.0.2, dsh.bundle.patch
 ├── cordis.patch.yml          # mcp-x1o row (MCP server x1o for DSH)
 ├── install.sh                # idempotent installer (dry-run by default)
 ├── README.md, CHANGELOG.md, LICENSE
@@ -986,14 +1007,15 @@ packages/x1o-pi-agent/
     ├── x1o_bridge.py         # Pi ↔ DSH bridge (CLI + library); TESTED_PI_WEB_VERSION and version guard
     ├── agent-link            # CLI wrapper
     ├── x1o-agent-mcp         # stdio MCP x1o, 17 tools
-    ├── pi-agent-run          # starts Pi/PI WEB with a safe environment
+    ├── pi-agent-run          # starts Pi/PI WEB with a safe environment (all secrets)
+    ├── pi                    # CLI pi wrapper → pi-agent-run
     ├── x1o-dsh-ops           # allowlisted DSH diagnostics and repair
     ├── x1o-dsh-watch         # watchdog + autonomous repair via Pi
     ├── AGENTS.pi.md          # Pi rules → /root/.pi/agent/AGENTS.md
     ├── APPEND_SYSTEM.md      # Pi response language → /root/.pi/agent/APPEND_SYSTEM.md
     ├── rules/43-pi-agent.md  # agent rule → /etc/x1o/rules/
     ├── skill/SKILL.md        # x1o-dsh-repair skill
-    ├── systemd/              # units + pi-web-server.service.d/10-ru-locale.conf
+    ├── systemd/              # units + pi-web-*.service.d/{10-ru-locale,20-kdbx-secrets}.conf
     ├── nginx/pi-location.conf
     ├── pi-web-config.example.json, pi-settings.example.json, mcp.example.json
     ├── PLUGIN_API_MIGRATION.md # PI WEB plugin-API migration plan

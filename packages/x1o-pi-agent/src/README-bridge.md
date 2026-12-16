@@ -356,3 +356,10 @@ DSH — `session-c13ba35b-267f-4996-85c5-f458c251fdab` (пробы, PONG4) и
 - **root:** подтверждён владельцем 16.12.2026 (Pi/PI WEB остаются root за шлюзом).
 - **Фильтр архива:** `pi_list_all()` отдаёт `archived`, `list_sessions()` скрывает архивные Pi-сессии
   (новые процессы; уже запущенный DSH MCP-child увидит фильтр после перезапуска DSH).
+- **Секреты по умолчанию (16.12.2026, указание владельца):** Pi получает **все** переменные
+  `/run/x1o/secrets.env` наравне с DSH — systemd drop-ins `20-kdbx-secrets.conf` у
+  `pi-web-sessiond`/`pi-web-server`, `pi-agent-run` и обёртка CLI `/usr/local/bin/pi`; bash,
+  MCP-серверы и подпроцессы наследуют все переменные (сейчас: `JEV_API_KEY`, `DEEPSEEK_API_KEY`,
+  `GITHUB_PERSONAL_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`, `ZAI_API_KEY`, `ZAI_CODING_KEY`,
+  `CC_DASH_PASSWORD`, `DOC_DB_PASS`, `DOC_ADMIN_PASS`). KeePass (`kdbx`) тоже доступен. Значения
+  не печатать; проверено: дежурная сессия, новый PI WEB-сеанс, headless CLI `pi`.

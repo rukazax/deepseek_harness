@@ -16,7 +16,7 @@
 | Pi coding agent 1.10.0 | `/usr/bin/pi` (npm `@earendil-works/pi-coding-agent`); docs `/usr/lib/node_modules/@earendil-works/pi-coding-agent/docs/` |
 | PI WEB 1.202612.4 | `@jmfederico/pi-web`; `/usr/bin/pi-web`, `pi-web-sessiond`, `pi-web-server`; API `127.0.0.1:8504` |
 | systemd | `pi-web-sessiond.service`, `pi-web-server.service` (root, `Restart=always`, `After/Wants` network-online + x1o-secrets, лимиты 1.5G/3G и 512M/1G, `TMPDIR=/var/tmp`); `x1o-dsh-watch.timer/.service` (каждые 2 мин); drop-in `pi-web-server.service.d/10-ru-locale.conf` (locale enforcement) |
-| Обёртка env | `/usr/local/bin/pi-agent-run` — безопасно читает `/run/x1o/secrets.env` (без `source`), мапит `ZAI_API_KEY`=`ZAI_CODING_KEY`, ставит `HOME=/root`, `PI_CODING_AGENT_DIR=/root/.pi/agent`, `execvp` команды |
+| Обёртка env | `/usr/local/bin/pi-agent-run` — безопасно читает `/run/x1o/secrets.env` (без `source`), мапит `ZAI_API_KEY`=`ZAI_CODING_KEY`, ставит `HOME=/root`, `PI_CODING_AGENT_DIR=/root/.pi/agent`, `execvp` команды; `/usr/local/bin/pi` — обёртка для CLI `pi` (всегда через `pi-agent-run`); drop-ins `20-kdbx-secrets.conf` у `pi-web-sessiond`/`pi-web-server` (`EnvironmentFile=-/run/x1o/secrets.env`, как у DSH) |
 | Конфиг Pi | `/root/.pi/agent/`: `AGENTS.md`, `APPEND_SYSTEM.md` (ответы по-русски), `settings.json` (default `deepseek/deepseek-flash`, thinking high, skills `/root/.dsh/skills` + `~/.pi/agent/skills`, packages PI WEB), `mcp.json` (`memory-hub`, `x1o`, direct, timeout 900), `skills/x1o-dsh-repair/`, `sessions/` |
 | Конфиг PI WEB | `/root/.config/pi-web/config.json` (`installationName:"Pi-агент x1o.ru"`, `host 127.0.0.1`, `port 8504`, `hostAccess restricted: x1o.ru/127.0.0.1/localhost`, `pathAccess`, spawn/subsessions/sessionMessages/crossProjectSessionMessages=true, `defaultLocalization {ru, ru-RU, Europe/Moscow, h23}`, `plugins.language-russian.enabled:true`); данные `/root/.pi-web/` |
 | Проекты PI WEB | `/root` («Pi-агент x1o.ru»), `/root/deepseek_harness` («DeepSeek Harness»), `/var/www/drupal` («Drupal x1o.ru»), `/opt/pi-agent` («Pi-агент (служебный)»); добавить/переименовать: `POST/PATCH /api/machines/local/projects` |
@@ -40,8 +40,21 @@
 - Pi и PI WEB работают от **root** (как DSH) — нужен доступ к `/root/.dsh` (память/сессии), правка/ремонт
   сервера. **16.12.2026 владелец подтвердил: root оставляем**; риск снижается шлюзом, loopback и §31.
   Owner-cookie DSH в Pi не передаётся: bridge/CLI сам получает его из journal и держит в памяти; Pi
-  получает только узкие `agent_*`/`dsh_*` tools. Секреты — те же `/run/x1o/secrets.env` через
-  `pi-agent-run`; значения не печатать.
+  получает только узкие `agent_*`/`dsh_*` tools.
+- **Секреты доступны Pi по умолчанию наравне с DSH (16.12.2026, указание владельца).** Все переменные
+  `/run/x1o/secrets.env` попадают в окружение Pi: systemd drop-in
+  `pi-web-sessiond.service.d/20-kdbx-secrets.conf` и `pi-web-server.service.d/20-kdbx-secrets.conf`
+  (`EnvironmentFile=-/run/x1o/secrets.env`, как у `dsh.service.d/20-kdbx-secrets.conf`),
+  `/usr/local/bin/pi-agent-run` (читает все переменные, `ZAI_API_KEY`=`ZAI_CODING_KEY`) и обёртка
+  `/usr/local/bin/pi` для CLI. Сейчас это `JEV_API_KEY`, `DEEPSEEK_API_KEY`,
+  `GITHUB_PERSONAL_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`, `ZAI_API_KEY`, `ZAI_CODING_KEY`,
+  `CC_DASH_PASSWORD`, `DOC_DB_PASS`, `DOC_ADMIN_PASS`; новые `env: ИМЯ` из KeePass появляются
+  автоматически после обновления `secrets.env` и нового запуска/перезапуска Pi. Pi bash, MCP-серверы
+  (`memory-hub`, `x1o`) и подпроцессы наследуют все переменные; KeePass (`kdbx`, `x1o-api-key`,
+  `x1o-2fa`, мастер-пароль `/root/.x1o/kdbx-pass`) тоже доступен (root). **Значения не печатать**;
+  доступ к секретам + root + prompt injection — следовать §31. Проверено: дежурная сессия, новый
+  PI WEB-сеанс (`pi:new`, затем заархивирован) и headless CLI `pi` — все 9 переменных `set`;
+  `systemctl show pi-web-sessiond pi-web-server -p EnvironmentFiles` показывает `secrets.env`.
 - PI WEB single-tenant, не sandbox; API `/api/machines/local/sessions…` — внутренний, привязан к версии
   `1.202612.4`. При обновлении PI WEB — см. `PLUGIN_API_MIGRATION.md` и `agent-link health` (WARN при
   смене `runtime_version`), затем `/opt/pi-agent/test_bridge.py`.
@@ -197,9 +210,10 @@ cd /opt/pi-agent/plugins/language-russian/tools && NODE_PATH=/usr/lib/node_modul
 русификации — `plugins.language-russian.enabled:false`, удалить drop-in (или снять enforcement),
 перезапустить `pi-web-server`, `patch-private-input.py --revert`.
 
-**Публикация (§40):** пакет `packages/x1o-pi-agent` **1.0.1** в `rukazax/deepseek_harness` (main):
+**Публикация (§40):** пакет `packages/x1o-pi-agent` **1.0.2** в `rukazax/deepseek_harness` (main):
 `0262d3d` (toolkit), `f817539` (RU/EN README), `53c4ef4` (русификация/E2E/migration/кнопка левее),
-`88cb212` (логи валидации; tip 16.12.2026); в пакете — код, systemd/nginx, плагин русификации,
+`88cb212` (логи валидации), `b153633` (публикация 1.0.1), 1.0.2 — секреты Pi по умолчанию наравне
+с DSH (systemd drop-in, `pi`-обёртка, AGENTS/правила); в пакете — код, systemd/nginx, плагин русификации,
 E2E-стенд, `PLUGIN_API_MIGRATION.md`, правила, skill, тесты, `install.sh` (на живой системе не
 запускался; проверен в песочнице); корневой `CHANGELOG.md` не правили — он был с чужим
 незакоммиченным изменением; запись 1.0.1 — в `packages/x1o-pi-agent/CHANGELOG.md`.

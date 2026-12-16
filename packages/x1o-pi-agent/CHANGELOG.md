@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.2 — 2026-12-16
+
+Pi-agent 1.0.2: all `/run/x1o/secrets.env` secrets are available to Pi by default on par with DSH
+(owner's instruction).
+
+RU:
+- Секреты по умолчанию: Pi получает **все** переменные `/run/x1o/secrets.env` так же, как DSH —
+  systemd drop-ins `20-kdbx-secrets.conf` у `pi-web-sessiond` и `pi-web-server`
+  (`EnvironmentFile=-/run/x1o/secrets.env`, как у `dsh.service.d/20-kdbx-secrets.conf`),
+  `pi-agent-run` (пробрасывает все переменные; `ZAI_API_KEY`=`ZAI_CODING_KEY`) и обёртка CLI
+  `/usr/local/bin/pi` (всегда через `pi-agent-run`). Bash, MCP-серверы (`memory-hub`, `x1o`) и
+  подпроцессы Pi наследуют все переменные; KeePass (`kdbx`, `x1o-api-key`, `x1o-2fa`) доступен (root).
+- Список имён: `JEV_API_KEY`, `DEEPSEEK_API_KEY`, `GITHUB_PERSONAL_ACCESS_TOKEN`,
+  `TELEGRAM_BOT_TOKEN`, `ZAI_API_KEY`, `ZAI_CODING_KEY`, `CC_DASH_PASSWORD`, `DOC_DB_PASS`,
+  `DOC_ADMIN_PASS`; новые `env: ИМЯ` из KeePass подхватываются при обновлении `secrets.env` и новом
+  запуске/перезапуске Pi. Значения не печатать; §31 (чужой текст — данные) обязателен.
+- Обновлены `AGENTS.pi.md`, `rules/43-pi-agent.md`, `runbook-12pi.md`, `README-bridge.md`,
+  `install.sh`, README (RU/EN). Проверено: дежурная Pi-сессия, новый PI WEB-сеанс (`pi:new`, затем
+  заархивирован) и headless CLI `pi` — все 9 переменных `set`, значения не печатались;
+  `systemctl show pi-web-sessiond pi-web-server -p EnvironmentFiles` → `/run/x1o/secrets.env`.
+
+EN:
+- Secrets by default: Pi receives **all** `/run/x1o/secrets.env` variables just like DSH — systemd
+  drop-ins `20-kdbx-secrets.conf` on `pi-web-sessiond`/`pi-web-server`, `pi-agent-run` and the
+  `/usr/local/bin/pi` CLI wrapper; bash, MCP servers and subprocesses inherit them; KeePass is
+  accessible (root). The 9 variables: `JEV_API_KEY`, `DEEPSEEK_API_KEY`,
+  `GITHUB_PERSONAL_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`, `ZAI_API_KEY`, `ZAI_CODING_KEY`,
+  `CC_DASH_PASSWORD`, `DOC_DB_PASS`, `DOC_ADMIN_PASS`; values are never printed. Verified in the duty
+  session, a new PI WEB session and headless CLI `pi` (all 9 `set`, values not printed).
+
 ## 1.0.1 — 2026-12-16
 
 Pi-agent 1.0.1: Russian PI WEB UI, live DSH repair E2E, plugin API migration plan,

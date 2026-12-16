@@ -1,0 +1,4 @@
+#!/bin/sh
+# pi по умолчанию запускается через pi-agent-run: все переменные /run/x1o/secrets.env
+# доступны Pi так же, как DSH (16.12.2026, указание владельца). /usr/bin/pi — оригинал.
+exec /usr/local/bin/pi-agent-run /usr/bin/pi "$@"
