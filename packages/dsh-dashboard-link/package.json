@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-dashboard-link",
-  "version": "0.5.17",
+  "version": "0.5.20",
   "description": "Кнопки «Рабочий стол», чип баланса DeepSeek и цветовая подсветка заголовков сессий в сайдбаре DSH",
   "type": "module",
   "main": "./index.js",

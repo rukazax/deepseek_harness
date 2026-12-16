@@ -1,0 +1,4 @@
+# Кнопка «Дашборд» рядом с настройками в боковой панели DSH (ссылка на /ai/).
+- insert:
+    - id: dashboard-link
+      name: "@local/dsh-dashboard-link"

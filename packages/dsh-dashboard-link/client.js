@@ -386,22 +386,203 @@ window.__ModuleLoader__.load({
       return true;
     }
 
-    // Подсветка строк сессий по статусу ядра (StateDot в leading-слоте строки):
-    // data-state=ongoing → run (синий), warning → wait (янтарный), done → done (зелёный).
-    // done ядро ставит, когда сессия завершила работу, а её не открывали; при открытии снимает.
+    // ===== 16.12.2026: состояние сессий для подсветки; «прочитано» хранится на сервере =====
+    // GET  /x1o-session-states      → {sessions:[{id,updatedAt,running,blank}], seen:{id:updatedAt}|null}
+    // POST /x1o-session-states/seen → отметить сессию открытой/прочитанной ({id, updatedAt})
+    // Сессия с updatedAt > seen и не running = «выполнила действие, а вы её не открывали» (зелёный);
+    // это переживает перезагрузку страницы/приложения, т.к. seen лежит на сервере, а updatedAt —
+    // durable-время последнего сообщения сессии (то же, что сортирует список).
+    const SESSION_STATE_API = 'x1o-session-states';
+    const sessionState = {
+      loaded: false, needInit: false, fetching: false, at: 0, lastError: '',
+      sessions: new Map(), seen: {}, wait: {}, lastSelected: '', lastMarked: new Map(),
+    };
+
+    function apiUrl(name) {
+      const base = location.href.endsWith('/') ? location.href : location.href + '/';
+      return new URL(name, base).toString();
+    }
+    function seenOf(id) {
+      const v = sessionState.seen[id];
+      return typeof v === 'number' && isFinite(v) ? v : 0;
+    }
+    // activityAt — время последней активности сессии (mtime транскрипта; сервер считает),
+    // а не lastPromptAt: агент мог доработать и завершить ход позже последнего сообщения.
+    function actOf(s) {
+      if (!s) return 0;
+      if (Number.isFinite(s.activityAt)) return s.activityAt;
+      return Number.isFinite(s.updatedAt) ? s.updatedAt : 0;
+    }
+    function domDoneIds() {
+      const done = new Set();
+      document.querySelectorAll('[data-row-key^="session:"]').forEach((row) => {
+        const id = (row.getAttribute('data-row-key') || '').slice('session:'.length);
+        const slot = row.firstElementChild;
+        const dot = slot && slot.querySelector ? slot.querySelector('[data-state]') : null;
+        if (dot && dot.getAttribute('data-state') === 'done') done.add(id);
+      });
+      return done;
+    }
+    function markSeen(id, updatedAt) {
+      if (!id || !isFinite(updatedAt)) return;
+      if (updatedAt <= seenOf(id)) return;
+      sessionState.seen[id] = updatedAt; // оптимистично: зелёный снимается сразу
+      if (sessionState.lastMarked.get(id) === updatedAt) return;
+      sessionState.lastMarked.set(id, updatedAt);
+      try {
+        fetch(apiUrl(SESSION_STATE_API + '/seen'), {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, updatedAt }),
+        }).then((r) => r.json()).then((j) => {
+          if (j && j.ok && j.seen && typeof j.seen === 'object') sessionState.seen = j.seen;
+        }).catch(() => { /* повторим при следующем тике, если что */ });
+      } catch (e) { /* ignore */ }
+    }
+    // Янтарный «ждёт вашего действия» тоже переживает перезагрузку: когда видим warning ядра,
+    // запоминаем id на сервере; снимаем при открытии сессии или когда она продолжила работу
+    // (updatedAt стал больше отметки ожидания).
+    function markWaiting(id, waiting) {
+      if (!id) return;
+      const cur = sessionState.wait[id] || 0;
+      if (waiting) {
+        if (cur) return;
+        sessionState.wait[id] = Date.now();
+      } else {
+        if (!cur) return;
+        delete sessionState.wait[id];
+      }
+      try {
+        fetch(apiUrl(SESSION_STATE_API + '/wait'), {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, waiting: !!waiting }),
+        }).then((r) => r.json()).then((j) => {
+          if (j && j.ok && j.wait && typeof j.wait === 'object') sessionState.wait = j.wait;
+        }).catch(() => { /* ignore */ });
+      } catch (e) { /* ignore */ }
+    }
+    function buildInitSeen(sessions) {
+      const init = {};
+      const domDone = domDoneIds();
+      for (const s of sessions) {
+        if (domDone.has(s.id)) continue; // текущие зелёные (done) остаются непрочитанными
+        init[s.id] = actOf(s);
+      }
+      return init;
+    }
+    async function postSeenBulk(init, migrate) {
+      const pr = await fetch(apiUrl(SESSION_STATE_API + '/seen'), {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seen: init, migrate: !!migrate }),
+      });
+      const pj = await pr.json();
+      if (pj && pj.ok && pj.seen && typeof pj.seen === 'object') sessionState.seen = pj.seen;
+      if (pj && pj.ok && pj.wait && typeof pj.wait === 'object') sessionState.wait = { ...pj.wait };
+      return pj;
+    }
+    async function fetchSessionStates() {
+      if (sessionState.fetching) return;
+      sessionState.fetching = true;
+      try {
+        const r = await fetch(apiUrl(SESSION_STATE_API), { credentials: 'same-origin', cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        if (!j || !j.ok) throw new Error((j && j.error) || 'bad response');
+        const sessions = Array.isArray(j.sessions) ? j.sessions.filter((s) => s && s.id) : [];
+        sessionState.sessions = new Map(sessions.map((s) => [s.id, s]));
+        if (j.wait && typeof j.wait === 'object') sessionState.wait = { ...j.wait };
+        if (j.seen && typeof j.seen === 'object') {
+          sessionState.seen = { ...j.seen };
+          sessionState.loaded = true;
+          sessionState.needInit = false;
+          if (j.migrate) {
+            // миграция v1→v2: старый seen = lastPromptAt; поднимаем до activityAt для всех,
+            // КРОМЕ строк, которые сейчас done (их зелёный сохраняем).
+            const bump = {};
+            const done = domDoneIds();
+            for (const s of sessions) {
+              if (done.has(s.id)) continue;
+              const a = actOf(s);
+              if (a > seenOf(s.id)) bump[s.id] = a;
+            }
+            try { await postSeenBulk(bump, true); } catch (e) { /* повторим на следующем тике */ }
+          }
+        } else if (document.querySelectorAll('[data-row-key^="session:"]').length === 0) {
+          // первый запуск, строки ещё не отрисованы — инициализируем чуть позже, чтобы не
+          // потерять текущие зелёные (done) строки
+          sessionState.needInit = true;
+          sessionState.loaded = false;
+          return;
+        } else {
+          // первый запуск: всё, что уже видели (кроме текущих done), считаем прочитанным
+          const init = buildInitSeen(sessions);
+          try { await postSeenBulk(init, true); } catch (e) { sessionState.seen = init; }
+          sessionState.loaded = true;
+          sessionState.needInit = false;
+        }
+        sessionState.at = Date.now();
+        sessionState.lastError = '';
+      } catch (e) {
+        sessionState.lastError = String((e && e.message) || e).slice(0, 120);
+        // серверный маршрут недоступен — работаем по DOM-статусам ядра, как раньше
+      } finally {
+        sessionState.fetching = false;
+        decorateSessionRows();
+      }
+    }
+    function startSessionStateSync() {
+      if (window.x1oSessionStateSync) return;
+      window.x1oSessionStateSync = true;
+      fetchSessionStates();
+      setInterval(() => { if (document.visibilityState !== 'hidden') fetchSessionStates(); }, 4000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') fetchSessionStates();
+      });
+    }
+
+    // Подсветка строк сессий: run (синий) — выполняется сейчас; wait (янтарный) — ждёт ответа;
+    // done (зелёный) — выполнила действие и не открыта с тех пор (переживает перезагрузку).
+    // Источник: живой StateDot ядра (ongoing/warning/done) + серверные updatedAt vs seen.
     function decorateSessionRows() {
       try {
-        const rows = document.querySelectorAll('[data-row-key^="session:"]');
+        const rows = [...document.querySelectorAll('[data-row-key^="session:"]')];
+        let selectedId = '';
         for (const row of rows) {
+          const key = row.getAttribute('data-row-key') || '';
+          const id = key.slice('session:'.length);
+          const selected = row.getAttribute('aria-selected') === 'true';
+          if (selected) selectedId = id;
           const slot = row.firstElementChild;
           const dot = slot && slot.querySelector ? slot.querySelector('[data-state]') : null;
           const ds = dot ? dot.getAttribute('data-state') : '';
-          const state = ds === 'warning' ? 'wait' : ds === 'ongoing' ? 'run' : ds === 'done' ? 'done' : '';
+          const s = sessionState.sessions.get(id);
+          const wts = sessionState.wait[id] || 0;
+          const act = actOf(s);
+          let state = '';
+          if (ds === 'warning') state = 'wait';
+          else if (ds === 'ongoing' || (s && s.running === true)) state = 'run';
+          else if (selected) state = '';
+          else if (wts && (!s || act <= wts)) state = 'wait';
+          else if (ds === 'done' || (sessionState.loaded && s && act > seenOf(id))) state = 'done';
           if (state) {
             if (row.getAttribute('data-x1o-state') !== state) row.setAttribute('data-x1o-state', state);
           } else if (row.hasAttribute('data-x1o-state')) {
             row.removeAttribute('data-x1o-state');
           }
+          if (selected) {
+            // открытая (выбранная) сессия = прочитана: seen догоняет updatedAt, ожидание снимается
+            if (sessionState.wait[id]) markWaiting(id, false);
+            if (sessionState.loaded && s && act > 0) markSeen(id, act);
+          } else if (ds === 'warning') {
+            markWaiting(id, true); // живое ожидание ядра — запоминаем, чтобы пережило перезагрузку
+          }
+        }
+        if (sessionState.needInit && rows.length > 0 && !sessionState.fetching) fetchSessionStates();
+        if (selectedId !== sessionState.lastSelected) {
+          sessionState.lastSelected = selectedId;
+          if (selectedId) fetchSessionStates();
         }
       } catch (e) { /* ignore */ }
     }
@@ -499,6 +680,7 @@ window.__ModuleLoader__.load({
       mountDesktopBtn();
       mountAccountGear();
       decorateSessionRows();
+      startSessionStateSync();
       installSidebarSwipe();
       installTooltipFilter();
       watch();
