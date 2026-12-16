@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 — DSH Web: равномерное распределение Load / баланс / Pi (0.5.22) / DSH Web: even distribution of Load / balance / Pi (0.5.22)
+
+RU: в широкой боковой панели DSH три чипа теперь равномерно распределены между настройками и дашбордом: строка получила `justify-content: space-between` и `gap: 0`, у Load/баланса убраны автоотступы и отрицательные поля, шрифт уменьшен до 12 px, шестерёнка настроек — 28×32 px, Pi — `box-sizing: border-box`. В живой панели 264 px зазоры между настройками → Load → баланс → Pi → дашборд равны 6 / 6 / 6 / 6 px.
+
+EN: in the wide DSH sidebar the three chips are now evenly distributed between settings and dashboard: the row uses `justify-content: space-between` and `gap: 0`, Load/balance lost their auto margins and negative margins, the font is reduced to 12 px, the settings gear is 28×32 px, and Pi is `box-sizing: border-box`. In the live 264 px sidebar the gaps are 6 / 6 / 6 / 6 px between settings → Load → balance → Pi → dashboard.
+
 ## 2026-12-16 — DSH Web: ярлык Pi в нижнем ряду сайдбара (0.5.21) / DSH Web: Pi shortcut in the sidebar bottom row (0.5.21)
 
 RU: в широкой боковой панели DSH в нижнем ряду между балансом и кнопкой «Дашборд» добавлен компактный ярлык **Pi** (`data-x1o-pi-link`). Клик вызывает `POST /ai/api/fix {id:"launch_pi"}` (запуск `pi-web-sessiond`/`pi-web-server` и проверка health) и открывает `/pi/`; в Android-приложении DSH ссылка открывается в отдельном окне режима Pi. Проверено в живом WebView: порядок Load → баланс → Pi → дашборд в строке 264 px, обработчик клика отправляет `launch_pi` и открывает Pi (в приложении — его окно).

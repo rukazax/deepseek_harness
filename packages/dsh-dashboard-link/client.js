@@ -22,7 +22,7 @@ window.__ModuleLoader__.load({
       .x1o-dash-link:active{transform:translateY(1px)}
       .x1o-dash-link svg{display:block}
       .x1o-pi-link{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
-        min-width:26px;height:28px;padding:0 4px;border-radius:8px;cursor:pointer;
+        box-sizing:border-box;min-width:26px;height:28px;padding:0 4px;border-radius:8px;cursor:pointer;
         color:var(--dsw-alias-fg-secondary,#a9b0bd);background:transparent;
         border:1px solid transparent;text-decoration:none;
         font-family:inherit;font-size:12px;font-weight:600;line-height:1;letter-spacing:.2px;
@@ -32,8 +32,8 @@ window.__ModuleLoader__.load({
       .x1o-pi-link:active{transform:translateY(1px)}
       [data-collapsed="true"] .x1o-dash-link{width:36px;height:36px}
       .x1o-balance-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;
-        height:26px;padding:0 2px;margin-right:-6px;border-radius:8px;cursor:pointer;
-        font-family:inherit;font-size:14.026px;font-weight:400;line-height:1;letter-spacing:normal;
+        height:26px;padding:0 2px;margin-right:0;border-radius:8px;cursor:pointer;
+        font-family:inherit;font-size:12px;font-weight:400;line-height:1;letter-spacing:normal;
         color:var(--dsw-alias-fg-primary,#f9fafb);background:transparent;border:0;
         text-decoration:none;white-space:nowrap;transition:color .12s ease,opacity .12s ease}
       .x1o-balance-chip:hover,.x1o-balance-chip:focus-visible{color:#ffffff;background:transparent;outline:none}
@@ -48,8 +48,8 @@ window.__ModuleLoader__.load({
       .x1o-balance-chip .dot{width:6px;height:6px;border-radius:50%;background:#8b949e;opacity:.95;
         box-shadow:0 0 0 2px rgba(139,148,158,.15)}
       .x1o-load-chip{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;
-        margin-left:auto;margin-right:-6px;height:26px;padding:0 2px;border-radius:8px;cursor:pointer;font-family:inherit;
-        font-size:14.026px;font-weight:400;line-height:1;letter-spacing:normal;
+        margin-left:0;margin-right:0;height:26px;padding:0 2px;border-radius:8px;cursor:pointer;font-family:inherit;
+        font-size:12px;font-weight:400;line-height:1;letter-spacing:normal;
         color:var(--dsw-alias-fg-primary,#f9fafb);background:transparent;border:0;
         text-decoration:none;white-space:nowrap;font-variant-numeric:tabular-nums;
         transition:color .12s ease,opacity .12s ease}
@@ -315,10 +315,12 @@ window.__ModuleLoader__.load({
         use.setAttribute('href', '#dsw-icon-settings-outline-medium');
         use.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#dsw-icon-settings-outline-medium');
       }
-      // В узкой панели (264 px) ряд из 4 элементов: кнопку и иконку нельзя сжимать до нуля,
-      // иначе шестерёнка исчезает (svg width=0) — держим минимум 28 px.
+      // В узкой панели (264 px) ряд из 5 элементов: кнопку и иконку нельзя сжимать до нуля,
+      // иначе шестерёнка исчезает (svg width=0) — держим 28 px и оставляем место чипам.
       btn.style.flex = '0 0 auto';
       btn.style.minWidth = '28px';
+      btn.style.width = '28px';
+      btn.style.padding = '6px';
       const svg = btn.querySelector('svg');
       if (svg) {
         svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
@@ -379,6 +381,15 @@ window.__ModuleLoader__.load({
         return seat && seat.parentElement;
       })();
       const target = wide ? row : (actions || row.parentElement);
+      // 0.5.22: Load / баланс / Pi распределяются равномерно между настройками и дашбордом:
+      // DSH-овский gap 8 px убираем, свободное место делим через space-between.
+      if (wide) {
+        row.style.justifyContent = 'space-between';
+        row.style.gap = '0px';
+      } else {
+        row.style.justifyContent = '';
+        row.style.gap = '';
+      }
       if (existing && existing.parentElement === target) {
         ensurePiLink(target, existing, wide);
         return true;
