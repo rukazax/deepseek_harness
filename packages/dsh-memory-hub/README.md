@@ -79,6 +79,7 @@ SQLite-векторное хранилище + FTS5 рядом с профиле
 - **HTTP:** `GET /api/memory-hub/search?q=…&limit=5` (read-only) и `GET /api/memory-hub/source?ref=…`.
 - **Eval:** `node tools/memory-eval.mjs --grid` — time-split проверка (запрос видит только прошлое), recall@1/3/5, MRR, ложные срабатывания, сетка порогов; `--gold tools/gold.example.jsonl` добавляет ручные пробы.
 - **Приватность:** `redact: true` вырезает ключи, JWT и `password: …` до записи; `excludeProjects` не индексирует workspace, `privateProjects` не отдаёт его чанки в чужой recall.
+- **Eval baseline (16.12.2026):** gold hit@5 **0.458** (11/24), time-split recall@1 **0.826** / recall@3 **0.913** / MRR **0.868** / falseInjection **0.182** (store 6 337 chunks, labelled 23), config `minRecallScore 0.38, gateMinScore 0.46, gateMinMargin 0.04, recallLimit 4, recallChars 1200`. После роста корпуса до 6 671 чанка тот же прогон дал recall@1 0.591 / MRR 0.680 / falseInjection 0.100 при том же gold hit@5 — сменилась time-split выборка (labelled 22), формула скоринга не менялась. Регрессионный бар: gold hit@5 не ниже 0.458 и falseInjection ≤ 0.18; сравнивать на одном и том же срезе БД.
 
 Стоимость: подстановки ограничены символами (`recallChars`, `goalGuardChars`), при отсутствии совпадений возвращается пустая строка — ноль токенов. Нагрузка: одна SQLite-база в режиме `WAL` с `synchronous=NORMAL`, пакетная запись шагов (до 24 строк на транзакцию), хэш-векторы вместо эмбеддингов.
 

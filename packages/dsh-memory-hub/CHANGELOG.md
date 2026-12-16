@@ -2,6 +2,11 @@
 
 ## 0.4.1 — 2026-12-16
 
+### Docs / Документация
+
+- **RU:** зафиксирован eval baseline (gold hit@5 0.458, time-split recall@1 0.826 / MRR 0.868 / falseInjection 0.182, config `minRecallScore 0.38, gateMinScore 0.46, gateMinMargin 0.04`) и порядок регрессионной сверки; см. README.
+- **EN:** recorded the eval baseline (gold hit@5 0.458, time-split recall@1 0.826 / MRR 0.868 / falseInjection 0.182, config `minRecallScore 0.38, gateMinScore 0.46, gateMinMargin 0.04`) and the regression check procedure; see README.
+
 ### Fixed / Исправлено
 
 - **RU:** проектная память (`mh_sessions`, `mh_goals`, `mh_skills`) теперь заполняется в DSH 0.3.
