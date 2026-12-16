@@ -1,0 +1,22 @@
+# x1o Pi-agent toolkit — DSH part only.
+#
+# This bundle does NOT embed a JS plugin: it adds the shared `x1o` MCP server
+# (17 tools) to the DSH profile. The same server is used by Pi and DSH, so both
+# agents can talk to each other's sessions, read the shared memory/knowledge
+# bases and ask x1o-dsh-ops for DSH diagnostics.
+#
+# The rest of the toolkit (Pi coding agent, PI WEB, bridge, systemd, nginx) is
+# installed by install.sh or manually — see README.md.
+#
+# Live profile: /root/.dsh/profiles/web/cordis.patch.yml (id: mcp-x1o).
+# Applying the bundle needs no DSH restart: the MCP client row is hot-reloaded.
+- insert:
+    - id: mcp-x1o
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: x1o
+        transport: stdio
+        command: /usr/local/bin/x1o-agent-mcp
+        args: []
+        toolCallTimeoutMs: 900000
+        failOnStartupError: false

@@ -1,0 +1,3 @@
+#!/bin/sh
+# agent-link — CLI-мост Pi ↔ DSH; логика в /opt/pi-agent/x1o_bridge.py
+exec /usr/bin/python3 /opt/pi-agent/x1o_bridge.py "$@"

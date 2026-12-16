@@ -1,0 +1,29 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "memory-hub": {
+      "command": "node",
+      "args": [
+        "/root/deepseek_harness/packages/dsh-memory-hub/tools/memory-hub-mcp.mjs"
+      ],
+      "env": {
+        "MEMORY_HUB_DB": "/root/.dsh/memory/ctxdb.sqlite",
+        "DSH_HOME": "/root/.dsh"
+      },
+      "description": "Общая память x1o: поиск по чатам/задачам/докам, сохранённые факты, цели, статистика",
+      "exposure": "direct"
+    },
+    "x1o": {
+      "command": "/usr/local/bin/x1o-agent-mcp",
+      "args": [],
+      "exposure": "direct",
+      "timeout": 900,
+      "env": {
+        "HOME": "/root",
+        "PI_CODING_AGENT_DIR": "/root/.pi/agent",
+        "TMPDIR": "/var/tmp"
+      },
+      "description": "Мост x1o: сессии DSH/Pi, память и граф LightRAG, kb, книги, энциклопедия, кэш, доска, диагностика/ремонт DSH"
+    }
+  }
+}

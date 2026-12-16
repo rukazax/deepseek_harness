@@ -1,0 +1,12 @@
+{
+  "installationName": "Pi Agent x1o.ru",
+  "host": "127.0.0.1",
+  "port": 8504,
+  "hostAccess": { "mode": "restricted", "hosts": ["x1o.ru", "127.0.0.1", "localhost"] },
+  "pathAccess": { "allowedPaths": ["/root", "/etc/x1o", "/var/lib", "/var/log", "/opt", "/usr/local"] },
+  "spawnSessions": true,
+  "subsessions": true,
+  "sessionMessages": true,
+  "crossProjectSessionMessages": true,
+  "defaultLocalization": { "language": "ru", "timeZone": "Europe/Moscow" }
+}

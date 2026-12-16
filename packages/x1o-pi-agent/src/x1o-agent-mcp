@@ -1,0 +1,980 @@
+#!/usr/bin/env python3
+"""x1o-agent-mcp — stdio MCP-сервер x1o.ru (JSON-RPC 2.0, без внешних зависимостей).
+
+Сервер называется "x1o" (имя задаётся в mcp.json клиента). Инструменты:
+  agent_list, agent_send, agent_result — мост Pi ↔ DSH (x1o_bridge);
+  memory_graph, memory_style, memory_analyze, memory_saved, memory_routines, memory_stats;
+  kb, books, encyclopedia, cache, board — обёртки над CLI x1o.ru;
+  sessions_search, dsh_health, dsh_ops.
+
+Логи — только в stderr. Секреты не печатаются. Инструменты direct exposure.
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import sqlite3
+import sys
+import urllib.parse
+
+sys.path.insert(0, "/opt/pi-agent")
+import x1o_bridge as xb  # noqa: E402
+
+NAME = "x1o"
+VERSION = "1.0.0"
+DEFAULT_PROTOCOL = "2025-06-18"
+
+
+class ToolError(Exception):
+    pass
+
+
+def log(msg: str) -> None:
+    try:
+        sys.stderr.write(f"x1o-agent-mcp: {msg}\n")
+        sys.stderr.flush()
+    except Exception:
+        pass
+
+
+# --------------------------------------------------------------------------
+# Валидация аргументов
+# --------------------------------------------------------------------------
+def _str(args: dict, name: str, default: str = "", required: bool = False) -> str:
+    v = args.get(name, default)
+    if v is None:
+        v = default
+    if not isinstance(v, str):
+        raise ToolError(f"аргумент {name} должен быть строкой")
+    v = v.strip()
+    if required and not v:
+        raise ToolError(f"аргумент {name} обязателен")
+    return v
+
+
+def _bool(args: dict, name: str, default: bool = False) -> bool:
+    v = args.get(name, default)
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str):
+        return v.strip().lower() in ("1", "true", "yes", "y", "on")
+    return bool(v)
+
+
+def _int(args: dict, name: str, default: int, lo: int | None = None, hi: int | None = None) -> int:
+    v = args.get(name, default)
+    try:
+        n = int(v)
+    except Exception:
+        raise ToolError(f"аргумент {name} должен быть целым числом")
+    if lo is not None:
+        n = max(lo, n)
+    if hi is not None:
+        n = min(hi, n)
+    return n
+
+
+def _enum(args: dict, name: str, allowed: list[str] | tuple[str, ...], default: str | None = None) -> str:
+    v = args.get(name, default)
+    if v is None or v == "":
+        v = default
+    if v not in allowed:
+        raise ToolError(f"аргумент {name} должен быть одним из: {', '.join(allowed)}")
+    return str(v)
+
+
+def _str_list(args: dict, name: str) -> list[str]:
+    v = args.get(name, [])
+    if v is None:
+        return []
+    if isinstance(v, str):
+        v = [v]
+    if not isinstance(v, list):
+        raise ToolError(f"аргумент {name} должен быть массивом строк")
+    out = []
+    for item in v:
+        if not isinstance(item, str):
+            raise ToolError(f"аргумент {name} должен содержать только строки")
+        if item.strip():
+            out.append(item.strip())
+    return out
+
+
+# --------------------------------------------------------------------------
+# Обёртки CLI
+# --------------------------------------------------------------------------
+def _cli(argv: list[str], timeout: float = 60, label: str = "") -> str:
+    rc, out, err = xb.run_cli(argv, timeout=timeout)
+    name = label or " ".join(argv[:2])
+    if rc == 124:
+        raise ToolError(f"таймаут {timeout:g} с: {name}")
+    if rc == 127:
+        raise ToolError(f"CLI не найдена: {argv[0]}")
+    if rc != 0:
+        msg = (err or "").strip() or (out or "").strip() or f"код выхода {rc}"
+        raise ToolError(f"ошибка {name} (rc={rc}): {xb.clip(msg, 3000)}")
+    text = (out or "").strip()
+    if not text:
+        text = (err or "").strip()
+    return xb.clip(text or "ok", 12000)
+
+
+# --------------------------------------------------------------------------
+# Tool implementations
+# --------------------------------------------------------------------------
+def tool_agent_list(args: dict) -> str:
+    kind = _enum(args, "kind", ["all", "dsh", "pi"], "all")
+    data = xb.list_sessions(kind)
+    lines = []
+    if kind in ("all", "dsh"):
+        dsh = data.get("dsh") or []
+        lines.append(f"DSH ({len(dsh)}):")
+        for it in dsh:
+            state = "running" if it.get("running") else "idle"
+            title = (it.get("title") or "").replace("\n", " ").strip()
+            lines.append(f"- {it.get('id')} | {state} | {it.get('cwd','')} | {title[:120]}")
+    if kind in ("all", "pi"):
+        pi = data.get("pi") or []
+        lines.append(f"PI ({len(pi)}):")
+        for it in pi:
+            title = (it.get("title") or "").replace("\n", " ").strip()
+            lines.append(f"- {it.get('id')} | cwd={it.get('cwd','')} | msgs={it.get('messageCount',0)} | {it.get('modified','')} | {title[:120]}")
+    lines.append("Псевдонимы: dsh:last / pi:last — последние сессии в /var/lib/x1o-bridge/state.json.")
+    return "\n".join(lines)
+
+
+def tool_agent_send(args: dict) -> str:
+    to = _str(args, "to", required=True)
+    text = _str(args, "text", required=True)
+    wait = _bool(args, "wait", False)
+    timeout = float(_int(args, "timeout", 180, 1, 1800))
+    cwd = _str(args, "cwd", "")
+    sender = _str(args, "sender", "")
+    res = xb.send(to, text, wait=wait, timeout=timeout, from_arg=sender, cwd=cwd)
+    if res.get("pendingInput"):
+        return (f"Отправлено: target={res.get('target')} sessionId={res.get('sessionId')} messageId={res.get('messageId')}\n"
+                f"DSH запросил ввод (pendingInput) — автоматически не отвечаю:\n"
+                f"{json.dumps(res.get('pendingInput'), ensure_ascii=False, indent=1)}")
+    if not res.get("ok"):
+        raise ToolError(f"не отправлено/нет ответа: {res.get('error','неизвестная ошибка')} "
+                        f"(target={res.get('target')}, sessionId={res.get('sessionId')})")
+    head = (f"Отправлено: target={res.get('target')} sessionId={res.get('sessionId')} "
+            f"messageId={res.get('messageId')} from={res.get('from')} cwd={res.get('cwd','')}")
+    if wait:
+        reply = res.get("reply") or ""
+        return head + "\nОтвет:\n" + xb.clip(reply, 12000)
+    return head
+
+
+def tool_agent_result(args: dict) -> str:
+    to = _str(args, "to", required=True)
+    wait = _bool(args, "wait", False)
+    timeout = float(_int(args, "timeout", 120, 1, 1800))
+    res = xb.result(to, wait=wait, timeout=timeout)
+    head = f"target={res.get('target')} sessionId={res.get('sessionId')} running={res.get('running')}"
+    if res.get("pendingInput"):
+        return head + "\npendingInput (требуется ответ человека/сессии, не отвечаю):\n" + json.dumps(res["pendingInput"], ensure_ascii=False, indent=1)
+    if not res.get("ok"):
+        raise ToolError(f"результат не получен: {res.get('error','ошибка')} ({head})")
+    reply = res.get("reply") or ""
+    return head + "\n" + (xb.clip(reply, 12000) if reply else "Ответа пока нет (reply пуст).")
+
+
+def tool_memory_graph(args: dict) -> str:
+    q = _str(args, "query", required=True)
+    mode = _enum(args, "mode", ["mix", "local", "global", "hybrid", "naive"], "mix")
+    top_k = _int(args, "top_k", 30, 1, 60)
+    lr_err = ""
+    try:
+        resp = xb.http_json(xb.LIGHTRAG_URL + "/query", method="POST",
+                            payload={"query": q, "mode": mode, "top_k": top_k}, timeout=60)
+        text = ""
+        if isinstance(resp, dict):
+            text = resp.get("response") or resp.get("context") or resp.get("result") or ""
+            if isinstance(text, (dict, list)):
+                text = json.dumps(text, ensure_ascii=False)
+            if not text:
+                text = json.dumps(resp, ensure_ascii=False)
+        elif isinstance(resp, str):
+            text = resp
+        if text and text.strip():
+            return xb.clip(text.strip(), 15000)
+        lr_err = "пустой ответ LightRAG"
+    except Exception as exc:  # noqa: BLE001
+        lr_err = str(exc)
+    # fallback: memory-hub graph
+    try:
+        fb = xb.http_json(xb.MEMORY_GRAPH_URL + "?q=" + urllib.parse.quote(q, safe=""), timeout=30)
+        ctx = ""
+        if isinstance(fb, dict):
+            ctx = fb.get("context") or fb.get("answer") or ""
+            if not ctx and fb.get("found") is False:
+                return f"LightRAG недоступен ({xb.clip(lr_err, 200)}); memory-hub graph: ничего не найдено по «{q}»."
+        if ctx:
+            return (f"[LightRAG недоступен: {xb.clip(lr_err, 200)}; источник: memory-hub graph fallback]\n\n"
+                    + xb.clip(str(ctx), 15000))
+        raise ToolError(f"LightRAG недоступен ({xb.clip(lr_err, 200)}); memory-hub graph вернул пустой контекст")
+    except ToolError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise ToolError(f"LightRAG недоступен ({xb.clip(lr_err, 200)}); fallback memory-hub graph тоже не сработал: {exc}")
+
+
+def _memory_ro():
+    path = pathlib.Path(xb.MEMORY_DB)
+    if not path.exists():
+        raise ToolError(f"база памяти не найдена: {xb.MEMORY_DB}")
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+        con.row_factory = sqlite3.Row
+        return con
+    except Exception as exc:  # noqa: BLE001
+        raise ToolError(f"не удалось открыть базу памяти (read-only): {exc}")
+
+
+def tool_memory_style(args: dict) -> str:
+    con = _memory_ro()
+    try:
+        row = con.execute("SELECT value FROM meta WHERE key='style_stats'").fetchone()
+    except Exception as exc:  # noqa: BLE001
+        raise ToolError(f"не удалось прочитать style_stats: {exc}")
+    finally:
+        con.close()
+    if not row or not row[0]:
+        return "Профиль стиля пока пуст: ещё нет длинных ответов автора в базе."
+    try:
+        s = json.loads(row[0])
+    except Exception as exc:  # noqa: BLE001
+        raise ToolError(f"style_stats повреждён: {exc}")
+    if not isinstance(s, dict) or int(s.get("samples") or 0) == 0:
+        return "Профиль стиля пока пуст: ещё нет длинных ответов автора в базе."
+    chars = int(s.get("chars") or 0)
+    sentences = int(s.get("sentences") or 0)
+    samples = int(s.get("samples") or 0)
+    avg = round(chars / sentences) if sentences > 0 else 120
+    ru_chars = int(s.get("ruChars") or 0)
+    en_chars = int(s.get("enChars") or 0)
+    ru = round(100 * ru_chars / (ru_chars + en_chars)) if (ru_chars + en_chars) > 0 else 100
+    emoji_rate = float(s.get("emoji") or 0) / max(1, samples)
+    freq = s.get("frequent") or {}
+    try:
+        top = [w for w, _n in sorted(freq.items(), key=lambda kv: -int(kv[1]))[:12]]
+    except Exception:
+        top = []
+    return "\n".join([
+        f"Профиль стиля (по {samples} ответам автора из всех чатов):",
+        f"— средняя длина предложения ≈ {avg} символов;",
+        f"— русский {ru}% / английский {100 - ru}%;",
+        f"— эмодзи ≈ {emoji_rate:.2f} на один ответ (умеренно);",
+        f"— маркдаун-патерны: пункты {s.get('bullets', 0)}, заголовки {s.get('headings', 0)}, "
+        f"блоки кода {s.get('codeBlocks', 0)}, ссылки {s.get('links', 0)};",
+        f"— характерные слова: {', '.join(top) if top else '—'}.",
+        "Правило: статьи, посты и развёрнутые ответы оформлять в этом же стиле — деловой тон,",
+        "структура (заголовки/таблицы/пункты), двуязычные заголовки RU/EN, эмодзи только в навигации.",
+    ])
+
+
+def tool_memory_analyze(args: dict) -> str:
+    deep = _bool(args, "deep", False)
+    data = xb.http_json(xb.MEMORY_ANALYSIS_URL, timeout=30)
+    if not isinstance(data, dict):
+        data = {}
+    analysis = str(data.get("analysis") or "").strip()
+    at = xb._iso_from_ms(data.get("at")) if data.get("at") else ""
+    lines = []
+    if at:
+        lines.append(f"Причинно-следственный анализ памяти — {at}")
+    if analysis:
+        lines.append(analysis)
+    else:
+        lines.append("Анализ памяти ещё не запускался (пусто).")
+    if deep:
+        try:
+            st = xb.http_json(xb.MEMORY_STATS_URL, timeout=20) or {}
+            lines.append("")
+            lines.append("Сводка памяти (deep): "
+                         f"chunks={st.get('chunks')}, sessions={st.get('sessions')}, "
+                         f"routines={st.get('routines')}, goals={st.get('goals')}, "
+                         f"skills={st.get('skills')}, styleSamples={st.get('styleSamples')}, "
+                         f"graph={(st.get('graph') or {}).get('enabled')}")
+        except Exception as exc:  # noqa: BLE001
+            lines.append(f"(статистика недоступна: {exc})")
+    return xb.clip("\n".join(lines), 12000)
+
+
+def _resolve_saved_id(raw_id: str) -> str:
+    rid = raw_id.strip()
+    if rid.startswith("#"):
+        rid = rid[1:]
+    try:
+        data = xb.http_json(xb.MEMORY_SAVED_URL, timeout=20)
+        facts = data.get("facts") if isinstance(data, dict) else []
+    except Exception:
+        facts = []
+    for f in facts or []:
+        if isinstance(f, dict) and (f.get("id") == rid or str(f.get("ref", "")).lstrip("#") == rid
+                                    or str(f.get("id", "")).startswith(rid) and len(rid) >= 6):
+            return str(f.get("id") or rid)
+    return rid
+
+
+def tool_memory_saved(args: dict) -> str:
+    action = _enum(args, "action", ["list", "delete"], "list")
+    if action == "list":
+        data = xb.http_json(xb.MEMORY_SAVED_URL, timeout=20)
+        if not isinstance(data, dict):
+            data = {}
+        facts = data.get("facts") or []
+        counts = data.get("counts") or {}
+        lines = [f"Сохранённые факты: {len(facts)} (counts: {json.dumps(counts, ensure_ascii=False)})"]
+        for f in facts:
+            if not isinstance(f, dict):
+                continue
+            lines.append(f"- {f.get('ref','')} {f.get('id','')} | {xb.clip(str(f.get('text','')), 1000)}")
+        return xb.clip("\n".join(lines), 12000)
+    fid = _str(args, "id", required=True)
+    full = _resolve_saved_id(fid)
+    res = xb.http_json(xb.MEMORY_DELETE_URL, method="POST", payload={"id": full}, timeout=20)
+    if isinstance(res, dict) and res.get("ok") is False:
+        raise ToolError(f"удаление не выполнено: {res.get('error','ошибка')}")
+    deleted = (res or {}).get("deleted") if isinstance(res, dict) else None
+    return f"Удалено записей: {deleted} (id={full}, запрошено={fid})"
+
+
+def tool_memory_routines(args: dict) -> str:
+    limit = _int(args, "limit", 10, 1, 100)
+    con = _memory_ro()
+    try:
+        rows = con.execute(
+            "SELECT id, name, sample, uses, status, solution, created_at, updated_at "
+            "FROM routines ORDER BY uses DESC, updated_at DESC LIMIT ?", (limit,)).fetchall()
+    except Exception as exc:  # noqa: BLE001
+        raise ToolError(f"не удалось прочитать routines: {exc}")
+    finally:
+        con.close()
+    if not rows:
+        return "Рутины ещё не накоплены."
+    lines = [f"Рутины (топ {len(rows)} по uses):"]
+    for r in rows:
+        sol = str(r["solution"] or "").replace("\n", " ")
+        lines.append(f"- {r['id']} | uses={r['uses']} | status={r['status']} | {xb.clip(str(r['name'] or ''), 160)}")
+        if sol:
+            lines.append(f"  решение: {xb.clip(sol, 200)}")
+    return xb.clip("\n".join(lines), 12000)
+
+
+def tool_memory_stats(args: dict) -> str:
+    data = xb.http_json(xb.MEMORY_STATS_URL, timeout=20)
+    return xb.clip(json.dumps(data, ensure_ascii=False, indent=1), 12000)
+
+
+def tool_kb(args: dict) -> str:
+    action = _enum(args, "action", ["find", "add", "supersede", "list", "stats", "analyze"], "find")
+    query = _str(args, "query", "")
+    claim = _str(args, "claim", "")
+    topic = _str(args, "topic", "")
+    origin = _str(args, "origin", "")
+    sources = _str_list(args, "source")
+    kid = _str(args, "id", "")
+    if action == "find":
+        if not query:
+            raise ToolError("для kb find нужен query")
+        return _cli([xb.KB_CLI, "find", query], timeout=60)
+    if action == "add":
+        if not claim:
+            raise ToolError("для kb add нужен claim (утверждение)")
+        if not sources:
+            raise ToolError("kb add требует source: укажите хотя бы один URL/источник в source:[...]")
+        argv = [xb.KB_CLI, "add", claim]
+        if topic:
+            argv += ["--topic", topic]
+        for s in sources:
+            argv += ["--source", s]
+        if origin:
+            argv += ["--origin", origin]
+        return _cli(argv, timeout=90)
+    if action == "supersede":
+        if not kid:
+            raise ToolError("для kb supersede нужен id (K-xxxx)")
+        if not claim:
+            raise ToolError("для kb supersede нужен claim (новое утверждение)")
+        if not sources:
+            raise ToolError("kb supersede требует source: укажите хотя бы один URL/источник в source:[...]")
+        argv = [xb.KB_CLI, "supersede", kid, claim]
+        if topic:
+            argv += ["--topic", topic]
+        for s in sources:
+            argv += ["--source", s]
+        if origin:
+            argv += ["--origin", origin]
+        return _cli(argv, timeout=90)
+    if action == "list":
+        argv = [xb.KB_CLI, "list"]
+        if topic:
+            argv += ["--topic", topic]
+        return _cli(argv, timeout=60)
+    if action == "stats":
+        return _cli([xb.KB_CLI, "stats"], timeout=60)
+    if action == "analyze":
+        return _cli([xb.KB_CLI, "analyze"], timeout=90)
+    raise ToolError(f"неизвестное действие kb: {action}")
+
+
+def tool_books(args: dict) -> str:
+    action = _enum(args, "action", ["find", "add", "show", "list", "stats"], "find")
+    query = _str(args, "query", "")
+    path = _str(args, "path", "")
+    title = _str(args, "title", "")
+    author = _str(args, "author", "")
+    year = _str(args, "year", "")
+    topic = _str(args, "topic", "")
+    bid = _str(args, "id", "")
+    if action == "find":
+        if not query:
+            raise ToolError("для books find нужен query")
+        return _cli([xb.BOOKS_CLI, "find", query], timeout=60)
+    if action == "add":
+        if not path:
+            raise ToolError("для books add нужен path к файлу/документу")
+        argv = [xb.BOOKS_CLI, "add", path]
+        if title:
+            argv += ["--title", title]
+        if author:
+            argv += ["--author", author]
+        if year:
+            argv += ["--year", year]
+        if topic:
+            argv += ["--topic", topic]
+        return _cli(argv, timeout=120)
+    if action == "show":
+        if not bid:
+            raise ToolError("для books show нужен id книги")
+        return _cli([xb.BOOKS_CLI, "show", bid], timeout=60)
+    if action == "list":
+        argv = [xb.BOOKS_CLI, "list"]
+        if topic:
+            argv += ["--topic", topic]
+        return _cli(argv, timeout=60)
+    if action == "stats":
+        return _cli([xb.BOOKS_CLI, "stats"], timeout=60)
+    raise ToolError(f"неизвестное действие books: {action}")
+
+
+def tool_encyclopedia(args: dict) -> str:
+    action = _enum(args, "action", ["show", "list", "stats"], "list")
+    slug = _str(args, "slug", "")
+    if action == "show":
+        if not slug:
+            raise ToolError("для encyclopedia show нужен slug")
+        return _cli([xb.ENCYCLOPEDIA_CLI, "show", slug], timeout=60)
+    if action == "list":
+        return _cli([xb.ENCYCLOPEDIA_CLI, "list"], timeout=60)
+    return _cli([xb.ENCYCLOPEDIA_CLI, "stats"], timeout=60)
+
+
+def tool_cache(args: dict) -> str:
+    action = _enum(args, "action", ["find", "hit", "list", "stats"], "find")
+    query = _str(args, "query", "")
+    key = _str(args, "key", "")
+    if action == "find":
+        if not query:
+            raise ToolError("для cache find нужен query")
+        return _cli([xb.CACHE_CLI, "find", query], timeout=60)
+    if action == "hit":
+        if not key:
+            raise ToolError("для cache hit нужен key (task:T-xxxx / decision:D-xxxx)")
+        argv = [xb.CACHE_CLI, "hit", "--key", key]
+        if query:
+            argv += ["--query", query]
+        return _cli(argv, timeout=60)
+    if action == "list":
+        return _cli([xb.CACHE_CLI, "list"], timeout=60)
+    return _cli([xb.CACHE_CLI, "stats"], timeout=60)
+
+
+def tool_board(args: dict) -> str:
+    action = _enum(args, "action", ["list", "show", "stats", "add", "comment", "move"], "list")
+    subject = _str(args, "subject", "")
+    description = _str(args, "description", "")
+    bid = _str(args, "id", "")
+    text = _str(args, "text", "")
+    status = _str(args, "status", "")
+    owner = _str(args, "owner", "")
+    by = _str(args, "by", "")
+    note = _str(args, "note", "")
+    priority = _str(args, "priority", "")
+    if action == "list":
+        argv = [xb.BOARD_CLI, "list", "--json"]
+        if status:
+            if status not in ("todo", "doing", "done", "blocked"):
+                raise ToolError("status должен быть todo|doing|done|blocked")
+            argv += ["--status", status]
+        rc, out, err = xb.run_cli(argv, timeout=60)
+        if rc != 0:
+            raise ToolError(f"ошибка board list (rc={rc}): {xb.clip(err or out, 2000)}")
+        try:
+            items = json.loads(out)
+            lines = [f"Задач: {len(items)}"]
+            for it in items:
+                if isinstance(it, dict):
+                    lines.append(f"- {it.get('id')} | {it.get('status')} | {it.get('owner','')} | {xb.clip(str(it.get('title','')), 120)}")
+            return xb.clip("\n".join(lines), 12000)
+        except Exception:
+            return xb.clip(out.strip() or "ok", 12000)
+    if action == "show":
+        if not bid:
+            raise ToolError("для board show нужен id")
+        return _cli([xb.BOARD_CLI, "show", bid], timeout=60)
+    if action == "stats":
+        return _cli([xb.BOARD_CLI, "stats"], timeout=60)
+    if action == "add":
+        if not subject:
+            raise ToolError("для board add нужен subject")
+        argv = [xb.BOARD_CLI, "add", subject]
+        if description:
+            argv += ["--desc", description]
+        if owner:
+            argv += ["--owner", owner]
+        if priority:
+            if priority not in ("low", "normal", "high"):
+                raise ToolError("priority должен быть low|normal|high")
+            argv += ["--priority", priority]
+        return _cli(argv, timeout=60)
+    if action == "comment":
+        if not bid:
+            raise ToolError("для board comment нужен id")
+        if not text:
+            raise ToolError("для board comment нужен text")
+        argv = [xb.BOARD_CLI, "comment", bid, text]
+        if by:
+            argv += ["--by", by]
+        return _cli(argv, timeout=60)
+    if action == "move":
+        if not bid:
+            raise ToolError("для board move нужен id")
+        if status not in ("todo", "doing", "done", "blocked"):
+            raise ToolError("для board move нужен status: todo|doing|done|blocked")
+        argv = [xb.BOARD_CLI, "move", bid, status]
+        if note:
+            argv += ["--note", note]
+        return _cli(argv, timeout=60)
+    raise ToolError(f"неизвестное действие board: {action}")
+
+
+def tool_sessions_search(args: dict) -> str:
+    query = _str(args, "query", required=True)
+    limit = _int(args, "limit", 5, 1, 50)
+    scope = _enum(args, "scope", ["dsh", "pi", "all"], "dsh")
+    data = xb.search_sessions(query, limit=limit, scope=scope)
+    return xb.format_search(data)
+
+
+def tool_dsh_health(args: dict) -> str:
+    h = xb.health()
+    wd = xb.watchdog_status()
+    cy = xb.canary_check()
+    d = h.get("dsh") or {}
+    p = h.get("pi_web") or {}
+    lines = [
+        "DSH health:",
+        f"- systemctl: {d.get('state')} (active={d.get('active')})",
+        f"- probe {d.get('url')}: HTTP {d.get('http_status')} ({d.get('latency_ms')} ms), ok={d.get('ok')}",
+        f"- PI WEB {p.get('url')}: HTTP {p.get('http_status')} ({p.get('latency_ms')} ms), ok={p.get('ok')}",
+        f"- canary {cy.get('url')}: HTTP {cy.get('http_status')} ({cy.get('latency_ms')} ms), ok={cy.get('ok')}",
+        "Watchdog (x1o-hang-watchdog --status):",
+    ]
+    if isinstance(wd, dict) and wd.get("error") and "load1" not in wd:
+        lines.append(f"- ошибка: {wd.get('error')}")
+    else:
+        st = wd.get("state") if isinstance(wd.get("state"), dict) else {}
+        lines.append(f"- load1={wd.get('load1')}, blocked={wd.get('blocked')}, avail_mb={wd.get('avail_mb')}, "
+                     f"tmpfs_pct={wd.get('tmpfs_pct')}, bad_since={st.get('bad_since')}, ok={wd.get('ok')}")
+    healthy = bool(d.get("ok") and p.get("ok") and cy.get("ok"))
+    lines.append(f"Итог: {'ok' if healthy else 'degraded'} (dsh={d.get('ok')}, pi_web={p.get('ok')}, canary={cy.get('ok')})")
+    return "\n".join(lines)
+
+
+def tool_dsh_ops(args: dict) -> str:
+    action = _enum(args, "action", ["status", "diagnose", "logs", "restart", "guard", "profile-fix"], "status")
+    if not pathlib.Path(xb.DSH_OPS).exists():
+        raise ToolError(f"x1o-dsh-ops отсутствует ({xb.DSH_OPS}); действие {action} не выполнено")
+    timeout = 120
+    rc, out, err = xb.run_cli([xb.DSH_OPS, action], timeout=timeout)
+    if rc == 124:
+        raise ToolError(f"таймаут {timeout} с: x1o-dsh-ops {action}")
+    if rc != 0:
+        msg = (err or "").strip() or (out or "").strip() or f"код выхода {rc}"
+        raise ToolError(f"x1o-dsh-ops {action} завершился с rc={rc}: {xb.clip(msg, 3000)}")
+    return xb.clip((out or "").strip() or (err or "").strip() or "ok", 12000)
+
+
+HANDLERS = {
+    "agent_list": tool_agent_list,
+    "agent_send": tool_agent_send,
+    "agent_result": tool_agent_result,
+    "memory_graph": tool_memory_graph,
+    "memory_style": tool_memory_style,
+    "memory_analyze": tool_memory_analyze,
+    "memory_saved": tool_memory_saved,
+    "memory_routines": tool_memory_routines,
+    "memory_stats": tool_memory_stats,
+    "kb": tool_kb,
+    "books": tool_books,
+    "encyclopedia": tool_encyclopedia,
+    "cache": tool_cache,
+    "board": tool_board,
+    "sessions_search": tool_sessions_search,
+    "dsh_health": tool_dsh_health,
+    "dsh_ops": tool_dsh_ops,
+}
+
+# --------------------------------------------------------------------------
+# Описания инструментов (direct exposure)
+# --------------------------------------------------------------------------
+TOOLS = [
+    {
+        "name": "agent_list",
+        "description": "Список сессий DSH и Pi на x1o.ru (ID, cwd, title, running). Только обычные сессии: subagent/архив DSH отфильтрованы. Псевдонимы dsh:last / pi:last — последние сессии из state.json.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["all", "dsh", "pi"], "default": "all",
+                         "description": "Какие сессии показать: all | dsh | pi"},
+            },
+            "required": [],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "agent_send",
+        "description": "Отправить сообщение между агентами Pi ↔ DSH. to: dsh:<id> | dsh:last | pi:<id> | pi:last | pi:new. wait=true — дождаться ответа (до timeout с). sender можно не указывать: подставится DSH_SESSION_ID/PI_SESSION_ID или unknown; для DSH-отправки вернётся resolved sessionId. Если DSH запросил ввод (pendingInput), ответ не подменяется.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "description": "Кому: dsh:<sessionId> | dsh:last | pi:<sessionId> | pi:last | pi:new"},
+                "text": {"type": "string", "description": "Текст сообщения (без служебного префикса — его добавит мост)"},
+                "wait": {"type": "boolean", "default": False, "description": "Ждать ответа получателя"},
+                "timeout": {"type": "integer", "default": 180, "minimum": 1, "maximum": 1800,
+                            "description": "Таймаут ожидания ответа, секунд"},
+                "cwd": {"type": "string", "default": "", "description": "Рабочий каталог для pi:new (по умолчанию /root) или подсказка cwd"},
+                "sender": {"type": "string", "default": "", "description": "ID отправителя (dsh:<id> | pi:<id> | id); иначе из DSH_SESSION_ID/PI_SESSION_ID"},
+            },
+            "required": ["to", "text"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "agent_result",
+        "description": "Последний ответ сессии (assistant text, без reasoning). DSH: при wait=true ждёт завершения хода; при pendingInput возвращает его без ответа за владельца. Pi: читает последнее assistant-сообщение, при wait=true ждёт idle.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "description": "Сессия: dsh:<id> | dsh:last | pi:<id> | pi:last"},
+                "wait": {"type": "boolean", "default": False, "description": "Дождаться завершения текущего хода"},
+                "timeout": {"type": "integer", "default": 120, "minimum": 1, "maximum": 1800,
+                            "description": "Таймаут ожидания, секунд"},
+            },
+            "required": ["to"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "memory_graph",
+        "description": "Поиск по графу памяти LightRAG (POST 127.0.0.1:9621/query). Возвращает читаемый текст/контекст; при недоступности LightRAG — fallback на memory-hub graph (127.0.0.1:3080/api/memory-hub/graph).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Вопрос/запрос к графу памяти"},
+                "mode": {"type": "string", "enum": ["mix", "local", "global", "hybrid", "naive"], "default": "mix",
+                         "description": "Режим LightRAG"},
+                "top_k": {"type": "integer", "default": 30, "minimum": 1, "maximum": 60,
+                          "description": "Сколько сущностей/связей поднять из графа"},
+            },
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "memory_style",
+        "description": "Профиль стиля автора из общей памяти (SQLite /root/.dsh/memory/ctxdb.sqlite, read-only, meta.style_stats): длина предложений, RU/EN, эмодзи, маркдаун, характерные слова. Читать перед статьями/постами/длинными ответами.",
+        "inputSchema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+    },
+    {
+        "name": "memory_analyze",
+        "description": "Причинно-следственный анализ памяти (GET /api/memory-hub/analysis). deep=true — добавить краткую сводку статистики памяти.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "deep": {"type": "boolean", "default": False,
+                         "description": "Добавить сводку памяти (chunks/sessions/routines/goals)"},
+            },
+            "required": [],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "memory_saved",
+        "description": "Явно сохранённые факты (GET 127.0.0.1:9098/api/memory/saved). action=list — список; action=delete — удалить по id (полный id или #ref), только если id задан.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "delete"], "default": "list",
+                           "description": "list | delete"},
+                "id": {"type": "string", "default": "", "description": "ID факта (полный или #ref) для delete"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "memory_routines",
+        "description": "Список накопленных рутин (повторяющихся запросов) из общей памяти: id, uses, status, решение. Только чтение.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "default": 10, "minimum": 1, "maximum": 100,
+                          "description": "Сколько рутин показать"},
+            },
+            "required": [],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "memory_stats",
+        "description": "Статистика memory-hub: объём памяти, сессии, рутины, цели, навыки, граф, стиль (GET /api/memory-hub/stats).",
+        "inputSchema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+    },
+    {
+        "name": "kb",
+        "description": "База знаний x1o (/usr/local/bin/kb). find — поиск; add — добавить утверждение (обязательны claim и source:[URL]); supersede — заменить устаревшее (id, claim, source); list; stats; analyze. Без source add/supersede отклоняются.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["find", "add", "supersede", "list", "stats", "analyze"],
+                           "default": "find", "description": "Действие kb"},
+                "query": {"type": "string", "default": "", "description": "Поисковый запрос для find"},
+                "claim": {"type": "string", "default": "", "description": "Текст утверждения для add/supersede"},
+                "topic": {"type": "string", "default": "", "description": "Тема (для add/supersede/list)"},
+                "source": {"type": "array", "items": {"type": "string"}, "default": [],
+                           "description": "Источники (URL); обязательны для add/supersede"},
+                "origin": {"type": "string", "default": "", "description": "Файл/отчёт-источник происхождения"},
+                "id": {"type": "string", "default": "", "description": "ID записи K-xxxx для supersede"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "books",
+        "description": "Библиотека книг и документов x1o (/usr/local/bin/books). find — поиск по реестру; add — добавить файл (path; title/author/year/topic); show — карточка по id; list — список; stats — сводка.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["find", "add", "show", "list", "stats"], "default": "find",
+                           "description": "Действие books"},
+                "query": {"type": "string", "default": "", "description": "Запрос для find"},
+                "path": {"type": "string", "default": "", "description": "Путь к файлу для add"},
+                "title": {"type": "string", "default": ""},
+                "author": {"type": "string", "default": ""},
+                "year": {"type": "string", "default": ""},
+                "topic": {"type": "string", "default": "", "description": "Тема (для add/list), можно через запятую"},
+                "id": {"type": "string", "default": "", "description": "ID книги для show"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "encyclopedia",
+        "description": "Энциклопедия x1o (/usr/local/bin/encyclopedia): show <slug> — статья; list — индекс статей; stats — сводка.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["show", "list", "stats"], "default": "list",
+                           "description": "Действие encyclopedia"},
+                "slug": {"type": "string", "default": "", "description": "Slug статьи для show"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "cache",
+        "description": "Активный кэш выполненных задач и решений (/usr/local/bin/cache). find — найти похожую задачу/решение; hit — отметить переиспользование (key + query); list; stats.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["find", "hit", "list", "stats"], "default": "find",
+                           "description": "Действие cache"},
+                "query": {"type": "string", "default": "", "description": "Запрос для find или исходный запрос для hit"},
+                "key": {"type": "string", "default": "", "description": "Ключ элемента для hit: task:T-xxxx | decision:D-xxxx"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "board",
+        "description": "Доска задач x1o (/usr/local/bin/board). list/show/stats; add — subject (+description/owner/priority); comment — id + text (+by); move — id + status (todo|doing|done|blocked) (+note).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "show", "stats", "add", "comment", "move"], "default": "list",
+                           "description": "Действие board"},
+                "subject": {"type": "string", "default": "", "description": "Заголовок задачи для add"},
+                "description": {"type": "string", "default": "", "description": "Описание задачи для add"},
+                "id": {"type": "string", "default": "", "description": "ID задачи (T-xxxx) для show/comment/move"},
+                "text": {"type": "string", "default": "", "description": "Текст комментария для comment"},
+                "status": {"type": "string", "enum": ["todo", "doing", "done", "blocked"], "default": "",
+                           "description": "Статус для move (или фильтр для list)"},
+                "owner": {"type": "string", "default": "", "description": "Владелец задачи для add"},
+                "by": {"type": "string", "default": "", "description": "Автор комментария для comment"},
+                "note": {"type": "string", "default": "", "description": "Примечание для move"},
+                "priority": {"type": "string", "enum": ["low", "normal", "high"], "default": "",
+                             "description": "Приоритет для add"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "sessions_search",
+        "description": "Поиск по транскриптам сессий: DSH — .jsonl.zstd через zstdgrep с таймаутом; Pi — .jsonl через grep. Возвращает до limit фрагментов с sessionId/путём/сниппетом.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Подстрока для поиска (без учёта регистра)"},
+                "limit": {"type": "integer", "default": 5, "minimum": 1, "maximum": 50, "description": "Максимум фрагментов"},
+                "scope": {"type": "string", "enum": ["dsh", "pi", "all"], "default": "dsh",
+                          "description": "Где искать: dsh | pi | all"},
+            },
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "dsh_health",
+        "description": "Краткий health-отчёт DSH: systemctl, HTTP probe 127.0.0.1:3080, PI WEB health, канарейка https://x1o.ru/dsh/, watchdog (x1o-hang-watchdog --status) с load1/памятью.",
+        "inputSchema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+    },
+    {
+        "name": "dsh_ops",
+        "description": "Операции DSH через allowlist /usr/local/sbin/x1o-dsh-ops: status | diagnose | logs | restart | guard | profile-fix. Сам мост ничего не перезапускает; restart/guard/profile-fix идут только через этот скрипт.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["status", "diagnose", "logs", "restart", "guard", "profile-fix"],
+                           "default": "status", "description": "Allowlist-действие x1o-dsh-ops"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+
+# --------------------------------------------------------------------------
+# JSON-RPC / MCP
+# --------------------------------------------------------------------------
+def _send(msg: dict) -> None:
+    sys.stdout.write(json.dumps(msg, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def _text_result(text: str) -> dict:
+    return {"content": [{"type": "text", "text": text}]}
+
+
+def _error_result(text: str) -> dict:
+    return {"content": [{"type": "text", "text": text}], "isError": True}
+
+
+def _call_tool(name: str, args: dict) -> dict:
+    handler = HANDLERS.get(name)
+    if handler is None:
+        return _error_result(f"неизвестный инструмент: {name}")
+    try:
+        if not isinstance(args, dict):
+            raise ToolError("arguments должен быть объектом")
+        text = handler(args)
+        if not isinstance(text, str):
+            text = json.dumps(text, ensure_ascii=False)
+        return _text_result(text)
+    except ToolError as exc:
+        return _error_result(str(exc))
+    except xb.BridgeError as exc:
+        return _error_result(str(exc))
+    except Exception as exc:  # noqa: BLE001
+        log(f"tool {name} failed: {exc!r}")
+        return _error_result(f"ошибка инструмента {name}: {exc}")
+
+
+def handle_request(req: dict) -> dict | None:
+    method = req.get("method")
+    params = req.get("params") if isinstance(req.get("params"), dict) else {}
+    rid = req.get("id")
+    if method == "initialize":
+        proto = params.get("protocolVersion")
+        if not isinstance(proto, str) or not proto.strip():
+            proto = DEFAULT_PROTOCOL
+        return {"jsonrpc": "2.0", "id": rid, "result": {
+            "protocolVersion": proto,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": NAME, "version": VERSION},
+        }}
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": rid, "result": {}}
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}}
+    if method == "tools/call":
+        name = str(params.get("name") or "")
+        args = params.get("arguments")
+        if args is None:
+            args = {}
+        return {"jsonrpc": "2.0", "id": rid, "result": _call_tool(name, args)}
+    if method in ("notifications/initialized", "notifications/cancelled", "notifications/progress"):
+        return None
+    if rid is None:
+        return None
+    return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"method not found: {method}"}}
+
+
+def main() -> int:
+    log(f"started pid={os.getpid()} tools={len(TOOLS)}")
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            _send({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
+            continue
+        if isinstance(req, list):
+            # batch (редко используется MCP-клиентами) — обрабатываем по элементам
+            out = [r for r in (handle_request(x) for x in req if isinstance(x, dict)) if r is not None]
+            if out:
+                _send(out)
+            continue
+        if not isinstance(req, dict):
+            _send({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}})
+            continue
+        rid = req.get("id")
+        try:
+            resp = handle_request(req)
+        except Exception as exc:  # noqa: BLE001
+            log(f"request failed: {exc!r}")
+            resp = {"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": f"internal error: {exc}"}}
+        if resp is not None:
+            _send(resp)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except BrokenPipeError:
+        sys.exit(0)
+    except KeyboardInterrupt:
+        sys.exit(130)

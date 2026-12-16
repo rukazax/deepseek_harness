@@ -1,0 +1,1167 @@
+#!/usr/bin/env python3
+"""x1o-dsh-ops — allowlist-хелпер диагностики и безопасного ремонта DSH (x1o.ru).
+
+Только stdlib Python 3. Запуск: root. Секреты не печатает: весь текст,
+который покидает скрипт (вывод, отчёт, лог), проходит через mask()
+(значения из /run/x1o/secrets.env + шаблоны token=/Authorization/Cookie/...).
+
+Подкоманды:
+  status [--json]                 краткий статус (read-only)
+  diagnose [--json]               расширенный read-only отчёт в /var/log/pi-agent/
+  logs [N]                        journalctl -u dsh -n N (по умолчанию 80), маскировано
+  restart [--reason R] [--dry-run] [--json]
+                                  безопасный перезапуск: flock, rate limit 3/час,
+                                  load1<8 и MemAvailable>600; ожидание HTTP 401/200 до 30 с
+  guard [--json]                  x1o-plugin-guard.sh (таймаут 180 с)
+  profile-fix [--json]            x1o-profile-doctor.sh --fix (таймаут 120 с)
+  repair [--reason R] [--dry-run] [--json]
+                                  status -> restart при необходимости -> guard + profile-fix
+                                  -> повторная проверка; ничего не переустанавливает
+
+Чего НЕ делает: npm install -g, правка ядра DSH, удаление сессий, ручная правка профиля,
+x1o-dsh-core-reinstall, перезагрузка VPS.
+
+Лог действий: /var/log/x1o-dsh-ops.log (JSONL: ts, action, code, summary).
+Состояние restart-лимита: /var/lib/x1o-dsh-ops/restarts.json.
+Блокировка: /var/lock/x1o-dsh-ops.lock.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fcntl
+import http.client
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.parse
+from pathlib import Path
+
+VERSION = "1.0"
+STD_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+def _env(name, default):
+    return os.environ.get(name, default)
+
+
+def _env_int(name, default):
+    try:
+        return int(os.environ.get(name, str(default)))
+    except Exception:
+        return int(default)
+
+
+def _env_float(name, default):
+    try:
+        return float(os.environ.get(name, str(default)))
+    except Exception:
+        return float(default)
+
+
+def ensure_path():
+    cur = os.environ.get("PATH", "")
+    parts = [p for p in cur.split(":") if p]
+    for p in STD_PATH.split(":"):
+        if p not in parts:
+            parts.append(p)
+    os.environ["PATH"] = ":".join(parts)
+
+
+ensure_path()
+
+UNIT = _env("X1O_DSH_OPS_UNIT", "dsh")
+PROBE_URL = _env("X1O_DSH_OPS_PROBE_URL", "http://127.0.0.1:3080/")
+STATE_DIR = Path(_env("X1O_DSH_OPS_STATE_DIR", "/var/lib/x1o-dsh-ops"))
+OPS_LOG = Path(_env("X1O_DSH_OPS_LOG", "/var/log/x1o-dsh-ops.log"))
+LOCK_PATH = Path(_env("X1O_DSH_OPS_LOCK", "/var/lock/x1o-dsh-ops.lock"))
+DIAG_DIR = Path(_env("X1O_DSH_OPS_DIAG_DIR", "/var/log/pi-agent"))
+SECRETS_PATHS = [
+    _env("X1O_DSH_OPS_SECRETS", "/run/x1o/secrets.env"),
+    "/etc/dsh/dsh-github.env",
+]
+MAX_LOAD1 = _env_float("X1O_DSH_OPS_MAX_LOAD1", 8.0)
+MIN_MEM_MB = _env_float("X1O_DSH_OPS_MIN_MEM_MB", 600.0)
+MAX_RESTARTS_PER_HOUR = _env_int("X1O_DSH_OPS_MAX_RESTARTS_PER_HOUR", 3)
+READY_TIMEOUT = _env_float("X1O_DSH_OPS_READY_TIMEOUT", 30.0)
+RESTART_CMD_TIMEOUT = _env_float("X1O_DSH_OPS_RESTART_CMD_TIMEOUT", 60.0)
+GUARD_TIMEOUT = _env_float("X1O_DSH_OPS_GUARD_TIMEOUT", 180.0)
+PROFILE_FIX_TIMEOUT = _env_float("X1O_DSH_OPS_PROFILE_FIX_TIMEOUT", 120.0)
+PROBE_TIMEOUT = _env_float("X1O_DSH_OPS_PROBE_TIMEOUT", 5.0)
+LOG_MAX_BYTES = _env_int("X1O_DSH_OPS_LOG_MAX_BYTES", 2 * 1024 * 1024)
+SETTLE_SEC = _env_float("X1O_DSH_OPS_SETTLE_SEC", 2.0)
+
+GUARD_BIN = _env("X1O_DSH_OPS_GUARD_BIN", "x1o-plugin-guard.sh")
+PROFILE_DOCTOR_BIN = _env("X1O_DSH_OPS_PROFILE_DOCTOR_BIN", "x1o-profile-doctor.sh")
+CORE_CHECK_BIN = _env("X1O_DSH_OPS_CORE_CHECK_BIN", "x1o-core-integrity.sh")
+WATCHDOG_BIN = _env("X1O_DSH_OPS_WATCHDOG_BIN", "x1o-hang-watchdog")
+DSH_BIN = _env("X1O_DSH_OPS_DSH_BIN", "dsh")
+NOTE_BIN = _env("X1O_DSH_OPS_NOTE_BIN", "x1o-note")
+
+
+# --------------------------------------------------------------------------- utils
+
+
+def now_iso():
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def now_ts():
+    return dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+def resolve_bin(name):
+    """Разрешает имя команды через PATH (важно для тестовых mock-обёрток)."""
+    if "/" in name:
+        return name
+    found = shutil.which(name)
+    if found:
+        return found
+    for d in ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"):
+        p = os.path.join(d, name)
+        if os.access(p, os.X_OK):
+            return p
+    return name
+
+
+def _to_text(v):
+    if v is None:
+        return ""
+    if isinstance(v, bytes):
+        return v.decode("utf-8", "replace")
+    return str(v)
+
+
+def run_cmd(cmd, timeout=10, cwd=None, env=None):
+    if not isinstance(cmd, (list, tuple)):
+        cmd = [str(cmd)]
+    cmd = [str(x) for x in cmd]
+    try:
+        p = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd, env=env
+        )
+        return {"cmd": cmd, "rc": p.returncode, "out": p.stdout or "", "err": p.stderr or ""}
+    except FileNotFoundError:
+        return {"cmd": cmd, "rc": 127, "out": "", "err": f"command not found: {cmd[0]}"}
+    except subprocess.TimeoutExpired as e:
+        out = _to_text(e.stdout)
+        err = _to_text(e.stderr)
+        err = (err + f"\nTIMEOUT after {timeout}s").strip()
+        return {"cmd": cmd, "rc": 124, "out": out, "err": err}
+    except Exception as e:  # noqa: BLE001
+        return {"cmd": cmd, "rc": 1, "out": "", "err": f"{type(e).__name__}: {e}"}
+
+
+# --------------------------------------------------------------------------- masking
+
+_SECRET_CACHE = {"loaded": False, "values": []}
+
+
+def _load_secret_values():
+    if _SECRET_CACHE["loaded"]:
+        return _SECRET_CACHE["values"]
+    vals = set()
+    for path in SECRETS_PATHS:
+        try:
+            raw = Path(path).read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            continue
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            if not key or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", key):
+                continue
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                value = value[1:-1]
+            if len(value) >= 6:
+                vals.add(value)
+    _SECRET_CACHE["values"] = sorted(vals, key=len, reverse=True)
+    _SECRET_CACHE["loaded"] = True
+    return _SECRET_CACHE["values"]
+
+
+_COOKIE_RE = re.compile(r'(?im)((?:^|[\s"\'])(?:set-)?cookie["\']?\s*[:=]\s*)[^\r\n]+')
+_AUTH_RE = re.compile(r'(?im)(authorization["\']?\s*[:=]\s*)(?:(?:bearer|basic|token)\s+)?[^\r\n]+')
+_BEARER_RE = re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}")
+_KV_RE = re.compile(
+    r'(?i)("?\'?[A-Za-z0-9_-]*(?:token|password|passwd|pwd|secret|api[_-]?key|apikey|'
+    r"session[_-]?id|auth[_-]?key|access[_-]?key|private[_-]?key)[A-Za-z0-9_-]*\'?\"?\s*[:=]\s*)"
+    r'("[^"\r\n]*"|\'[^\'\r\n]*\'|[^\s"\'`,;}\]]+)'
+)
+
+
+def mask(text):
+    """Маскирует секреты в тексте. Возвращает строку."""
+    if text is None:
+        return ""
+    s = str(text)
+    for val in _load_secret_values():
+        if val and val in s:
+            s = s.replace(val, "***")
+    s = _COOKIE_RE.sub(r"\1***", s)
+    s = _AUTH_RE.sub(r"\1***", s)
+    s = _BEARER_RE.sub(r"\1***", s)
+    s = re.sub(r"\b\d{6,}:[A-Za-z0-9_-]{20,}\b", "***", s)  # Telegram bot token
+    s = re.sub(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{10,}\b", "***", s)
+    s = re.sub(r"\bgithub_pat_[A-Za-z0-9_]{10,}\b", "***", s)
+    s = re.sub(r"\bsk-[A-Za-z0-9_-]{8,}\b", "***", s)
+    s = re.sub(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}\b", "***", s)
+    s = _KV_RE.sub(lambda m: f"{m.group(1)}***", s)
+    return s
+
+
+def mask_obj(obj):
+    if isinstance(obj, str):
+        return mask(obj)
+    if isinstance(obj, list):
+        return [mask_obj(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: mask_obj(v) for k, v in obj.items()}
+    return obj
+
+
+# --------------------------------------------------------------------------- probes
+
+
+def read_load1():
+    try:
+        return float(Path("/proc/loadavg").read_text().split()[0])
+    except Exception:
+        return 0.0
+
+
+def read_mem_available_mb():
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return float(line.split()[1]) / 1024.0
+    except Exception:
+        pass
+    return 0.0
+
+
+def http_probe(url=None, timeout=None):
+    url = url or PROBE_URL
+    timeout = PROBE_TIMEOUT if timeout is None else timeout
+    t0 = time.monotonic()
+    code = 0
+    err = ""
+    try:
+        u = urllib.parse.urlparse(url)
+        cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+        port = u.port or (443 if u.scheme == "https" else 80)
+        conn = cls(u.hostname, port, timeout=timeout)
+        path = u.path or "/"
+        if u.query:
+            path += "?" + u.query
+        conn.request("GET", path, headers={"User-Agent": "x1o-dsh-ops/1.0", "Connection": "close"})
+        resp = conn.getresponse()
+        code = int(resp.status)
+        try:
+            resp.read(256)
+        except Exception:
+            pass
+        conn.close()
+    except Exception as e:  # noqa: BLE001
+        code = 0
+        err = f"{type(e).__name__}: {e}"
+    latency_ms = int(round((time.monotonic() - t0) * 1000))
+    return {"code": code, "latency_ms": latency_ms, "ok": code in (200, 401), "error": mask(err), "url": url}
+
+
+def service_state(unit=None):
+    unit = unit or UNIT
+    r = run_cmd([resolve_bin("systemctl"), "is-active", unit], timeout=5)
+    lines = [ln.strip() for ln in r["out"].splitlines() if ln.strip()]
+    state = lines[0] if lines else "unknown"
+    return {
+        "unit": unit,
+        "state": state,
+        "active": state == "active",
+        "rc": r["rc"],
+        "error": mask(r["err"].strip())[:300],
+    }
+
+
+def watchdog_status():
+    r = run_cmd([resolve_bin(WATCHDOG_BIN), "--status"], timeout=10)
+    if r["rc"] != 0:
+        return {"ok": False, "error": mask((r["err"] or r["out"]).strip())[:300]}
+    try:
+        d = json.loads(r["out"])
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"bad json: {e}", "raw": mask(r["out"].strip())[:300]}
+    st = d.get("state") or {}
+    bad_since = st.get("bad_since")
+    return {
+        "ok": True,
+        "healthy": bad_since is None,
+        "bad_since": bad_since,
+        "load1": d.get("load1"),
+        "blocked": d.get("blocked"),
+        "avail_mb": d.get("avail_mb"),
+        "tmpfs_pct": d.get("tmpfs_pct"),
+        "thresholds": d.get("thresholds"),
+    }
+
+
+def journal_lines(n=120):
+    r = run_cmd(
+        [resolve_bin("journalctl"), "-u", UNIT, "-n", str(int(n)), "--no-pager", "-o", "short-iso"],
+        timeout=12,
+    )
+    lines = mask(r["out"]).rstrip("\n").splitlines()
+    return lines, r["rc"], mask(r["err"]).strip()
+
+
+def last_journal_error():
+    r = run_cmd(
+        [resolve_bin("journalctl"), "-u", UNIT, "-p", "err", "-n", "1", "--no-pager", "-o", "short-iso"],
+        timeout=10,
+    )
+    lines = [ln.strip() for ln in mask(r["out"]).splitlines() if ln.strip()]
+    if not lines:
+        return None
+    return lines[-1][:300]
+
+
+def collect_status():
+    svc = service_state(UNIT)
+    http = http_probe(PROBE_URL, PROBE_TIMEOUT)
+    nginx = service_state("nginx")
+    return {
+        "ts": now_iso(),
+        "unit": UNIT,
+        "probe_url": PROBE_URL,
+        "dsh_active": svc["active"],
+        "dsh_state": svc["state"],
+        "http_code": http["code"],
+        "http_latency_ms": http["latency_ms"],
+        "http_ok": http["ok"],
+        "http_error": http["error"],
+        "nginx_active": nginx["active"],
+        "nginx_state": nginx["state"],
+        "healthy": svc["active"] and http["ok"],
+        "load1": read_load1(),
+        "mem_available_mb": read_mem_available_mb(),
+        "hang_watchdog": watchdog_status(),
+        "last_error": last_journal_error(),
+    }
+
+
+# --------------------------------------------------------------------------- logging / lock
+
+
+def _rotate_log(path, max_bytes):
+    try:
+        if path.exists() and path.stat().st_size > max_bytes:
+            os.replace(path, Path(str(path) + ".1"))
+    except Exception:
+        pass
+
+
+def log_action(action, code, summary, **extra):
+    rec = {"ts": now_iso(), "action": str(action), "code": int(code), "summary": mask(str(summary))[:2000]}
+    for k, v in extra.items():
+        if v is not None:
+            rec[k] = mask_obj(v)
+    try:
+        OPS_LOG.parent.mkdir(parents=True, exist_ok=True)
+        _rotate_log(OPS_LOG, LOG_MAX_BYTES)
+        with open(OPS_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+class LockBusy(RuntimeError):
+    pass
+
+
+class OpsLock:
+    def __init__(self, path=None):
+        self.path = Path(path or LOCK_PATH)
+        self.fh = None
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.fh = open(self.path, "a+")
+        try:
+            fcntl.flock(self.fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (BlockingIOError, OSError):
+            self.fh.close()
+            self.fh = None
+            raise LockBusy(f"another x1o-dsh-ops action holds {self.path}")
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if self.fh is not None:
+            try:
+                fcntl.flock(self.fh.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                self.fh.close()
+            except Exception:
+                pass
+            self.fh = None
+        return False
+
+
+# --------------------------------------------------------------------------- restart state
+
+
+def _entry_ts(e):
+    t = e.get("ts") if isinstance(e, dict) else e
+    if isinstance(t, (int, float)):
+        return float(t)
+    if isinstance(t, str):
+        try:
+            return dt.datetime.fromisoformat(t).timestamp()
+        except Exception:
+            return 0.0
+    return 0.0
+
+
+def load_restarts():
+    p = STATE_DIR / "restarts.json"
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    entries = d.get("restarts", []) if isinstance(d, dict) else d
+    if not isinstance(entries, list):
+        return []
+    return [e for e in entries if isinstance(e, dict)]
+
+
+def save_restarts(entries):
+    now = time.time()
+    entries = [e for e in entries if now - _entry_ts(e) <= 86400]
+    entries = entries[-200:]
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_DIR / f".restarts.json.tmp.{os.getpid()}"
+    payload = {"restarts": entries, "updated": now_iso()}
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, STATE_DIR / "restarts.json")
+
+
+def rate_info(entries, now=None, limit=None):
+    now = time.time() if now is None else now
+    limit = MAX_RESTARTS_PER_HOUR if limit is None else int(limit)
+    recent = sorted([e for e in entries if now - _entry_ts(e) < 3600], key=_entry_ts)
+    allowed = len(recent) < limit
+    retry_after_s = 0
+    if not allowed and recent:
+        # oldest of the last `limit` entries must leave the 1h window
+        oldest = _entry_ts(recent[-limit]) if len(recent) >= limit else _entry_ts(recent[0])
+        retry_after_s = max(0, int(oldest + 3600 - now))
+    return {
+        "used_last_hour": len(recent),
+        "limit": limit,
+        "allowed": allowed,
+        "retry_after_s": retry_after_s,
+    }
+
+
+def check_resources():
+    load1 = read_load1()
+    mem = read_mem_available_mb()
+    return {
+        "load1": round(load1, 2),
+        "mem_available_mb": round(mem, 1),
+        "max_load1": MAX_LOAD1,
+        "min_mem_mb": MIN_MEM_MB,
+        "ok": load1 < MAX_LOAD1 and mem > MIN_MEM_MB,
+    }
+
+
+# --------------------------------------------------------------------------- actions
+
+
+def _brief(st):
+    return {
+        "ts": st.get("ts"),
+        "dsh_state": st.get("dsh_state"),
+        "dsh_active": st.get("dsh_active"),
+        "http_code": st.get("http_code"),
+        "http_latency_ms": st.get("http_latency_ms"),
+        "http_ok": st.get("http_ok"),
+        "healthy": st.get("healthy"),
+        "load1": st.get("load1"),
+        "mem_available_mb": st.get("mem_available_mb"),
+        "last_error": st.get("last_error"),
+    }
+
+
+def _journal_tail_text(n=30):
+    lines, rc, err = journal_lines(n)
+    txt = "\n".join(lines)
+    if err:
+        txt = (txt + "\n" if txt else "") + f"[journalctl stderr] {err}"
+    return mask(txt)
+
+
+def do_restart(reason="manual", dry_run=False, lock_held=False):
+    reason = mask(str(reason or "manual"))[:200]
+    now = time.time()
+    res = {
+        "action": "restart",
+        "ok": False,
+        "code": 1,
+        "dry_run": bool(dry_run),
+        "unit": UNIT,
+        "reason": reason,
+        "ts": now_iso(),
+        "resources": check_resources(),
+        "rate": None,
+        "elapsed_s": 0.0,
+        "summary": "",
+    }
+    entries = load_restarts()
+    res["rate"] = rate_info(entries, now, MAX_RESTARTS_PER_HOUR)
+    if not res["resources"]["ok"]:
+        res.update(
+            code=4,
+            summary=(
+                "refused by resource guard: "
+                f"load1={res['resources']['load1']} (need <{MAX_LOAD1}), "
+                f"mem={res['resources']['mem_available_mb']}MB (need >{MIN_MEM_MB})"
+            ),
+        )
+        if not dry_run:
+            log_action("restart", 4, res["summary"], reason=reason, resources=res["resources"], rate=res["rate"])
+        return res
+    if not res["rate"]["allowed"]:
+        res.update(
+            code=3,
+            summary=(
+                f"rate limited: {res['rate']['used_last_hour']}/{res['rate']['limit']} restarts in last hour; "
+                f"retry after {res['rate']['retry_after_s']}s"
+            ),
+        )
+        if not dry_run:
+            log_action("restart", 3, res["summary"], reason=reason, resources=res["resources"], rate=res["rate"])
+        return res
+    if dry_run:
+        res.update(ok=True, code=0, summary=f"dry-run: would restart {UNIT} (resources and rate limit allow)")
+        return res
+
+    t0 = time.monotonic()
+    rr = run_cmd([resolve_bin("systemctl"), "restart", UNIT], timeout=RESTART_CMD_TIMEOUT)
+    ready = False
+    last_svc = None
+    last_http = None
+    if rr["rc"] == 0:
+        deadline = time.monotonic() + READY_TIMEOUT
+        while True:
+            last_svc = service_state(UNIT)
+            last_http = http_probe(PROBE_URL, PROBE_TIMEOUT)
+            if last_svc["active"] and last_http["ok"]:
+                ready = True
+                break
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(1.0)
+    else:
+        last_svc = service_state(UNIT)
+        last_http = http_probe(PROBE_URL, PROBE_TIMEOUT)
+        ready = bool(last_svc["active"] and last_http["ok"])
+    elapsed = round(time.monotonic() - t0, 2)
+
+    entry = {
+        "ts": now,
+        "iso": now_iso(),
+        "ok": bool(ready),
+        "reason": reason,
+        "elapsed_s": elapsed,
+        "http_code": last_http["code"] if last_http else None,
+        "service": last_svc["state"] if last_svc else None,
+    }
+    entries.append(entry)
+    save_restarts(entries)
+    res.update(
+        elapsed_s=elapsed,
+        service=last_svc,
+        http=last_http,
+        systemctl_rc=rr["rc"],
+        systemctl_err=mask(rr["err"].strip())[:500],
+    )
+    if ready:
+        note_text = (
+            f"x1o-dsh-ops: перезапуск DSH ({reason}) — служба active, "
+            f"HTTP {last_http['code']} ({last_http['latency_ms']} мс), простой ~{elapsed} с"
+        )
+        nr = run_cmd([resolve_bin(NOTE_BIN), note_text], timeout=15)
+        res["note"] = {"rc": nr["rc"], "out": mask((nr["out"] + nr["err"]).strip())[:400]}
+        res["summary"] = (
+            f"restarted {UNIT}: active, HTTP {last_http['code']} ({last_http['latency_ms']} мс) "
+            f"за {elapsed} с; reason={reason}"
+        )
+        res.update(ok=True, code=0)
+        log_action(
+            "restart", 0, res["summary"], reason=reason, elapsed_s=elapsed,
+            http_code=last_http["code"], load1=res["resources"]["load1"],
+            mem_available_mb=res["resources"]["mem_available_mb"], note_rc=nr["rc"],
+        )
+    else:
+        tail = _journal_tail_text(30)
+        res["journal_tail"] = tail
+        res["summary"] = (
+            f"restart FAILED: service={last_svc['state'] if last_svc else 'unknown'}, "
+            f"HTTP {last_http['code'] if last_http else 0}; elapsed={elapsed}s; reason={reason}"
+        )
+        res.update(ok=False, code=5)
+        log_action(
+            "restart", 5, res["summary"], reason=reason, elapsed_s=elapsed,
+            service=last_svc["state"] if last_svc else None,
+            http_code=last_http["code"] if last_http else 0,
+            journal_tail=tail[:2000],
+        )
+    return res
+
+
+def do_guard(lock_held=False):
+    r = run_cmd([resolve_bin(GUARD_BIN)], timeout=GUARD_TIMEOUT)
+    out = mask((r["out"] + ("\n" + r["err"] if r["err"] else "")).strip())
+    m = re.search(r"изменений:\s*(\d+)", out)
+    changed = int(m.group(1)) if m else None
+    summary = ""
+    for line in reversed(out.splitlines()):
+        if line.strip():
+            summary = line.strip()
+            break
+    res = {
+        "action": "guard",
+        "ok": r["rc"] == 0,
+        "code": r["rc"],
+        "changed": changed,
+        "summary": summary[:500] or f"rc={r['rc']}",
+        "output": out[-12000:],
+    }
+    log_action("guard", r["rc"], f"rc={r['rc']} changed={changed} | {summary[:300]}")
+    return res
+
+
+def do_profile_fix(lock_held=False):
+    r = run_cmd([resolve_bin(PROFILE_DOCTOR_BIN), "--fix"], timeout=PROFILE_FIX_TIMEOUT)
+    out = mask((r["out"] + ("\n" + r["err"] if r["err"] else "")).strip())
+    summary = ""
+    for line in reversed(out.splitlines()):
+        if line.strip():
+            summary = line.strip()
+            break
+    res = {
+        "action": "profile-fix",
+        "ok": r["rc"] == 0,
+        "code": r["rc"],
+        "summary": summary[:500] or f"rc={r['rc']}",
+        "output": out[-12000:],
+    }
+    log_action("profile-fix", r["rc"], f"rc={r['rc']} | {summary[:300]}")
+    return res
+
+
+def do_repair(args):
+    reason = mask(str(args.reason or "manual"))[:200]
+    res = {
+        "action": "repair",
+        "ok": False,
+        "code": 1,
+        "dry_run": bool(args.dry_run),
+        "reason": reason,
+        "ts": now_iso(),
+        "actions": [],
+        "recommendations": [],
+        "status_before": None,
+        "status_after": None,
+        "summary": "",
+    }
+    st = collect_status()
+    res["status_before"] = _brief(st)
+    if st["healthy"]:
+        res.update(ok=True, code=0, summary="healthy; no action", status_after=_brief(st))
+        if not args.dry_run:
+            log_action("repair", 0, "healthy; no action", status=_brief(st))
+        return res
+    if args.dry_run:
+        rp = do_restart(reason=reason, dry_run=True, lock_held=True)
+        plan = [
+            {
+                "action": "restart_plan",
+                "code": rp["code"],
+                "summary": rp["summary"],
+                "resources": rp["resources"],
+                "rate": rp["rate"],
+            },
+            {
+                "action": "guard_plan",
+                "summary": "would run x1o-plugin-guard.sh (skipped only if restart is refused by rate/resource guard)",
+            },
+            {"action": "profile-fix_plan", "summary": "would run x1o-profile-doctor.sh --fix"},
+        ]
+        res.update(code=0, summary="dry-run: plan only (nothing executed)", plan=plan)
+        return res
+
+    # 1) restart (DSH is either not active or active with HTTP down)
+    rr = do_restart(reason=reason, dry_run=False, lock_held=True)
+    res["actions"].append(rr)
+    st = collect_status()
+    if not st["healthy"]:
+        # 2) guard + profile-fix; skip guard when restart was refused by rate/resource guard,
+        #    so guard's internal restart path cannot bypass the restart limits.
+        if rr.get("code") in (3, 4):
+            skip_msg = "skipped: restart refused by rate/resource guard (do not bypass restart limits)"
+            res["actions"].append({"action": "guard", "skipped": True, "ok": False, "code": None, "summary": skip_msg})
+            log_action("guard", 0, skip_msg)
+        else:
+            g = do_guard(lock_held=True)
+            res["actions"].append(g)
+            st = collect_status()
+        pf = do_profile_fix(lock_held=True)
+        res["actions"].append(pf)
+        if SETTLE_SEC > 0:
+            time.sleep(SETTLE_SEC)
+        st = collect_status()
+
+    res["status_after"] = _brief(st)
+    if st["healthy"]:
+        done = [a.get("action") for a in res["actions"] if a.get("ok") or a.get("code") == 0]
+        res.update(ok=True, code=0, summary=f"restored; actions={done}; reason={reason}")
+        log_action("repair", 0, res["summary"], status_before=res["status_before"], status_after=res["status_after"])
+        return res
+
+    rec = [
+        "Запустить `x1o-dsh-ops diagnose` (отчёт в /var/log/pi-agent/) и `x1o-dsh-ops logs 120` (маскировано).",
+        "Смотреть runbook 12v/12upd: инцидент 16.12 — `npm install -g @deepseek-ai/dsh` поверх живого DSH убрал /usr/bin/dsh (203/EXEC); обновление/переустановка ядра — только staged `x1o-dsh-core-reinstall` и только владелец/после подтверждения.",
+        "Не делать `npm install -g`, не править ядро /usr/lib/node_modules/@deepseek-ai/dsh, не удалять сессии, не править профиль вручную.",
+        "Проверить `systemctl status dsh`, `journalctl -u dsh -n 200 -p err`, `df -h`, `x1o-hang-watchdog --status` (перегрузка VPS).",
+        "Если dsh не active и в журнале 203/EXEC — рекомендация владельцу: staged `x1o-dsh-core-reinstall` (не запускать автоматически).",
+        "Если проблема в профиле — `x1o-profile-doctor.sh --json` / `x1o-plugin-guard.sh`; при подозрении на плагин — отчёт владельцу.",
+    ]
+    res["recommendations"] = rec
+    done = [a.get("action") for a in res["actions"]]
+    res.update(
+        ok=False,
+        code=1,
+        summary=(
+            f"still unhealthy after repair: dsh={st['dsh_state']} http={st['http_code']} "
+            f"({st['http_latency_ms']}ms); actions={done}; reason={reason}"
+        ),
+    )
+    log_action(
+        "repair", 1, res["summary"], status_before=res["status_before"],
+        status_after=res["status_after"], recommendations=rec,
+    )
+    return res
+
+
+# --------------------------------------------------------------------------- commands
+
+
+def cmd_status(args):
+    st = collect_status()
+    if args.json:
+        print(json.dumps(mask_obj(st), ensure_ascii=False, indent=1))
+    else:
+        wd = st["hang_watchdog"]
+        if wd.get("ok"):
+            wd_s = f"ok (bad_since={wd.get('bad_since')}, load1={wd.get('load1')}, blocked={wd.get('blocked')}, avail_mb={wd.get('avail_mb')}, tmpfs_pct={wd.get('tmpfs_pct')})"
+        else:
+            wd_s = f"error ({wd.get('error')})"
+        print(f"ts: {st['ts']}")
+        print(f"dsh: {st['dsh_state']} (active={str(st['dsh_active']).lower()})")
+        print(
+            f"http: code={st['http_code']} latency={st['http_latency_ms']}ms "
+            f"ok={str(st['http_ok']).lower()}"
+            + (f" error={st['http_error'][:160]}" if st["http_error"] else "")
+        )
+        print(f"nginx: {st['nginx_state']} (active={str(st['nginx_active']).lower()})")
+        print(f"healthy: {str(st['healthy']).lower()}")
+        print(f"load1: {st['load1']:.2f}")
+        print(f"mem_available_mb: {st['mem_available_mb']:.0f}")
+        print(f"hang_watchdog: {wd_s}")
+        print(f"last_error: {st['last_error'] or 'none'}")
+    log_action(
+        "status",
+        0,
+        f"dsh={st['dsh_state']} http={st['http_code']} ({st['http_latency_ms']}ms) healthy={st['healthy']}",
+        healthy=st["healthy"],
+    )
+    return 0
+
+
+def _disk_info():
+    out = []
+    for mp in ("/", "/var/tmp", "/tmp"):
+        try:
+            du = shutil.disk_usage(mp)
+            out.append(
+                {
+                    "mount": mp,
+                    "total_gb": round(du.total / 1e9, 1),
+                    "used_gb": round(du.used / 1e9, 1),
+                    "free_gb": round(du.free / 1e9, 1),
+                    "used_pct": round(100.0 * du.used / du.total, 1) if du.total else 0.0,
+                }
+            )
+        except Exception as e:  # noqa: BLE001
+            out.append({"mount": mp, "error": f"{type(e).__name__}: {e}"})
+    return out
+
+
+def _meminfo():
+    out = {}
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith(("MemTotal:", "MemAvailable:", "SwapTotal:", "SwapFree:")):
+                k, v = line.split(":", 1)
+                out[k] = round(int(v.split()[0]) / 1024.0, 0)
+    except Exception:
+        pass
+    return out
+
+
+def cmd_diagnose(args):
+    ts = now_ts()
+    DIAG_DIR.mkdir(parents=True, exist_ok=True)
+    report_path = DIAG_DIR / f"dsh-ops-diagnose-{ts}.log"
+    st = collect_status()
+
+    ver = run_cmd([resolve_bin(DSH_BIN), "--version"], timeout=20)
+    ver_txt = mask((ver["out"] + " " + ver["err"]).strip())
+    version = ver_txt.splitlines()[0].strip() if ver_txt else "unknown"
+
+    tail_lines, jrc, jerr = journal_lines(120)
+    core = run_cmd([resolve_bin(CORE_CHECK_BIN), "check"], timeout=90)
+    core_out = mask((core["out"] + ("\n" + core["err"] if core["err"] else "")).strip())
+    prof = run_cmd([resolve_bin(PROFILE_DOCTOR_BIN), "--json"], timeout=90)
+    prof_out = mask((prof["out"] + ("\n" + prof["err"] if prof["err"] else "")).strip())
+    prof_ok = None
+    try:
+        prof_json = json.loads(prof["out"])
+        prof_ok = bool(prof_json.get("ok"))
+    except Exception:
+        prof_json = None
+
+    failed = run_cmd(
+        [resolve_bin("systemctl"), "--failed", "--no-legend", "--plain", "--no-pager"], timeout=10
+    )
+    failed_lines = [ln for ln in mask(failed["out"]).splitlines() if ln.strip()]
+    wd_raw = run_cmd([resolve_bin(WATCHDOG_BIN), "--status"], timeout=10)
+    wd_txt = mask((wd_raw["out"] or wd_raw["err"]).strip())
+    disks = _disk_info()
+    meminfo = _meminfo()
+    loadavg = "?"
+    try:
+        loadavg = Path("/proc/loadavg").read_text().strip()
+    except Exception:
+        pass
+    units = {}
+    for u in (UNIT, "nginx", "pi-web-server", "pi-web-sessiond"):
+        units[u] = service_state(u)
+
+    lines = []
+    lines.append(f"# x1o-dsh-ops diagnose — {now_iso()}")
+    lines.append(f"host: {os.uname().nodename}")
+    lines.append(f"unit: {UNIT}; probe: {PROBE_URL}")
+    lines.append("")
+    lines.append("## Summary")
+    lines.append(f"healthy: {st['healthy']}")
+    lines.append(f"dsh: {st['dsh_state']} (active={st['dsh_active']})")
+    lines.append(f"http: code={st['http_code']} latency={st['http_latency_ms']}ms ok={st['http_ok']}" + (f" error={st['http_error']}" if st["http_error"] else ""))
+    lines.append(f"nginx: {st['nginx_state']}")
+    lines.append(f"version: {version}")
+    lines.append(f"core_integrity: rc={core['rc']} | {core_out.splitlines()[-1][:200] if core_out else ''}")
+    lines.append(f"profile_doctor: ok={prof_ok} rc={prof['rc']}")
+    lines.append(f"hang_watchdog: ok={st['hang_watchdog'].get('ok')} healthy={st['hang_watchdog'].get('healthy')} bad_since={st['hang_watchdog'].get('bad_since')}")
+    lines.append(f"failed_units: {len(failed_lines)}")
+    lines.append(f"load1: {st['load1']:.2f}")
+    lines.append(f"mem_available_mb: {st['mem_available_mb']:.0f}")
+    lines.append(
+        "disk: " + "; ".join(
+            f"{d['mount']} used {d.get('used_pct')}% free {d.get('free_gb')}G" if "used_pct" in d else f"{d['mount']} error"
+            for d in disks
+        )
+    )
+    lines.append("")
+    lines.append("## Version (dsh --version)")
+    lines.append(f"rc={ver['rc']}")
+    lines.append(ver_txt or "(empty)")
+    lines.append("")
+    lines.append("## Units (systemctl is-active)")
+    for u, us in units.items():
+        lines.append(f"{u}: {us['state']} (rc={us['rc']})")
+    lines.append("")
+    lines.append("## HTTP probe")
+    lines.append(f"url: {PROBE_URL}")
+    lines.append(f"code: {st['http_code']}")
+    lines.append(f"latency_ms: {st['http_latency_ms']}")
+    lines.append(f"ok: {st['http_ok']} (ожидаем 401 или 200)")
+    if st["http_error"]:
+        lines.append(f"error: {st['http_error']}")
+    lines.append("")
+    lines.append("## Journal tail (last 120 lines, masked)")
+    if jerr:
+        lines.append(f"[journalctl stderr] {jerr}")
+    lines.extend(tail_lines or ["(empty)"])
+    lines.append("")
+    lines.append("## Core integrity (x1o-core-integrity.sh check)")
+    lines.append(f"rc={core['rc']}")
+    lines.append(core_out or "(empty)")
+    lines.append("")
+    lines.append("## Profile doctor (x1o-profile-doctor.sh --json)")
+    lines.append(f"rc={prof['rc']}")
+    lines.append(prof_out or "(empty)")
+    lines.append("")
+    lines.append("## Hang watchdog (x1o-hang-watchdog --status)")
+    lines.append(f"rc={wd_raw['rc']}")
+    lines.append(wd_txt or "(empty)")
+    lines.append("")
+    lines.append("## Failed units (systemctl --failed)")
+    lines.append(f"rc={failed['rc']}")
+    lines.extend(failed_lines or ["(none)"])
+    lines.append("")
+    lines.append("## Disk / RAM / load")
+    for d in disks:
+        lines.append(json.dumps(d, ensure_ascii=False))
+    lines.append(f"meminfo_mb: {json.dumps(meminfo, ensure_ascii=False)}")
+    lines.append(f"loadavg: {loadavg}")
+    lines.append("")
+
+    report = mask("\n".join(lines))
+    report_path.write_text(report, encoding="utf-8")
+    try:
+        os.chmod(report_path, 0o644)
+    except Exception:
+        pass
+
+    summary = {
+        "report": str(report_path),
+        "healthy": st["healthy"],
+        "dsh": st["dsh_state"],
+        "http_code": st["http_code"],
+        "http_latency_ms": st["http_latency_ms"],
+        "version": version,
+        "core_rc": core["rc"],
+        "profile_ok": prof_ok,
+        "profile_rc": prof["rc"],
+        "failed_units": len(failed_lines),
+        "load1": st["load1"],
+        "mem_available_mb": st["mem_available_mb"],
+        "hang_watchdog": st["hang_watchdog"],
+    }
+    log_action("diagnose", 0, f"report={report_path} healthy={st['healthy']} core_rc={core['rc']} profile_ok={prof_ok}", report=str(report_path))
+    if args.json:
+        print(json.dumps(mask_obj(summary), ensure_ascii=False, indent=1))
+    else:
+        print(f"report: {report_path}")
+        print(f"healthy: {st['healthy']}; dsh={st['dsh_state']}; http={st['http_code']} ({st['http_latency_ms']}ms); nginx={st['nginx_state']}")
+        print(f"version: {version}; core_rc={core['rc']}; profile_ok={prof_ok} (rc={prof['rc']}); failed_units={len(failed_lines)}")
+        print(f"load1={st['load1']:.2f}; mem_available_mb={st['mem_available_mb']:.0f}; hang_watchdog={st['hang_watchdog'].get('healthy')}")
+    return 0
+
+
+def cmd_logs(args):
+    n = 80 if args.n is None else int(args.n)
+    n = max(1, min(n, 2000))
+    lines, rc, err = journal_lines(n)
+    out = "\n".join(lines)
+    if err:
+        out = (out + "\n" if out else "") + f"[journalctl stderr] {err}"
+    print(mask(out))
+    log_action("logs", 0 if rc == 0 else rc, f"n={n} lines={len(lines)} masked=true")
+    return 0 if rc == 0 else 1
+
+
+def _print_restart(res):
+    rs = res.get("resources") or {}
+    print(f"restart: ok={res.get('ok')} code={res.get('code')} reason={res.get('reason')} elapsed={res.get('elapsed_s')}s")
+    if rs:
+        print(f"resources: load1={rs.get('load1')} mem_available_mb={rs.get('mem_available_mb')} ok={rs.get('ok')}")
+    if res.get("rate"):
+        print(f"rate: {res['rate']['used_last_hour']}/{res['rate']['limit']} in last hour, allowed={res['rate']['allowed']}")
+    if res.get("service"):
+        print(f"service: {res['service']['state']}")
+    if res.get("http"):
+        print(f"http: code={res['http']['code']} latency={res['http']['latency_ms']}ms ok={res['http']['ok']}")
+    print(f"summary: {res.get('summary')}")
+    if res.get("note"):
+        print(f"note: rc={res['note']['rc']} {res['note']['out']}")
+    if res.get("journal_tail"):
+        print("journal_tail:")
+        print(res["journal_tail"])
+
+
+def cmd_restart(args):
+    try:
+        with OpsLock(LOCK_PATH):
+            res = do_restart(reason=args.reason or "manual", dry_run=args.dry_run, lock_held=True)
+    except LockBusy as e:
+        res = {
+            "action": "restart", "ok": False, "code": 2, "dry_run": bool(args.dry_run),
+            "reason": mask(args.reason or "manual"), "summary": f"busy: {e}",
+            "resources": {}, "rate": None, "elapsed_s": 0.0,
+        }
+        log_action("restart", 2, res["summary"])
+    if args.json:
+        print(json.dumps(mask_obj(res), ensure_ascii=False, indent=1))
+    else:
+        _print_restart(res)
+    return int(res["code"])
+
+
+def cmd_guard(args):
+    try:
+        with OpsLock(LOCK_PATH):
+            res = do_guard(lock_held=True)
+    except LockBusy as e:
+        res = {"action": "guard", "ok": False, "code": 2, "changed": None, "summary": f"busy: {e}", "output": ""}
+        log_action("guard", 2, res["summary"])
+    if args.json:
+        print(json.dumps(mask_obj(res), ensure_ascii=False, indent=1))
+    else:
+        print(f"guard: ok={res['ok']} code={res['code']} changed={res.get('changed')}")
+        print(f"summary: {res['summary']}")
+        if res.get("output"):
+            print("output:")
+            print(res["output"])
+    return int(res["code"])
+
+
+def cmd_profile_fix(args):
+    try:
+        with OpsLock(LOCK_PATH):
+            res = do_profile_fix(lock_held=True)
+    except LockBusy as e:
+        res = {"action": "profile-fix", "ok": False, "code": 2, "summary": f"busy: {e}", "output": ""}
+        log_action("profile-fix", 2, res["summary"])
+    if args.json:
+        print(json.dumps(mask_obj(res), ensure_ascii=False, indent=1))
+    else:
+        print(f"profile-fix: ok={res['ok']} code={res['code']}")
+        print(f"summary: {res['summary']}")
+        if res.get("output"):
+            print("output:")
+            print(res["output"])
+    return int(res["code"])
+
+
+def _print_repair(res):
+    print(f"repair: ok={res['ok']} code={res['code']} dry_run={res['dry_run']} reason={res.get('reason')}")
+    print(f"summary: {res['summary']}")
+    for key in ("status_before", "status_after"):
+        if res.get(key):
+            print(f"{key}: {json.dumps(mask_obj(res[key]), ensure_ascii=False)}")
+    for a in res.get("actions", []):
+        act = a.get("action")
+        print(f"action {act}: ok={a.get('ok')} code={a.get('code')} skipped={a.get('skipped')} summary={a.get('summary')}")
+        if a.get("journal_tail"):
+            print("  journal_tail:")
+            for ln in str(a["journal_tail"]).splitlines():
+                print("    " + ln)
+        if a.get("output"):
+            print("  output:")
+            for ln in str(a["output"]).splitlines()[-20:]:
+                print("    " + ln)
+    if res.get("plan"):
+        print("plan:")
+        for p in res["plan"]:
+            print(f"  {p.get('action')}: code={p.get('code')} {p.get('summary')}")
+    if res.get("recommendations"):
+        print("recommendations:")
+        for r in res["recommendations"]:
+            print(f"  - {r}")
+
+
+def cmd_repair(args):
+    try:
+        if args.dry_run:
+            res = do_repair(args)
+        else:
+            with OpsLock(LOCK_PATH):
+                res = do_repair(args)
+    except LockBusy as e:
+        res = {
+            "action": "repair", "ok": False, "code": 2, "dry_run": bool(args.dry_run),
+            "reason": mask(args.reason or "manual"), "summary": f"busy: {e}",
+            "actions": [], "recommendations": [], "status_before": None, "status_after": None,
+        }
+        log_action("repair", 2, res["summary"])
+    if args.json:
+        print(json.dumps(mask_obj(res), ensure_ascii=False, indent=1))
+    else:
+        _print_repair(res)
+    return int(res["code"])
+
+
+# --------------------------------------------------------------------------- main
+
+
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="x1o-dsh-ops",
+        description="Allowlist-хелпер диагностики и безопасного ремонта DSH (x1o.ru).",
+    )
+    p.add_argument("--version", action="version", version=f"x1o-dsh-ops {VERSION}")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    s = sub.add_parser("status", help="краткий статус DSH (read-only)")
+    s.add_argument("--json", action="store_true", help="вывод в JSON")
+    s.set_defaults(func=cmd_status)
+
+    d = sub.add_parser("diagnose", help="расширенный read-only отчёт")
+    d.add_argument("--json", action="store_true", help="напечатать сводку в JSON")
+    d.set_defaults(func=cmd_diagnose)
+
+    l = sub.add_parser("logs", help="journalctl -u dsh с маскировкой секретов")
+    l.add_argument("n", nargs="?", type=int, default=80, help="число строк (по умолчанию 80)")
+    l.set_defaults(func=cmd_logs)
+
+    r = sub.add_parser("restart", help="безопасный перезапуск DSH")
+    r.add_argument("--reason", default="manual", help="причина перезапуска (для лога)")
+    r.add_argument("--dry-run", action="store_true", help="только проверить лимиты/ресурсы")
+    r.add_argument("--json", action="store_true", help="вывод в JSON")
+    r.set_defaults(func=cmd_restart)
+
+    g = sub.add_parser("guard", help="запустить x1o-plugin-guard.sh")
+    g.add_argument("--json", action="store_true", help="вывод в JSON")
+    g.set_defaults(func=cmd_guard)
+
+    f = sub.add_parser("profile-fix", help="запустить x1o-profile-doctor.sh --fix")
+    f.add_argument("--json", action="store_true", help="вывод в JSON")
+    f.set_defaults(func=cmd_profile_fix)
+
+    rp = sub.add_parser("repair", help="безопасная последовательность ремонта")
+    rp.add_argument("--reason", default="manual", help="причина (для лога)")
+    rp.add_argument("--dry-run", action="store_true", help="только план, без действий")
+    rp.add_argument("--json", action="store_true", help="вывод в JSON")
+    rp.set_defaults(func=cmd_repair)
+    return p
+
+
+def main(argv=None):
+    p = build_parser()
+    args = p.parse_args(argv)
+    try:
+        return int(args.func(args) or 0)
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+    except Exception as e:  # noqa: BLE001
+        msg = mask(f"{type(e).__name__}: {e}")
+        print(f"x1o-dsh-ops error: {msg}", file=sys.stderr)
+        log_action(getattr(args, "command", "unknown"), 1, f"unhandled error: {msg}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,1010 @@
+#!/usr/bin/env python3
+"""x1o-dsh-watch — сторож доступности DSH + автономный безопасный ремонт через Pi (x1o.ru).
+
+Запуск по таймеру каждые 2 минуты (x1o-dsh-watch.timer), root. Только stdlib Python 3.
+
+Проба: `systemctl is-active dsh` + HTTP 127.0.0.1:3080 (ожидаем 401 или 200; timeout 5 с).
+healthy = active AND HTTP 401/200.
+
+Логика (консервативно):
+  * healthy -> сброс consecutive_failures; если был инцидент — запись восстановления в лог
+    и одно сообщение в Telegram (chat 418179821), без повторов при равном состоянии.
+  * service не active -> немедленная попытка `x1o-dsh-ops restart` (rate limit: 1/10 мин,
+    3/час; внутри ops ещё 3/час и проверка load1<8, RAM>600 МБ); если не поднялся — Pi-агент.
+  * active, но HTTP не 401/200 -> ждём 2 подряд неудачные пробы (~4 мин), затем restart;
+    если не помогло — Pi-агент.
+  * Pi-агент: timeout 300 /usr/local/bin/pi-agent-run /usr/bin/pi -p "<prompt>" --provider
+    deepseek --model deepseek-flash --thinking high --no-session (cwd /root). Таймаут -> kill
+    группы процессов. Лог: /var/log/pi-agent/dsh-watch-pi-<ts>.log (маскируется).
+  * Rate limit ремонтов: не чаще 1 цикла в 10 минут, не более 3 циклов в час; иначе лог/алерт.
+  * Telegram: только на переход состояния (alarm / escalated / blocked / recovery);
+    state.last_alert_kind не даёт дублировать; токен из /run/x1o/secrets.env не печатается.
+  * Никаких перезагрузок VPS; x1o-hang-watchdog не изменяется (его состояние читают
+    x1o-dsh-ops status/diagnose).
+
+Файлы:
+  состояние: /var/lib/x1o-dsh-watch/state.json
+  лог:       /var/log/pi-agent/dsh-watch.log (ротация >2 МБ -> .1)
+  блокировка: /var/lock/x1o-dsh-watch.lock
+
+Ручной режим: x1o-dsh-watch --dry-run (только проба и план, без restart/Pi/Telegram/записи состояния).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fcntl
+import http.client
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+VERSION = "1.0"
+STD_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+def _env(name, default):
+    return os.environ.get(name, default)
+
+
+def _env_int(name, default):
+    try:
+        return int(os.environ.get(name, str(default)))
+    except Exception:
+        return int(default)
+
+
+def _env_float(name, default):
+    try:
+        return float(os.environ.get(name, str(default)))
+    except Exception:
+        return float(default)
+
+
+def ensure_path():
+    cur = os.environ.get("PATH", "")
+    parts = [p for p in cur.split(":") if p]
+    for p in STD_PATH.split(":"):
+        if p not in parts:
+            parts.append(p)
+    os.environ["PATH"] = ":".join(parts)
+
+
+ensure_path()
+
+UNIT = _env("X1O_DSH_WATCH_UNIT", "dsh")
+PROBE_URL = _env("X1O_DSH_WATCH_PROBE_URL", "http://127.0.0.1:3080/")
+PROBE_TIMEOUT = _env_float("X1O_DSH_WATCH_PROBE_TIMEOUT", 5.0)
+STATE_DIR = Path(_env("X1O_DSH_WATCH_STATE_DIR", "/var/lib/x1o-dsh-watch"))
+STATE_FILE = STATE_DIR / "state.json"
+WATCH_LOG = Path(_env("X1O_DSH_WATCH_LOG", "/var/log/pi-agent/dsh-watch.log"))
+LOCK_PATH = Path(_env("X1O_DSH_WATCH_LOCK", "/var/lock/x1o-dsh-watch.lock"))
+SECRETS = Path(_env("X1O_DSH_WATCH_SECRETS", "/run/x1o/secrets.env"))
+CHAT_ID = _env("X1O_DSH_WATCH_CHAT_ID", "418179821")
+TG_ENABLED = _env("X1O_DSH_WATCH_TG", "1").strip().lower() not in ("0", "false", "off", "no")
+TG_API_BASE = _env("X1O_DSH_WATCH_TG_API", "https://api.telegram.org").rstrip("/")
+LOG_MAX_BYTES = _env_int("X1O_DSH_WATCH_LOG_MAX_BYTES", 2 * 1024 * 1024)
+
+OPS_BIN = _env("X1O_DSH_WATCH_OPS_BIN", "/usr/local/sbin/x1o-dsh-ops")
+PI_RUN = _env("X1O_DSH_WATCH_PI_RUN", "/usr/local/bin/pi-agent-run")
+PI_BIN = _env("X1O_DSH_WATCH_PI_BIN", "/usr/bin/pi")
+PI_PROVIDER = _env("X1O_DSH_WATCH_PI_PROVIDER", "deepseek")
+PI_MODEL = _env("X1O_DSH_WATCH_PI_MODEL", "deepseek-flash")
+PI_THINKING = _env("X1O_DSH_WATCH_PI_THINKING", "high")
+PI_TIMEOUT = _env_float("X1O_DSH_WATCH_PI_TIMEOUT", 300.0)
+PI_LOG_DIR = Path(_env("X1O_DSH_WATCH_PI_LOG_DIR", "/var/log/pi-agent"))
+PI_SESSION_ID = _env("X1O_DSH_WATCH_PI_SESSION_ID", "").strip()
+PI_CWD = _env("X1O_DSH_WATCH_PI_CWD", "/root")
+PI_SETTLE_SEC = _env_float("X1O_DSH_WATCH_PI_SETTLE_SEC", 2.0)
+
+REPAIR_COOLDOWN_SEC = _env_int("X1O_DSH_WATCH_REPAIR_COOLDOWN_SEC", 600)
+REPAIR_MAX_PER_HOUR = _env_int("X1O_DSH_WATCH_REPAIR_MAX_PER_HOUR", 3)
+OPS_RESTART_TIMEOUT = _env_float("X1O_DSH_WATCH_OPS_RESTART_TIMEOUT", 120.0)
+
+
+# --------------------------------------------------------------------------- utils
+
+
+def now_iso():
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def short_now():
+    return dt.datetime.now().strftime("%d.%m %H:%M")
+
+
+def now_ts():
+    return dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+def _to_text(v):
+    if v is None:
+        return ""
+    if isinstance(v, bytes):
+        return v.decode("utf-8", "replace")
+    return str(v)
+
+
+def resolve_bin(name):
+    if "/" in name:
+        return name
+    found = shutil.which(name)
+    if found:
+        return found
+    for d in ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"):
+        p = os.path.join(d, name)
+        if os.access(p, os.X_OK):
+            return p
+    return name
+
+
+def run_cmd(cmd, timeout=10, cwd=None):
+    if not isinstance(cmd, (list, tuple)):
+        cmd = [str(cmd)]
+    cmd = [str(x) for x in cmd]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+        return {"cmd": cmd, "rc": p.returncode, "out": p.stdout or "", "err": p.stderr or ""}
+    except FileNotFoundError:
+        return {"cmd": cmd, "rc": 127, "out": "", "err": f"command not found: {cmd[0]}"}
+    except subprocess.TimeoutExpired as e:
+        out = _to_text(e.stdout)
+        err = _to_text(e.stderr)
+        return {"cmd": cmd, "rc": 124, "out": out, "err": (err + f"\nTIMEOUT after {timeout}s").strip()}
+    except Exception as e:  # noqa: BLE001
+        return {"cmd": cmd, "rc": 1, "out": "", "err": f"{type(e).__name__}: {e}"}
+
+
+# --------------------------------------------------------------------------- masking
+
+
+def _load_secret_values():
+    vals = set()
+    try:
+        raw = SECRETS.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if not key or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", key):
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if len(value) >= 6:
+            vals.add(value)
+    return sorted(vals, key=len, reverse=True)
+
+
+_COOKIE_RE = re.compile(r'(?im)((?:^|[\s"\'])(?:set-)?cookie["\']?\s*[:=]\s*)[^\r\n]+')
+_AUTH_RE = re.compile(r'(?im)(authorization["\']?\s*[:=]\s*)(?:(?:bearer|basic|token)\s+)?[^\r\n]+')
+_BEARER_RE = re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}")
+_KV_RE = re.compile(
+    r'(?i)("?\'?[A-Za-z0-9_-]*(?:token|password|passwd|pwd|secret|api[_-]?key|apikey|'
+    r"session[_-]?id|auth[_-]?key|access[_-]?key|private[_-]?key)[A-Za-z0-9_-]*\'?\"?\s*[:=]\s*)"
+    r'("[^"\r\n]*"|\'[^\'\r\n]*\'|[^\s"\'`,;}\]]+)'
+)
+
+
+def mask(text):
+    if text is None:
+        return ""
+    s = str(text)
+    for val in _load_secret_values():
+        if val and val in s:
+            s = s.replace(val, "***")
+    s = _COOKIE_RE.sub(r"\1***", s)
+    s = _AUTH_RE.sub(r"\1***", s)
+    s = _BEARER_RE.sub(r"\1***", s)
+    s = re.sub(r"\b\d{6,}:[A-Za-z0-9_-]{20,}\b", "***", s)
+    s = re.sub(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{10,}\b", "***", s)
+    s = re.sub(r"\bgithub_pat_[A-Za-z0-9_]{10,}\b", "***", s)
+    s = re.sub(r"\bsk-[A-Za-z0-9_-]{8,}\b", "***", s)
+    s = re.sub(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}\b", "***", s)
+    s = _KV_RE.sub(lambda m: f"{m.group(1)}***", s)
+    return s
+
+
+# --------------------------------------------------------------------------- logging / state
+
+
+def log(level, msg):
+    line = f"{now_iso()} [{level}] {mask(str(msg))}"
+    try:
+        WATCH_LOG.parent.mkdir(parents=True, exist_ok=True)
+        if WATCH_LOG.exists() and WATCH_LOG.stat().st_size > LOG_MAX_BYTES:
+            os.replace(WATCH_LOG, Path(str(WATCH_LOG) + ".1"))
+        with open(WATCH_LOG, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except Exception:
+        pass
+    try:
+        print(line, flush=True)
+    except Exception:
+        pass
+
+
+def _default_state():
+    return {
+        "version": 1,
+        "consecutive_failures": 0,
+        "last_probe": None,
+        "last_probe_ok": None,
+        "last_ok_at": None,
+        "last_failure_at": None,
+        "last_repair": None,
+        "repair_attempts": [],
+        "incident_active": False,
+        "incident_started_at": None,
+        "last_alert_kind": None,
+        "last_alert_at": None,
+        "last_alert_sent": None,
+        "last_recovery_at": None,
+        "last_pi": None,
+    }
+
+
+def load_state(quiet=False):
+    st = _default_state()
+    try:
+        raw = STATE_FILE.read_text(encoding="utf-8")
+        d = json.loads(raw)
+        if isinstance(d, dict):
+            st.update(d)
+    except FileNotFoundError:
+        pass
+    except Exception:
+        # повреждённое состояние — не падаем, начинаем с безопасных значений
+        if not quiet:
+            try:
+                log("WARN", f"state.json повреждён/нечитаем ({STATE_FILE}); начинаю с defaults")
+            except Exception:
+                pass
+    if not isinstance(st.get("repair_attempts"), list):
+        st["repair_attempts"] = []
+    return st
+
+
+def save_state(st):
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = STATE_DIR / f".state.json.tmp.{os.getpid()}"
+        tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, STATE_FILE)
+    except Exception as e:  # noqa: BLE001
+        try:
+            log("ERROR", f"cannot save state: {type(e).__name__}: {e}")
+        except Exception:
+            pass
+
+
+# --------------------------------------------------------------------------- probes
+
+
+def read_load1():
+    try:
+        return float(Path("/proc/loadavg").read_text().split()[0])
+    except Exception:
+        return 0.0
+
+
+def read_mem_available_mb():
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return float(line.split()[1]) / 1024.0
+    except Exception:
+        pass
+    return 0.0
+
+
+def service_state(unit=None):
+    unit = unit or UNIT
+    r = run_cmd([resolve_bin("systemctl"), "is-active", unit], timeout=5)
+    lines = [ln.strip() for ln in r["out"].splitlines() if ln.strip()]
+    state = lines[0] if lines else "unknown"
+    return {
+        "unit": unit,
+        "state": state,
+        "active": state == "active",
+        "rc": r["rc"],
+        "error": mask(r["err"].strip())[:300],
+    }
+
+
+def http_probe(url=None, timeout=None):
+    url = url or PROBE_URL
+    timeout = PROBE_TIMEOUT if timeout is None else timeout
+    t0 = time.monotonic()
+    code = 0
+    err = ""
+    try:
+        u = urllib.parse.urlparse(url)
+        cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+        port = u.port or (443 if u.scheme == "https" else 80)
+        conn = cls(u.hostname, port, timeout=timeout)
+        path = u.path or "/"
+        if u.query:
+            path += "?" + u.query
+        conn.request("GET", path, headers={"User-Agent": "x1o-dsh-watch/1.0", "Connection": "close"})
+        resp = conn.getresponse()
+        code = int(resp.status)
+        try:
+            resp.read(256)
+        except Exception:
+            pass
+        conn.close()
+    except Exception as e:  # noqa: BLE001
+        code = 0
+        err = f"{type(e).__name__}: {e}"
+    latency_ms = int(round((time.monotonic() - t0) * 1000))
+    return {"code": code, "latency_ms": latency_ms, "ok": code in (200, 401), "error": mask(err), "url": url}
+
+
+def probe():
+    svc = service_state(UNIT)
+    http = http_probe(PROBE_URL, PROBE_TIMEOUT)
+    return {
+        "ts": now_iso(),
+        "unit": UNIT,
+        "probe_url": PROBE_URL,
+        "active": svc["active"],
+        "active_state": svc["state"],
+        "service_rc": svc["rc"],
+        "http_code": http["code"],
+        "http_latency_ms": http["latency_ms"],
+        "http_ok": http["ok"],
+        "http_error": http["error"],
+        "http": http,
+        "healthy": bool(svc["active"] and http["ok"]),
+        "load1": round(read_load1(), 2),
+        "mem_available_mb": round(read_mem_available_mb(), 1),
+    }
+
+
+# --------------------------------------------------------------------------- rate limit & decision
+
+
+def _attempt_ts(a):
+    t = a.get("ts") if isinstance(a, dict) else a
+    if isinstance(t, (int, float)):
+        return float(t)
+    if isinstance(t, str):
+        try:
+            return dt.datetime.fromisoformat(t).timestamp()
+        except Exception:
+            return 0.0
+    return 0.0
+
+
+def repair_rate(attempts, now=None):
+    now = time.time() if now is None else now
+    recent = sorted([a for a in attempts if now - _attempt_ts(a) < 3600], key=_attempt_ts)
+    last_ts = max([_attempt_ts(a) for a in attempts], default=0.0)
+    cooldown_left = max(0, int(last_ts + REPAIR_COOLDOWN_SEC - now)) if last_ts else 0
+    allowed = True
+    reason = "ok"
+    if cooldown_left > 0:
+        allowed = False
+        reason = f"cooldown: last repair {int(now - last_ts)}s ago, need {REPAIR_COOLDOWN_SEC}s (retry_after {cooldown_left}s)"
+    elif len(recent) >= REPAIR_MAX_PER_HOUR:
+        allowed = False
+        oldest = _attempt_ts(recent[-REPAIR_MAX_PER_HOUR]) if len(recent) >= REPAIR_MAX_PER_HOUR else _attempt_ts(recent[0])
+        retry = max(0, int(oldest + 3600 - now))
+        reason = f"hourly limit: {len(recent)}/{REPAIR_MAX_PER_HOUR} repair cycles in last hour (retry_after {retry}s)"
+    return {
+        "allowed": allowed,
+        "reason": reason,
+        "cooldown_sec": REPAIR_COOLDOWN_SEC,
+        "max_per_hour": REPAIR_MAX_PER_HOUR,
+        "used_last_hour": len(recent),
+        "retry_after_s": cooldown_left if cooldown_left > 0 else (max(0, int(_attempt_ts(recent[-REPAIR_MAX_PER_HOUR]) + 3600 - now)) if len(recent) >= REPAIR_MAX_PER_HOUR else 0),
+    }
+
+
+def decide(state, p, now=None):
+    """Решение по одной пробе. Используется и в --dry-run, и в реальном прогоне."""
+    now = time.time() if now is None else now
+    attempts = state.get("repair_attempts") or []
+    rate = repair_rate(attempts, now)
+    incident_before = bool(state.get("incident_active"))
+    d = {
+        "healthy": p["healthy"],
+        "projected_consecutive_failures": 0 if p["healthy"] else int(state.get("consecutive_failures") or 0) + 1,
+        "incident_before": incident_before,
+        "alarm_needed": (not p["healthy"]) and (not incident_before),
+        "rate": rate,
+        "actions": [],
+        "detail": "",
+    }
+    if p["healthy"]:
+        d["actions"] = ["recover"] if incident_before else ["none"]
+        d["detail"] = "healthy" if not incident_before else "healthy; recovery after incident"
+        return d
+    if not p["active"]:
+        d["reason"] = "service_not_active"
+        d["restart_eligible"] = True
+    else:
+        d["reason"] = "active_http_down"
+        d["restart_eligible"] = d["projected_consecutive_failures"] >= 2
+    if not d["restart_eligible"]:
+        d["actions"] = ["wait"]
+        d["detail"] = (
+            f"active, but HTTP {p['http_code']} (not 401/200); waiting for 2 consecutive failed probes "
+            f"(projected={d['projected_consecutive_failures']})"
+        )
+        return d
+    if not rate["allowed"]:
+        d["actions"] = ["none_rate_limited"]
+        d["detail"] = "repair rate limited: " + rate["reason"]
+        return d
+    d["actions"] = ["restart"]
+    d["detail"] = "x1o-dsh-ops restart; if still unhealthy -> Pi agent"
+    return d
+
+
+# --------------------------------------------------------------------------- telegram
+
+
+def _load_token():
+    try:
+        for line in SECRETS.read_text(encoding="utf-8", errors="ignore").splitlines():
+            s = line.strip()
+            if s.startswith("TELEGRAM_BOT_TOKEN="):
+                tok = s.split("=", 1)[1].strip()
+                if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in ("'", '"'):
+                    tok = tok[1:-1]
+                return tok
+    except Exception:
+        pass
+    return ""
+
+
+def tg_send(text):
+    """Одно сообщение владельцу (chat_id 418179821). Никогда не логирует токен."""
+    if not TG_ENABLED:
+        log("INFO", "telegram: disabled by X1O_DSH_WATCH_TG")
+        return False
+    text = mask(str(text)).strip()
+    if not text:
+        return False
+    # ≤8 строк и разумный размер
+    lines = text.splitlines()
+    if len(lines) > 8:
+        text = "\n".join(lines[:8])
+    text = text[:3500]
+    tok = _load_token()
+    if not tok:
+        log("WARN", "telegram: TELEGRAM_BOT_TOKEN not found in secrets.env; message skipped")
+        return False
+    payload = json.dumps(
+        {"chat_id": CHAT_ID, "text": text, "disable_web_page_preview": True}
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        f"{TG_API_BASE}/bot{tok}/sendMessage",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            ok = bool(json.loads(resp.read().decode("utf-8", "replace")).get("ok", False))
+        log("INFO", f"telegram: sent={ok} chat={CHAT_ID} lines={len(text.splitlines())}")
+        return ok
+    except Exception as e:  # noqa: BLE001
+        err = str(e).replace(tok, "***")
+        err = mask(f"{type(e).__name__}: {err}")
+        log("WARN", f"telegram: send error: {err[:240]}")
+        return False
+
+
+# --------------------------------------------------------------------------- message text
+
+
+def _probe_short(p):
+    svc = p["active_state"]
+    code = p["http_code"]
+    lat = p["http_latency_ms"]
+    if code:
+        http = f"HTTP {code} ({lat} мс)"
+    else:
+        http = "HTTP нет ответа"
+    if p.get("http_error"):
+        http += f" [{p['http_error'][:80]}]"
+    return svc, http
+
+
+def _plan_text(d):
+    acts = d.get("actions") or []
+    if "restart" in acts:
+        return "перезапуск DSH (x1o-dsh-ops restart), при неудаче — Pi-агент"
+    if "wait" in acts:
+        return "наблюдаю (ждём 2-ю подряд неудачную пробу)"
+    if "none_rate_limited" in acts:
+        return "лимит ремонтов исчерпан — только лог/алерт"
+    return "без действий"
+
+
+def _alarm_text(p, state, d):
+    svc, http = _probe_short(p)
+    lines = [
+        "⚠️ DSH: инцидент",
+        f"Время: {short_now()} MSK",
+        f"Служба: {svc}; {http}",
+        f"Неудач подряд: {state.get('consecutive_failures')}",
+        f"Хост: load1 {p['load1']:.2f}, MemAvailable {p['mem_available_mb']:.0f} МБ",
+        f"План: {_plan_text(d)}",
+    ]
+    return "\n".join(lines[:8])
+
+
+def _escalation_text(p, state, restart_result):
+    svc, http = _probe_short(p)
+    rcode = restart_result.get("code")
+    rsum = mask(restart_result.get("summary") or "")[:160]
+    lines = [
+        "⚠️ DSH: перезапуск не помог — подключаю Pi-агента",
+        f"Время: {short_now()} MSK",
+        f"Сейчас: служба {svc}; {http}",
+        f"Перезапуск: код {rcode}; {rsum}",
+        f"Неудач подряд: {state.get('consecutive_failures')}",
+        f"Хост: load1 {p['load1']:.2f}, MemAvailable {p['mem_available_mb']:.0f} МБ",
+    ]
+    return "\n".join(lines[:8])
+
+
+def _blocked_text(p, state, restart_result):
+    svc, http = _probe_short(p)
+    rcode = restart_result.get("code")
+    rsum = mask(restart_result.get("summary") or "")[:160]
+    lines = [
+        "⚠️ DSH: автоматический ремонт ограничен",
+        f"Время: {short_now()} MSK",
+        f"Служба: {svc}; {http}",
+        f"Перезапуск: код {rcode}; {rsum}",
+        f"Неудач подряд: {state.get('consecutive_failures')}",
+        "Требуется внимание владельца; лог /var/log/pi-agent/dsh-watch.log",
+    ]
+    return "\n".join(lines[:8])
+
+
+def _recovery_text(p, state, attempt=None):
+    svc, http = _probe_short(p)
+    actions = ""
+    if attempt:
+        actions = "+".join(a.get("action", "?") for a in attempt.get("actions", []))
+        if attempt.get("kind") == "restart+pi":
+            actions = "restart + Pi-агент"
+        elif attempt.get("kind") == "restart":
+            actions = "перезапуск DSH"
+    if not actions:
+        actions = "без ремонта (самовосстановление)"
+    lines = [
+        "✅ DSH восстановлен",
+        f"Время: {short_now()} MSK",
+        f"Сейчас: служба {svc}; {http}",
+        f"Было: инцидент с {state.get('incident_started_at') or '?'}; неудач подряд: {state.get('consecutive_failures')}",
+        f"Действие: {actions}",
+    ]
+    return "\n".join(lines[:8])
+
+
+# --------------------------------------------------------------------------- ops / pi
+
+
+def run_ops_restart(reason):
+    cmd = [OPS_BIN, "restart", "--json", "--reason", reason]
+    r = run_cmd(cmd, timeout=OPS_RESTART_TIMEOUT, cwd="/root")
+    out = (r["out"] or "").strip()
+    res = None
+    try:
+        res = json.loads(out)
+    except Exception:
+        res = None
+    if not isinstance(res, dict):
+        res = {
+            "action": "restart",
+            "ok": False,
+            "code": r["rc"] if r["rc"] != 0 else 1,
+            "summary": mask((r["err"] or out or "bad json from x1o-dsh-ops")[:300]),
+            "raw_rc": r["rc"],
+        }
+    res = {"ok": bool(res.get("ok")), "code": int(res.get("code", 1)), "summary": mask(str(res.get("summary", "")))[:500], "raw": res}
+    return res
+
+
+def _pi_prompt(p, state, restart_result):
+    svc, http = _probe_short(p)
+    rcode = restart_result.get("code")
+    rsum = mask(restart_result.get("summary") or "")[:200]
+    facts = (
+        f"systemctl is-active {UNIT}={p['active_state']}; {http}; "
+        f"consecutive_failures={state.get('consecutive_failures')}; "
+        f"load1={p['load1']:.2f}; MemAvailable={p['mem_available_mb']:.0f} МБ; "
+        f"время={p['ts']}; попытка перезапуска: код {rcode} ({rsum})"
+    )
+    return (
+        "DSH недоступен/завис: " + facts + ". "
+        "Ты — дежурный инженер. Прочитай /root/.pi/agent/skills/x1o-dsh-repair/SKILL.md "
+        "и /etc/x1o/runbook.md (разделы 12v/12upd), выполни диагностику через "
+        "/usr/local/sbin/x1o-dsh-ops diagnose/status, затем безопасный ремонт по skill "
+        "(только x1o-dsh-ops restart/guard/profile-fix/repair; не трогай ядро, не делай "
+        "npm -g, не reinstall). Верни краткий отчёт: что проверено, что сделано, что осталось владельцу."
+    )
+
+
+def run_pi(p, state, restart_result):
+    prompt = _pi_prompt(p, state, restart_result)
+    if PI_SESSION_ID:
+        session_args = ["--session-id", PI_SESSION_ID]
+    else:
+        session_args = ["--no-session"]
+    cmd = [
+        PI_RUN, PI_BIN, "-p", prompt,
+        "--provider", PI_PROVIDER,
+        "--model", PI_MODEL,
+        "--thinking", PI_THINKING,
+    ] + session_args
+    env = os.environ.copy()
+    env.setdefault("HOME", "/root")
+    env.setdefault("PI_CODING_AGENT_DIR", "/root/.pi/agent")
+    env.setdefault("NO_COLOR", "1")
+    t0 = time.monotonic()
+    output = ""
+    timed_out = False
+    rc = 1
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=PI_CWD,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+        )
+        try:
+            output, _ = proc.communicate(timeout=PI_TIMEOUT)
+            rc = proc.returncode
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except Exception:
+                pass
+            try:
+                output, _ = proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except Exception:
+                    pass
+                try:
+                    output, _ = proc.communicate(timeout=10)
+                except Exception:
+                    output = ""
+            rc = 124
+    except FileNotFoundError:
+        output = f"pi-agent-run not found: {PI_RUN}"
+        rc = 127
+    except Exception as e:  # noqa: BLE001
+        output = f"{type(e).__name__}: {e}"
+        rc = 1
+    duration = round(time.monotonic() - t0, 1)
+    output = output or ""
+    masked_output = mask(output)
+    try:
+        PI_LOG_DIR.mkdir(parents=True, exist_ok=True)
+        pi_log = PI_LOG_DIR / f"dsh-watch-pi-{now_ts()}.log"
+        header = [
+            f"# x1o-dsh-watch Pi repair run — {now_iso()}",
+            f"# unit: {UNIT}; probe: {PROBE_URL}; facts: active={p['active_state']} http={p['http_code']} ({p['http_latency_ms']}ms) failures={state.get('consecutive_failures')} load1={p['load1']} mem={p['mem_available_mb']}MB",
+            f"# command: {mask(' '.join(cmd[:1] + cmd[1:2] + ['<prompt>'] + cmd[3:]))}",
+            f"# prompt: {mask(prompt)}",
+            f"# exit_code={rc}; timed_out={timed_out}; duration_s={duration}",
+            "## output",
+        ]
+        pi_log.write_text("\n".join(header) + "\n" + masked_output + ("\n" if not masked_output.endswith("\n") else ""), encoding="utf-8")
+        try:
+            os.chmod(pi_log, 0o600)
+        except Exception:
+            pass
+        pi_log_s = str(pi_log)
+    except Exception as e:  # noqa: BLE001
+        pi_log_s = f"(log write failed: {type(e).__name__}: {e})"
+    tail = [ln.strip() for ln in masked_output.splitlines() if ln.strip()]
+    summary = " | ".join(tail[-3:])[:600] if tail else "(no output)"
+    return {
+        "ok": (rc == 0 and not timed_out),
+        "exit": rc,
+        "timed_out": timed_out,
+        "duration_s": duration,
+        "log": pi_log_s,
+        "summary": summary,
+    }
+
+
+# --------------------------------------------------------------------------- main flow
+
+
+def prune_attempts(attempts, now):
+    keep = [a for a in attempts if now - _attempt_ts(a) <= 86400]
+    return keep[-30:]
+
+
+def run_dry(args):
+    state = load_state(quiet=True)
+    p = probe()
+    d = decide(state, p)
+    out = {
+        "dry_run": True,
+        "ts": now_iso(),
+        "unit": UNIT,
+        "probe_url": PROBE_URL,
+        "probe": p,
+        "state": {
+            "consecutive_failures": state.get("consecutive_failures"),
+            "incident_active": state.get("incident_active"),
+            "incident_started_at": state.get("incident_started_at"),
+            "last_probe": state.get("last_probe"),
+            "last_probe_ok": state.get("last_probe_ok"),
+            "last_repair": state.get("last_repair"),
+            "repair_attempts": state.get("repair_attempts"),
+            "last_alert_kind": state.get("last_alert_kind"),
+            "last_alert_at": state.get("last_alert_at"),
+        },
+        "decision": d,
+        "would_alarm": bool(d.get("alarm_needed")),
+        "would_escalate": bool((not p["healthy"]) and d["actions"] == ["restart"]),
+        "would_recover": bool(p["healthy"] and state.get("incident_active")),
+        "writes": False,
+        "telegram": "disabled in dry-run",
+    }
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    return 0
+
+
+def run_real(args):
+    # single instance
+    LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    lock_fh = open(LOCK_PATH, "a+")
+    try:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, OSError):
+        lock_fh.close()
+        log("WARN", "another x1o-dsh-watch run is active; skip this tick")
+        return 0
+    try:
+        return _run_real_locked()
+    finally:
+        try:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+        except Exception:
+            pass
+        lock_fh.close()
+
+
+def _run_real_locked():
+    state = load_state()
+    p = probe()
+    d = decide(state, p)
+    now = time.time()
+    state["last_probe"] = p["ts"]
+    state["last_probe_ok"] = p["healthy"]
+
+    if p["healthy"]:
+        state["last_ok_at"] = p["ts"]
+        log(
+            "INFO",
+            f"healthy: service={p['active_state']} http={p['http_code']} ({p['http_latency_ms']}ms) "
+            f"load1={p['load1']:.2f} mem={p['mem_available_mb']:.0f}MB",
+        )
+        if state.get("incident_active"):
+            text = _recovery_text(p, state, None)
+            sent = tg_send(text)
+            state["incident_active"] = False
+            state["last_alert_kind"] = "recovery"
+            state["last_alert_at"] = now_iso()
+            state["last_alert_sent"] = bool(sent)
+            state["last_recovery_at"] = now_iso()
+            state["consecutive_failures"] = 0
+            save_state(state)
+            log("INFO", f"recovered after incident (tg={'sent' if sent else 'not_sent'}); state reset")
+        else:
+            state["consecutive_failures"] = 0
+            save_state(state)
+        return 0
+
+    # ----- failure path
+    state["consecutive_failures"] = d["projected_consecutive_failures"]
+    state["last_failure_at"] = p["ts"]
+    log(
+        "WARN",
+        f"probe failed: service={p['active_state']} http={p['http_code']} ({p['http_latency_ms']}ms) "
+        f"failures={state['consecutive_failures']} load1={p['load1']:.2f} mem={p['mem_available_mb']:.0f}MB "
+        f"decision={d['actions']} ({d['detail']})",
+    )
+
+    newly_incident = not state.get("incident_active")
+    if newly_incident:
+        state["incident_active"] = True
+        state["incident_started_at"] = p["ts"]
+        text = _alarm_text(p, state, d)
+        sent = tg_send(text)
+        state["last_alert_kind"] = "alarm"
+        state["last_alert_at"] = now_iso()
+        state["last_alert_sent"] = bool(sent)
+        log("INFO", f"incident alarm (tg={'sent' if sent else 'not_sent'}): {_plan_text(d)}")
+    save_state(state)
+
+    acts = d["actions"]
+    if acts == ["wait"]:
+        log("INFO", "wait: active but HTTP down; repair after 2 consecutive failed probes")
+        return 0
+    if acts == ["none_rate_limited"]:
+        log("WARN", f"repair skipped: {d['detail']}")
+        return 0
+
+    # ----- repair cycle: restart, then Pi if needed
+    cycle_ts = now
+    actions_done = []
+    pi_result = None
+
+    r = run_ops_restart(reason=f"watch: {d['reason']}; failures={state['consecutive_failures']}")
+    actions_done.append(
+        {
+            "action": "restart",
+            "ok": bool(r["ok"]),
+            "code": r["code"],
+            "summary": r["summary"],
+        }
+    )
+    log("INFO", f"restart result: ok={r['ok']} code={r['code']} summary={r['summary']}")
+    p2 = probe()
+    ok = p2["healthy"]
+
+    if not ok:
+        # Pi escalation is not allowed if restart was refused by lock/rate/resource guard:
+        # do not bypass restart limits, do not add load under resource pressure.
+        blocked = r["code"] in (2, 3, 4)
+        if blocked and state.get("last_alert_kind") in ("alarm", "recovery", None):
+            text = _blocked_text(p2, state, r)
+            sent = tg_send(text)
+            state["last_alert_kind"] = "blocked"
+            state["last_alert_at"] = now_iso()
+            state["last_alert_sent"] = bool(sent)
+            log("WARN", f"Pi agent not started (restart code {r['code']}); blocked alert tg={'sent' if sent else 'not_sent'}")
+            save_state(state)
+        elif blocked:
+            log("WARN", f"Pi agent not started (restart code {r['code']}); alert already sent in this incident")
+        if not blocked:
+            if state.get("last_alert_kind") != "escalated":
+                text = _escalation_text(p2, state, r)
+                sent = tg_send(text)
+                state["last_alert_kind"] = "escalated"
+                state["last_alert_at"] = now_iso()
+                state["last_alert_sent"] = bool(sent)
+                log("INFO", f"escalation alert (tg={'sent' if sent else 'not_sent'})")
+                save_state(state)
+            log("INFO", "starting Pi agent for diagnostics/repair")
+            pi_result = run_pi(p2, state, r)
+            actions_done.append(
+                {
+                    "action": "pi",
+                    "ok": bool(pi_result["ok"]),
+                    "exit": pi_result["exit"],
+                    "timed_out": pi_result["timed_out"],
+                    "log": pi_result["log"],
+                    "summary": pi_result["summary"],
+                }
+            )
+            state["last_pi"] = {
+                "ts": now_iso(),
+                "exit": pi_result["exit"],
+                "timed_out": pi_result["timed_out"],
+                "duration_s": pi_result["duration_s"],
+                "log": pi_result["log"],
+                "summary": pi_result["summary"],
+            }
+            log(
+                "INFO",
+                f"Pi agent finished: exit={pi_result['exit']} timed_out={pi_result['timed_out']} "
+                f"duration={pi_result['duration_s']}s log={pi_result['log']} summary={pi_result['summary']}",
+            )
+            if PI_SETTLE_SEC > 0:
+                time.sleep(PI_SETTLE_SEC)
+            p2 = probe()
+            ok = p2["healthy"]
+        else:
+            # no Pi; try one more probe after a short settle (restart refusal may be transient)
+            if PI_SETTLE_SEC > 0:
+                time.sleep(min(PI_SETTLE_SEC, 2.0))
+            p2 = probe()
+            ok = p2["healthy"]
+
+    kind = "restart+pi" if any(a["action"] == "pi" for a in actions_done) else "restart"
+    attempt = {
+        "ts": cycle_ts,
+        "iso": now_iso(),
+        "kind": kind,
+        "ok": bool(ok),
+        "actions": actions_done,
+        "probe": {
+            "active_state": p2["active_state"],
+            "http_code": p2["http_code"],
+            "http_latency_ms": p2["http_latency_ms"],
+            "healthy": p2["healthy"],
+            "load1": p2["load1"],
+            "mem_available_mb": p2["mem_available_mb"],
+        },
+    }
+    state["repair_attempts"] = prune_attempts(list(state.get("repair_attempts") or []) + [attempt], time.time())
+    state["last_repair"] = {"ts": cycle_ts, "iso": attempt["iso"], "kind": kind, "ok": bool(ok)}
+    state["last_probe"] = p2["ts"]
+    state["last_probe_ok"] = p2["healthy"]
+
+    if ok:
+        # build recovery text while old failure counter is still available
+        text = _recovery_text(p2, state, attempt)
+        sent = tg_send(text)
+        state["incident_active"] = False
+        state["last_alert_kind"] = "recovery"
+        state["last_alert_at"] = now_iso()
+        state["last_alert_sent"] = bool(sent)
+        state["last_recovery_at"] = now_iso()
+        state["consecutive_failures"] = 0
+        state["last_ok_at"] = p2["ts"]
+        save_state(state)
+        log(
+            "INFO",
+            f"recovered by {kind} (tg={'sent' if sent else 'not_sent'}): service={p2['active_state']} "
+            f"http={p2['http_code']} ({p2['http_latency_ms']}ms)",
+        )
+        return 0
+
+    save_state(state)
+    log(
+        "ERROR",
+        f"repair failed ({kind}): still unhealthy service={p2['active_state']} http={p2['http_code']} "
+        f"({p2['http_latency_ms']}ms); incident active; owner attention needed "
+        f"(diagnose: /usr/local/sbin/x1o-dsh-ops diagnose)",
+    )
+    return 1
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="x1o-dsh-watch", description="Сторож доступности DSH + безопасный ремонт через Pi.")
+    ap.add_argument("--version", action="version", version=f"x1o-dsh-watch {VERSION}")
+    ap.add_argument("--dry-run", action="store_true", help="только проба и план; без restart/Pi/Telegram/записи состояния")
+    args = ap.parse_args(argv)
+    try:
+        if args.dry_run:
+            return run_dry(args)
+        return run_real(args)
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+    except Exception as e:  # noqa: BLE001
+        msg = mask(f"{type(e).__name__}: {e}")
+        try:
+            log("ERROR", f"unhandled error: {msg}")
+        except Exception:
+            pass
+        print(f"x1o-dsh-watch error: {msg}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

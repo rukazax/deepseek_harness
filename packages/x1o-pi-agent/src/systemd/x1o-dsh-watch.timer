@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodic x1o DSH availability watchdog (every 2 minutes)
+Documentation=file:///opt/pi-agent/repair/README.md
+
+[Timer]
+OnCalendar=*:0/2
+Persistent=true
+RandomizedDelaySec=10
+Unit=x1o-dsh-watch.service
+
+[Install]
+WantedBy=timers.target

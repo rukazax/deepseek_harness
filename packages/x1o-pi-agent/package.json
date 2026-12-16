@@ -1,0 +1,50 @@
+{
+  "name": "@local/x1o-pi-agent",
+  "version": "1.0.0",
+  "description": "x1o.ru Pi-agent toolkit: a standalone Pi coding agent + PI WEB behind the x1o gate (x1o.ru/pi/), shared memory/knowledge through the memory-hub and x1o MCP servers (17 tools), a two-way DSH <-> Pi session bridge (agent-link), and safe DSH diagnostics/self-healing (x1o-dsh-ops, x1o-dsh-watch). The DSH bundle only registers the `x1o` MCP server; the core components are a Python CLI/MCP server plus systemd units and an nginx snippet, installed by install.sh or manually.",
+  "type": "module",
+  "exports": {
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "install.sh",
+    "src"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "mcp",
+    "pi-agent",
+    "pi-web",
+    "x1o",
+    "agent-bridge",
+    "memory",
+    "knowledge-base",
+    "self-healing",
+    "systemd"
+  ],
+  "author": "rukazax",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rukazax/deepseek_harness.git",
+    "directory": "packages/x1o-pi-agent"
+  },
+  "homepage": "https://github.com/rukazax/deepseek_harness/tree/main/packages/x1o-pi-agent",
+  "bugs": {
+    "url": "https://github.com/rukazax/deepseek_harness/issues"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2",
+    "python": ">=3.12"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "defaultProvider": "deepseek",
+  "defaultModel": "deepseek-flash",
+  "defaultThinkingLevel": "high",
+  "defaultProjectTrust": "always",
+  "skills": [
+    "/root/.dsh/skills"
+  ],
+  "packages": [
+    "/usr/lib/node_modules/@jmfederico/pi-web/dist/pi-packages/mcp-manager",
+    "/usr/lib/node_modules/@jmfederico/pi-web/dist/pi-packages/session-naming",
+    "/usr/lib/node_modules/@jmfederico/pi-web/dist/pi-packages/relays",
+    "/usr/lib/node_modules/@jmfederico/pi-web/dist/pi-packages/private-input",
+    "/usr/lib/node_modules/@jmfederico/pi-web/dist/pi-packages/workflows"
+  ]
+}

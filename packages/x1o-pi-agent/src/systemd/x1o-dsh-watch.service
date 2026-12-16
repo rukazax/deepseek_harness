@@ -1,0 +1,16 @@
+[Unit]
+Description=x1o: DSH availability watchdog (probe + safe repair via Pi)
+Documentation=file:///opt/pi-agent/repair/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/local/sbin/x1o-dsh-watch
+Nice=10
+TimeoutStartSec=420
+StandardOutput=journal
+StandardError=journal
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin

@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Запуск Pi / PI WEB с окружением x1o.ru.
+
+Безопасно читает /run/x1o/secrets.env (без shell-интерпретации значений)
+и пробрасывает ключи дочерним процессам. Для встроенного провайдера Z.ai в Pi
+используется ZAI_API_KEY, поэтому он заполняется значением ZAI_CODING_KEY
+(тот же ключ, что у DSH-провайдера zai). Значения секретов не печатаются.
+"""
+import os
+import sys
+
+
+def load_secrets(path: str = "/run/x1o/secrets.env") -> dict:
+    out = {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.rstrip("\n")
+                if not line or line.lstrip().startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                if not key or not (key[0].isalpha() or key[0] == "_"):
+                    continue
+                if not all(ch.isalnum() or ch == "_" for ch in key):
+                    continue
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                    value = value[1:-1]
+                out[key] = value
+    except FileNotFoundError:
+        pass
+    return out
+
+
+vals = load_secrets()
+os.environ.update(vals)
+if vals.get("ZAI_CODING_KEY"):
+    os.environ["ZAI_API_KEY"] = vals["ZAI_CODING_KEY"]
+os.environ.setdefault("HOME", "/root")
+os.environ.setdefault("PI_CODING_AGENT_DIR", "/root/.pi/agent")
+os.environ.setdefault("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+
+if len(sys.argv) < 2:
+    sys.exit("usage: pi-agent-run <command> [args...]")
+os.execvp(sys.argv[1], sys.argv[1:])

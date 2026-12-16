@@ -1,0 +1,32 @@
+[Unit]
+Description=Pi agent (PI WEB): web/API for x1o.ru/pi
+Documentation=https://pi-web.dev/
+After=network-online.target pi-web-sessiond.service x1o-secrets.service
+Wants=network-online.target pi-web-sessiond.service x1o-secrets.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/root
+Environment=HOME=/root
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=PI_CODING_AGENT_DIR=/root/.pi/agent
+Environment=PI_WEB_CONFIG=/root/.config/pi-web/config.json
+Environment=TMPDIR=/var/tmp
+Environment=TMP=/var/tmp
+Environment=PI_WEB_SKIP_VERSION_CHECK=1
+Environment=PI_SKIP_VERSION_CHECK=1
+ExecStart=/usr/local/bin/pi-agent-run /usr/bin/pi-web-server
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=20
+MemoryHigh=512M
+MemoryMax=1G
+OOMPolicy=continue
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
