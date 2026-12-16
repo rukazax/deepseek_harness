@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 — DSH Web: цветовая подсветка сессий в сайдбаре (работает / ждёт / выполнено-не открыто) / DSH Web: colored session rows in the sidebar (running / waiting / done-unread)
+
+RU: в боковом меню DSH строки чатов теперь подсвечиваются цветом из палитры DSH по состоянию: **синий** — сессия выполняется сейчас (`ongoing`, включая субагентов); **янтарный** — ждёт вашего действия (`warning`: подтверждение/вопрос/план); **зелёный** — выполнила действие, а вы её не открывали (`done`/`completionUnread`, снимается при открытии). Мягкая заливка строки 15 %, полоса слева 3 px, заголовок в тон; у выбранной строки заливка 22 %. Плагин `@local/dsh-dashboard-link` 0.5.16, `client.js` (`decorateSessionRows` + CSS), только штатные состояния ядра DSH, без сервера и ручных отметок. Проверено в живом WebView (синий — реальная работающая сессия; зелёный/янтарный — подстановкой того же DOM-узла StateDot; после снятия статуса подсветка уходит).
+
+EN: DSH sidebar session rows are now tinted with DSH palette colors by state: **blue** — running now (`ongoing`, incl. subagents); **amber** — waiting for your input (`warning`: approval/question/plan review); **green** — has done work and was not opened since (`done`/`completionUnread`, cleared on open). 15 % row tint, 3 px left bar, matching title color; 22 % for the selected row. Plugin `@local/dsh-dashboard-link` 0.5.16 (`decorateSessionRows` + CSS), built only on stock DSH session states.
+
 ## 2026-12-15 — DSH Android 1.9.47: «✕» в «Настройках DSH», иконка DSH (кит) на кнопке настроек / DSH Android 1.9.47: "✕" in "Настройки DSH", DSH fish icon on the settings button
 
 RU: в заголовок диалога «Настройки DSH» добавлена кнопка «✕» (закрывает меню); на кнопке «Настройки DSH» в шапке появилась иконка-кит (как у «DeepSeek chat», но в цвете текста — чёрная в светлой теме, светлая в тёмной). Проверено на устройстве: шапка с двумя китами, диалог «Настройки DSH» с «✕», нажатие «✕» закрывает меню.

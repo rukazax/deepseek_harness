@@ -53,6 +53,20 @@ window.__ModuleLoader__.load({
       .x1o-load-chip[data-level="crit"]{color:#ff6b6b}
       .x1o-load-chip[data-level="err"]{color:#8b949e;opacity:.55}
       .x1o-load-chip:hover,.x1o-load-chip:focus-visible{filter:brightness(1.25);outline:none}
+      /* 16.12.2026: цветовая подсветка строк сессий в сайдбаре (только палитра DSH).
+         run  — выполняется сейчас (business/blue); wait — ждёт ответа (warn/amber);
+         done — выполнила действие и не открыта с тех пор (success/green; ядро снимает при открытии). */
+      [data-row-key^="session:"][data-x1o-state]{--x1o-hl:var(--dsw-alias-state-success-primary,#22c55e);
+        background-color:color-mix(in srgb,var(--x1o-hl) 15%,transparent)!important;
+        box-shadow:inset 3px 0 0 0 var(--x1o-hl)!important;
+        transition:background-color .18s ease,box-shadow .18s ease}
+      [data-row-key^="session:"][data-x1o-state] > span:nth-child(2){font-weight:600;
+        color:color-mix(in srgb,var(--x1o-hl) 72%,var(--dsw-alias-fg-primary,#f9fafb))!important}
+      [data-row-key^="session:"][data-x1o-state="run"]{--x1o-hl:var(--dsw-alias-state-business-primary,#4d93f8)}
+      [data-row-key^="session:"][data-x1o-state="wait"]{--x1o-hl:var(--dsw-alias-state-warn-primary,#f59e0b)}
+      [data-row-key^="session:"][data-x1o-state="done"]{--x1o-hl:var(--dsw-alias-state-success-primary,#22c55e)}
+      [data-row-key^="session:"][data-x1o-state][aria-selected="true"]{
+        background-color:color-mix(in srgb,var(--x1o-hl) 22%,rgba(255,255,255,.06))!important}
     `;
 
     function ensureStyle() {
@@ -232,9 +246,11 @@ window.__ModuleLoader__.load({
       // «Рабочий стол» без VNC: JPEG-поток /ai/desk — работает и в WebView приложения
       const a = document.createElement('a');
       a.className = 'x1o-desktop-btn';
-      a.href = '/browser/viewer.html?v=14';
+      // Запасная ссылка (если JS-хук панели ещё не поднялся / открыли в новой вкладке):
+      // именно экран «Рабочего стола» (:97, /desk/), а не отдельный браузер :98 (/browser/).
+      a.href = '/desk/desk-viewer.html?v=3';
       a.setAttribute('data-x1o-desktop-btn', '1');
-      a.title = 'Рабочий стол — VNC (работает в приложении)';
+      a.title = 'Рабочий стол — экран VPS (открывается в панели DSH)';
       a.setAttribute('aria-label', 'Рабочий стол');
       const NS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(NS, 'svg');
@@ -290,11 +306,19 @@ window.__ModuleLoader__.load({
           ev.stopPropagation();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
           // Сначала пробуем встроенный «Рабочий стол» (плагин @local/dsh-desk),
-          // VNC-страница — только запасной вариант.
+          // страница /desk/ — только запасной вариант. Если клиент панели ещё не
+          // успел зарегистрировать __dshDeskOpen (первая секунда после загрузки),
+          // даём ему 350 мс и только потом уходим на /desk/.
+          const href = a.getAttribute('href') || '/desk/desk-viewer.html?v=3';
           if (typeof window.__dshDeskOpen === 'function') {
             try { window.__dshDeskOpen(); return; } catch { /* fallback ниже */ }
           }
-          window.location.assign(a.getAttribute('href') || '/browser/');
+          setTimeout(() => {
+            if (typeof window.__dshDeskOpen === 'function') {
+              try { window.__dshDeskOpen(); return; } catch { /* fallback ниже */ }
+            }
+            window.location.assign(href);
+          }, 350);
         }, true);
       }
       if (document.querySelector('[data-x1o-desktop-btn]')) return true;
@@ -367,6 +391,26 @@ window.__ModuleLoader__.load({
       return true;
     }
 
+    // Подсветка строк сессий по статусу ядра (StateDot в leading-слоте строки):
+    // data-state=ongoing → run (синий), warning → wait (янтарный), done → done (зелёный).
+    // done ядро ставит, когда сессия завершила работу, а её не открывали; при открытии снимает.
+    function decorateSessionRows() {
+      try {
+        const rows = document.querySelectorAll('[data-row-key^="session:"]');
+        for (const row of rows) {
+          const slot = row.firstElementChild;
+          const dot = slot && slot.querySelector ? slot.querySelector('[data-state]') : null;
+          const ds = dot ? dot.getAttribute('data-state') : '';
+          const state = ds === 'warning' ? 'wait' : ds === 'ongoing' ? 'run' : ds === 'done' ? 'done' : '';
+          if (state) {
+            if (row.getAttribute('data-x1o-state') !== state) row.setAttribute('data-x1o-state', state);
+          } else if (row.hasAttribute('data-x1o-state')) {
+            row.removeAttribute('data-x1o-state');
+          }
+        }
+      } catch (e) { /* ignore */ }
+    }
+
     let mo = null;
     function watch() {
       if (mo) return;
@@ -376,6 +420,7 @@ window.__ModuleLoader__.load({
         timer = setTimeout(() => {
           timer = null;
           mount();
+          decorateSessionRows();
         }, 120);
       });
       mo.observe(document.documentElement, { childList: true, subtree: true });
@@ -383,6 +428,7 @@ window.__ModuleLoader__.load({
       setInterval(mount, 4000); // страховка: SPA-навигация без мутаций строки
       setInterval(mountDesktopBtn, 4000);
       setInterval(mountAccountGear, 4000);
+      setInterval(decorateSessionRows, 1500); // страховка: смена статуса без замены узлов
     }
 
     // Убираем всплывающую подпись «Свернуть боковую панель» (tooltip при фокусе на кнопке):
@@ -457,6 +503,7 @@ window.__ModuleLoader__.load({
       mount();
       mountDesktopBtn();
       mountAccountGear();
+      decorateSessionRows();
       installSidebarSwipe();
       installTooltipFilter();
       watch();
