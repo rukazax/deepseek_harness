@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 — DSH Web: цвет баланса на сумме, без точки (0.5.24) / DSH Web: balance color on the amount, no dot (0.5.24)
+
+RU: у чипа баланса в сайдбаре DSH убрана цветная точка, цветовая индикация перенесена на саму сумму. Используются токены DSH `--dsw-alias-state-success-primary` (>10), `--dsw-alias-state-warn-primary` (5–10) и `--dsw-alias-state-error-primary` (<5); при недоступном балансе — `--dsw-alias-fg-secondary` + `opacity: .55`. Цвет не сбрасывается при наведении (яркость меняется фильтром); проверено в живом WebView: точки нет, цвета состояний `#22c55e` / `#f59e0b` / `#f25a5a`, при ошибке — серый.
+
+EN: the balance chip in the DSH sidebar no longer has a colored dot; the status color now lives on the amount itself. Uses DSH tokens `--dsw-alias-state-success-primary` (>10), `--dsw-alias-state-warn-primary` (5–10), `--dsw-alias-state-error-primary` (<5); unavailable balance uses `--dsw-alias-fg-secondary` + `opacity: .55`. Hover no longer whitens the text (brightness filter only); verified in the live WebView: no dot, state colors `#22c55e` / `#f59e0b` / `#f25a5a`, error grey.
+
 ## 2026-12-16 — DSH Web: Load без слова, только интерактивный индикатор и % (0.5.23) / DSH Web: gauge and % only, no "Load" word (0.5.23)
 
 RU: у чипа нагрузки в нижнем ряду сайдбара DSH убрано слово **Load**; оставлены интерактивный SVG-индикатор со стрелкой и процент (`18%`), клик ведёт на `/ai/`. Опрос `GET /x1o-load` и обновление раз в 2 с сохранены; `title`/`aria-label` описывают Load 1m. В живой панели 264 px зазоры ряда ≈15/16 px.

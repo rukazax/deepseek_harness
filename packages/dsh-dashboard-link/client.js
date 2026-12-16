@@ -31,22 +31,23 @@ window.__ModuleLoader__.load({
         color:var(--dsw-alias-fg-primary,#e7e9ee);outline:none}
       .x1o-pi-link:active{transform:translateY(1px)}
       [data-collapsed="true"] .x1o-dash-link{width:36px;height:36px}
-      .x1o-balance-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;
+      .x1o-balance-chip{display:inline-flex;align-items:center;flex:0 0 auto;
         height:26px;padding:0 2px;margin-right:0;border-radius:8px;cursor:pointer;
         font-family:inherit;font-size:12px;font-weight:400;line-height:1;letter-spacing:normal;
         color:var(--dsw-alias-fg-primary,#f9fafb);background:transparent;border:0;
-        text-decoration:none;white-space:nowrap;transition:color .12s ease,opacity .12s ease}
-      .x1o-balance-chip:hover,.x1o-balance-chip:focus-visible{color:#ffffff;background:transparent;outline:none}
+        text-decoration:none;white-space:nowrap;transition:opacity .12s ease}
+      .x1o-balance-chip:hover,.x1o-balance-chip:focus-visible{filter:brightness(1.15);background:transparent;outline:none}
       .x1o-balance-chip:active{transform:translateY(1px)}
-      .x1o-balance-chip[data-state="err"]{opacity:.55}
+      .x1o-balance-chip[data-state="ok"]{color:var(--dsw-alias-state-success-primary,#22c55e)}
+      .x1o-balance-chip[data-state="warn"]{color:var(--dsw-alias-state-warn-primary,#f59e0b)}
+      .x1o-balance-chip[data-state="crit"]{color:var(--dsw-alias-state-error-primary,#f25a5a)}
+      .x1o-balance-chip[data-state="err"]{color:var(--dsw-alias-fg-secondary,#a9b0bd);opacity:.55}
             .x1o-desktop-btn{-webkit-app-region:no-drag;app-region:no-drag;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;text-decoration:none;
         width:28px;height:28px;padding:0;border-radius:7px;cursor:pointer;border:0;background:transparent;
         color:var(--dsw-alias-fg-secondary,#a9b0bd)}
       .x1o-desktop-btn:hover,.x1o-desktop-btn:focus-visible{background:var(--dsw-alias-bg-secondary,rgba(255,255,255,.08));
         color:var(--dsw-alias-fg-primary,#f9fafb);outline:none}
       .x1o-desktop-btn svg{display:block}
-      .x1o-balance-chip .dot{width:6px;height:6px;border-radius:50%;background:#8b949e;opacity:.95;
-        box-shadow:0 0 0 2px rgba(139,148,158,.15)}
       .x1o-load-chip{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;
         margin-left:0;margin-right:0;height:26px;padding:0 2px;border-radius:8px;cursor:pointer;font-family:inherit;
         font-size:12px;font-weight:400;line-height:1;letter-spacing:normal;
@@ -165,12 +166,10 @@ window.__ModuleLoader__.load({
       a.rel = 'noopener noreferrer';
       a.setAttribute('data-x1o-balance-chip', '1');
       a.dataset.state = 'loading';
-      const dot = document.createElement('span');
-      dot.className = 'dot';
       const label = document.createElement('span');
       label.className = 'val';
       label.textContent = '…';
-      a.append(dot, label);
+      a.append(label);
       a.title = 'Баланс DeepSeek API (Topped-up balance) — открыть platform.deepseek.com/usage';
       return a;
     }
@@ -189,20 +188,14 @@ window.__ModuleLoader__.load({
           return;
         }
         const top = Number(j.topped_up);
-        const dot = chip.querySelector('.dot');
         let level = 'ok';
-        let color = '#3fb950';
         if (Number.isFinite(top)) {
-          if (top < 5) { level = 'crit'; color = '#f85149'; }
-          else if (top <= 10) { level = 'warn'; color = '#d29922'; }
-          else { level = 'ok'; color = '#3fb950'; }
-        } else { level = 'err'; color = '#8b949e'; }
+          if (top < 5) level = 'crit';
+          else if (top <= 10) level = 'warn';
+          else level = 'ok';
+        } else level = 'err';
         chip.dataset.state = level;
         chip.dataset.level = level;
-        if (dot) {
-          dot.style.background = color;
-          dot.style.boxShadow = `0 0 0 2px ${color}33`;
-        }
         val.textContent = fmt(j.topped_up, j.currency);
         chip.title = `Topped-up balance: ${j.topped_up} ${j.currency}\nВсего: ${j.total} ${j.currency} (granted ${j.granted})`;
       } catch (e) {
