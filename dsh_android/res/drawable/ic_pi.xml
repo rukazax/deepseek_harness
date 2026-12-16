@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Фирменный знак Pi: горизонтальная полоса. Цвет задаётся кодом (tint):
+     #00F0D8 в тёмной теме, #008C82 в светлой — как в favicon PI WEB. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="3dp"
+    android:viewportWidth="768"
+    android:viewportHeight="128">
+    <path
+        android:fillColor="#FF00F0D8"
+        android:pathData="M0,0H768V128H0Z" />
+</vector>

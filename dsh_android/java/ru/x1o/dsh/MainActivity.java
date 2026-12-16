@@ -74,6 +74,9 @@ public class MainActivity extends Activity {
 
     private static final String BASE_URL = "https://x1o.ru/dsh/";
     private static final String HOST = "x1o.ru";
+    /** Второй и третий режимы приложения: отдельные полноэкранные окна WebView. */
+    private static final String CHAT_URL = "https://chat.deepseek.com/";
+    private static final String PI_URL = "https://x1o.ru/pi/";
     /** Доверенная ли сейчас основная страница (обновляется при навигации, читается из JS-моста). */
     private volatile boolean trustedNow = false;
     private static final int REQ_FILE = 1001;
@@ -90,6 +93,9 @@ public class MainActivity extends Activity {
     private LinearLayout topBar;
     private TextView titleView;
     private TextView statusView;
+    private TextView dsChatView;
+    private TextView piAgentView;
+    private TextView menuView;
     private ProgressBar progress;
     private View errorPanel;
 
@@ -274,6 +280,7 @@ public class MainActivity extends Activity {
         super.onConfigurationChanged(newConfig);
         if (root != null) root.requestApplyInsets();
         if (webView != null) webView.requestLayout();
+        updateBarForWidth();
         applyNightToWebView();
         if (zoomMode < 0) applyTextZoom(zoomMode);   // масштаб шрифта системы мог измениться
     }
@@ -348,8 +355,8 @@ public class MainActivity extends Activity {
         topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = dp(12);
-        topBar.setPadding(pad, 0, dp(6), 0);
+        int pad = dp(8);
+        topBar.setPadding(pad, 0, dp(4), 0);
         topBar.setBackgroundColor(themeColor);
 
         titleView = new TextView(this);
@@ -362,49 +369,81 @@ public class MainActivity extends Activity {
 
         statusView = new TextView(this);
         statusView.setText("x1o.ru");
-        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        statusView.setPadding(dp(8), 0, 0, 0);
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        statusView.setPadding(dp(6), 0, 0, 0);
+        statusView.setSingleLine(true);
         statusView.setTextColor(darkTheme ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
         topBar.addView(statusView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        updateBarForWidth();
 
-        // Кнопка «DeepSeek chat» с голубой иконкой — левее «Настройки DSH».
+        // Кнопка «DeepSeek chat» с голубой иконкой — левее «Pi-agent» и «Настройки DSH».
         TextView dsChat = new TextView(this);
+        dsChatView = dsChat;
         dsChat.setText("DeepSeek chat");
         dsChat.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         dsChat.setGravity(Gravity.CENTER_VERTICAL);
+        dsChat.setSingleLine(true);
         // надпись тем же цветом, что и стандартная иконка DeepSeek (фирменный синий)
         dsChat.setTextColor(Color.parseColor("#4D6BFE"));
-        dsChat.setCompoundDrawablePadding(dp(5));
+        dsChat.setCompoundDrawablePadding(dp(3));
         try {
             android.graphics.drawable.Drawable icon = getResources().getDrawable(R.drawable.ic_deepseek, getTheme());
-            int iw = dp(18), ih = dp(13);
+            int iw = dp(15), ih = dp(11);
             icon.setBounds(0, 0, iw, ih);
             dsChat.setCompoundDrawables(icon, null, null, null);
         } catch (Throwable ignored) {
         }
-        dsChat.setPadding(dp(9), 0, dp(9), 0);
+        dsChat.setPadding(dp(7), 0, dp(7), 0);
         dsChat.setBackground(settingsChip(darkTheme));
         dsChat.setContentDescription("DeepSeek chat");
         dsChat.setOnClickListener(v -> openDeepSeekChat());
         LinearLayout.LayoutParams dsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(28));
-        dsLp.rightMargin = dp(6);
+        dsLp.rightMargin = dp(3);
         topBar.addView(dsChat, dsLp);
 
+        // Кнопка «Pi-agent» — правее «DeepSeek chat»: фирменная полоса Pi в цвете Pi.
+        TextView piAgent = new TextView(this);
+        piAgentView = piAgent;
+        piAgent.setText("Pi-agent");
+        piAgent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        piAgent.setGravity(Gravity.CENTER_VERTICAL);
+        piAgent.setSingleLine(true);
+        piAgent.setTextColor(piColor(darkTheme));
+        piAgent.setCompoundDrawablePadding(dp(3));
+        try {
+            android.graphics.drawable.Drawable logo = getResources()
+                    .getDrawable(R.drawable.ic_pi, getTheme()).mutate();
+            logo.setBounds(0, 0, dp(15), dp(3));
+            logo.setTint(piColor(darkTheme));
+            piAgent.setCompoundDrawables(logo, null, null, null);
+        } catch (Throwable ignored) {
+        }
+        piAgent.setPadding(dp(7), 0, dp(7), 0);
+        piAgent.setBackground(settingsChip(darkTheme));
+        piAgent.setContentDescription("Pi-agent");
+        piAgent.setOnClickListener(v -> openPiAgent());
+        LinearLayout.LayoutParams piLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(28));
+        piLp.rightMargin = dp(3);
+        topBar.addView(piAgent, piLp);
+
         TextView menu = new TextView(this);
+        menuView = menu;
         menu.setText("Настройки DSH");
-        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         menu.setGravity(Gravity.CENTER_VERTICAL);
+        menu.setSingleLine(true);
         menu.setTextColor(darkTheme ? Color.parseColor("#E7E9EC") : Color.parseColor("#2F333B"));
-        menu.setCompoundDrawablePadding(dp(5));
+        menu.setCompoundDrawablePadding(dp(3));
         try {
             android.graphics.drawable.Drawable gearIcon = getResources().getDrawable(R.drawable.ic_deepseek, getTheme()).mutate();
-            gearIcon.setBounds(0, 0, dp(18), dp(13));
+            gearIcon.setBounds(0, 0, dp(15), dp(11));
             gearIcon.setTint(darkTheme ? Color.parseColor("#E7E9EC") : Color.parseColor("#2F333B"));
             menu.setCompoundDrawables(gearIcon, null, null, null);
         } catch (Throwable ignored) {
         }
-        menu.setPadding(dp(10), 0, dp(12), 0);
+        menu.setPadding(dp(7), 0, dp(8), 0);
         menu.setBackground(settingsChip(darkTheme));
         menu.setOnClickListener(v -> {
             setBarVisible(false);      // панель сворачивается сразу, как только открыли настройки
@@ -742,6 +781,16 @@ public class MainActivity extends Activity {
             openInChrome(uri);
             return true;
         }
+        // Ссылки на режимы из чата DSH открываем в их собственном окне, а не
+        // уводим основной WebView с интерфейса DeepSeek Harness.
+        if (HOST.equals(host) && ("/pi".equals(path) || path.startsWith("/pi/"))) {
+            openPiAgent();
+            return true;
+        }
+        if ("chat.deepseek.com".equals(host)) {
+            openDeepSeekChat();
+            return true;
+        }
         if (HOST.equals(host)) return false;
         if (linksInApp) {
             openLinkWindow(uri.toString());
@@ -955,6 +1004,22 @@ public class MainActivity extends Activity {
             titleView.setTextColor(dark ? Color.WHITE : Color.parseColor("#2F333B"));
             statusView.setTextColor(dark ? Color.parseColor("#9BA3AE") : Color.parseColor("#6B7280"));
         }
+        // Режимные кнопки и настройки: тот же цвет темы, что у шапки.
+        if (dsChatView != null) {
+            dsChatView.setBackground(settingsChip(dark));
+            dsChatView.setTextColor(Color.parseColor("#4D6BFE"));
+        }
+        if (piAgentView != null) {
+            piAgentView.setBackground(settingsChip(dark));
+            piAgentView.setTextColor(piColor(dark));
+            tintCompoundIcon(piAgentView, piColor(dark));
+        }
+        if (menuView != null) {
+            int fg = dark ? Color.parseColor("#E7E9EC") : Color.parseColor("#2F333B");
+            menuView.setBackground(settingsChip(dark));
+            menuView.setTextColor(fg);
+            tintCompoundIcon(menuView, fg);
+        }
         if (webView != null) webView.setBackgroundColor(color);
 
         int flags = dark ? 0
@@ -986,13 +1051,32 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ menu / actions
 
+    /** Фирменный цвет Pi: #008C82 на светлом фоне, #00F0D8 на тёмном (как favicon PI WEB). */
+    private int piColor(boolean dark) {
+        return dark ? Color.parseColor("#00F0D8") : Color.parseColor("#008C82");
+    }
+
+    private void tintCompoundIcon(TextView v, int color) {
+        try {
+            android.graphics.drawable.Drawable[] dl = v.getCompoundDrawables();
+            if (dl != null && dl.length > 0 && dl[0] != null) dl[0].mutate().setTint(color);
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Окно чата DeepSeek внутри приложения (отдельный WebView, свой логин). */
     private void openDeepSeekChat() {
         // как и у «Настройки DSH»: верхняя панель сворачивается при открытии окна,
         // чтобы после закрытия по «✕» она не оставалась висеть
         setBarVisible(false);
         // без верхней полосы: полноэкранная страница и только плавающая «✕»
-        openLinkWindow("https://chat.deepseek.com/", true);
+        openLinkWindow(CHAT_URL, true);
+    }
+
+    /** Окно PI WEB (Pi-agent) внутри приложения: x1o.ru/pi/ за тем же входом x1o-gate. */
+    private void openPiAgent() {
+        setBarVisible(false);
+        openLinkWindow(PI_URL, true);
     }
 
     /** Заголовок подменю настроек со стрелкой «←» — возврат в основное меню. */
@@ -1068,6 +1152,7 @@ public class MainActivity extends Activity {
                 "Обновить приложение",
                 barVisible ? "Скрыть верхнюю панель" : "Показать верхнюю панель",
                 "Чат DeepSeek",
+                "Pi-agent",
                 "О приложении"
         };
         final android.widget.TextView[] menuClose = new android.widget.TextView[1];
@@ -1100,6 +1185,9 @@ public class MainActivity extends Activity {
                         case 6:
                             openDeepSeekChat();
                             break;
+                        case 7:
+                            openPiAgent();
+                            break;
                         default: {
                             final android.widget.TextView[] back = new android.widget.TextView[1];
                             AlertDialog.Builder b = settingsSubmenu("О приложении", back);
@@ -1109,6 +1197,7 @@ public class MainActivity extends Activity {
                                     + "• шапка скрыта: свайп вниз от верхней кромки открывает меню\n"
                                     + "• учитывает вырез камеры, навбар и клавиатуру\n"
                                     + "• увеличивает зоны нажатия мелких кнопок\n"
+                                    + "• три режима: DeepSeek Harness, DeepSeek chat, Pi-agent\n"
                                     + "• ссылки открываются в отдельном окне приложения")
                                     .setPositiveButton("ОК", null);
                             AlertDialog dlg = b.create();
@@ -1181,6 +1270,18 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean("bar", visible).apply();
         if (topBar != null) topBar.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (!visible) toast("Панель скрыта: свайп вниз от верхней кромки вернёт её");
+    }
+
+    /** На узком внешнем экране прячем декоративный «x1o.ru», чтобы три кнопки режимов поместились. */
+    private void updateBarForWidth() {
+        if (statusView == null) return;
+        try {
+            int widthDp = getResources().getConfiguration().screenWidthDp;
+            // На узком экране текст убираем, но view остаётся распоркой weight=1 —
+            // кнопки режимов прижаты вправо и не съезжают к заголовку.
+            statusView.setText(widthDp >= 400 ? "x1o.ru" : "");
+        } catch (Throwable ignored) {
+        }
     }
 
     // ------------------------------------------------------------------ «Поделиться» из других приложений

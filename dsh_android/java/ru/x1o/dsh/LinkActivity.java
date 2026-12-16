@@ -8,6 +8,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -20,11 +22,14 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -33,6 +38,8 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.Locale;
 
 /**
  * Отдельное окно для «дополнительных» ссылок: внешние сайты, всплывающие окна,
@@ -49,6 +56,10 @@ public class LinkActivity extends Activity {
     /** Без верхней полосы с доменом; только плавающая кнопка «✕» поверх страницы (как в VNC). */
     public static final String EXTRA_BARE = "bare";
     private static final int TOOLBAR_DP = 48;
+    private static final int REQ_FILE = 3001;
+    private static final String PREFS = "dsh";
+    private static final String MODE_CHAT = "chat";
+    private static final String MODE_PI = "pi";
 
     private WebView web;
     private LinearLayout root;
@@ -57,6 +68,10 @@ public class LinkActivity extends Activity {
     private ProgressBar progress;
     private String lastUrl = "";
     private boolean bare = false;
+    /** Режим окна: "chat" (chat.deepseek.com), "pi" (x1o.ru/pi) или "" (обычная ссылка). */
+    private String mode = "";
+    private ValueCallback<Uri[]> fileCallback;
+    private int zoomMode = -1;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -77,8 +92,23 @@ public class LinkActivity extends Activity {
         } catch (Throwable ignored) {
         }
 
+        final String target = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_URL);
+        final boolean vnc = target != null && target.contains("/browser/");
+        bare = getIntent() != null && getIntent().getBooleanExtra(EXTRA_BARE, false);
+        mode = detectMode(target);
+        // Ссылки на Pi/chat, пришедшие из popup/обычного openLinkWindow (без EXTRA_BARE),
+        // всё равно должны быть полноэкранными окнами режима — как кнопки в шапке.
+        bare = bare || isAppMode();
+        zoomMode = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("zoom", -1);
+        // Режимы Pi-agent и DeepSeek chat следуют системной теме; обычное окно ссылки — как раньше.
+        boolean appMode = isAppMode();
+        boolean night = isNight();
         int bg = Color.parseColor("#151517");
         int chrome = Color.parseColor("#1B1F27");
+        if (appMode && !night) {
+            bg = Color.parseColor("#FBFBFB");
+            chrome = Color.parseColor("#FBFBFB");
+        }
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -126,6 +156,12 @@ public class LinkActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
+        if (appMode) {
+            // Эти настройки относятся к окнам chat/Pi; обычные ссылки и VNC оставляем как были.
+            s.setSupportMultipleWindows(true);
+            if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
+            s.setTextZoom(effectiveZoom());
+        }
 
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
@@ -134,10 +170,6 @@ public class LinkActivity extends Activity {
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
-
-        final String target = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_URL);
-        final boolean vnc = target != null && target.contains("/browser/");
-        bare = getIntent() != null && getIntent().getBooleanExtra(EXTRA_BARE, false);
 
         web.addJavascriptInterface(new ClipboardBridge(), "DshClipboard");
         web.addJavascriptInterface(new InsetBridge(vnc), "DshTopInset");
@@ -166,6 +198,7 @@ public class LinkActivity extends Activity {
                     title.setText(String.valueOf(Uri.parse(url).getHost()));
                 } catch (Throwable ignored) {
                 }
+                injectAppClipboard();
                 CookieManager.getInstance().flush();
             }
         });
@@ -189,6 +222,71 @@ public class LinkActivity extends Activity {
             public void onProgressChanged(WebView view, int p) {
                 progress.setProgress(p);
                 progress.setVisibility((bare || p >= 100) ? View.GONE : View.VISIBLE);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    String[] accept = params == null ? null : params.getAcceptTypes();
+                    String type = "*/*";
+                    if (accept != null && accept.length > 0 && accept[0] != null
+                            && accept[0].contains("/")) {
+                        type = accept[0].split(",")[0].trim();
+                    }
+                    intent.setType(type);
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(Intent.createChooser(intent, "Выбор файла"), REQ_FILE);
+                    return true;
+                } catch (ActivityNotFoundException e) {
+                    fileCallback = null;
+                    return false;
+                }
+            }
+
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
+                                          android.os.Message resultMsg) {
+                // target=_blank/window.open в чате и Pi: грузим адрес в этом же окне режима
+                final WebView probe = new WebView(LinkActivity.this);
+                probe.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                        Uri uri = request.getUrl();
+                        String scheme = uri.getScheme() == null ? ""
+                                : uri.getScheme().toLowerCase(Locale.ROOT);
+                        if ("http".equals(scheme) || "https".equals(scheme)) {
+                            if (web != null) web.loadUrl(uri.toString());
+                        } else {
+                            openExternal(uri);
+                        }
+                        v.postDelayed(() -> {
+                            try {
+                                v.destroy();
+                            } catch (Throwable ignored) {
+                            }
+                        }, 1000);
+                        return true;
+                    }
+                });
+                try {
+                    WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                    transport.setWebView(probe);
+                    resultMsg.sendToTarget();
+                    web.postDelayed(() -> {
+                        try {
+                            probe.destroy();
+                        } catch (Throwable ignored) {
+                        }
+                    }, 15000);
+                    return true;
+                } catch (Throwable t) {
+                    return false;
+                }
             }
 
             @Override
@@ -246,6 +344,8 @@ public class LinkActivity extends Activity {
                     right = insets.getSystemWindowInsetRight();
                 }
                 if (bare) {
+                    // Полноэкранные режимы (DeepSeek chat и Pi-agent): страница под строкой
+                    // состояния, снизу только отступ под клавиатуру — как одобрено для чата.
                     int ib = 0;
                     try {
                         if (Build.VERSION.SDK_INT >= 30) {
@@ -270,6 +370,7 @@ public class LinkActivity extends Activity {
             w.setStatusBarColor(chrome);
             w.setNavigationBarColor(bg);
         }
+        if (appMode) applyBarIcons(night);
 
         String url = target;
         if (url == null || url.isEmpty()) {
@@ -285,9 +386,135 @@ public class LinkActivity extends Activity {
     }
 
     @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (web != null) {
+            if (isAppMode() && zoomMode < 0) web.getSettings().setTextZoom(effectiveZoom());
+            web.requestLayout();
+        }
+        if (root != null) root.requestApplyInsets();
+        if (isAppMode()) applyAppBars();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_FILE) return;
+        if (fileCallback == null) return;
+        Uri[] results = null;
+        if (resultCode == RESULT_OK && data != null) {
+            ClipData clip = data.getClipData();
+            if (clip != null && clip.getItemCount() > 0) {
+                results = new Uri[clip.getItemCount()];
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    results[i] = clip.getItemAt(i).getUri();
+                }
+            } else if (data.getData() != null) {
+                results = new Uri[]{data.getData()};
+            }
+        }
+        fileCallback.onReceiveValue(results);
+        fileCallback = null;
+    }
+
+    /** Режим по адресу: chat.deepseek.com → chat, x1o.ru/pi/ → pi. */
+    private String detectMode(String url) {
+        if (url == null || url.isEmpty()) return "";
+        try {
+            Uri u = Uri.parse(url);
+            String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+            String path = u.getPath() == null ? "" : u.getPath();
+            if ("chat.deepseek.com".equals(host)) return MODE_CHAT;
+            if ("x1o.ru".equals(host)
+                    && ("/pi".equals(path) || path.startsWith("/pi/"))) {
+                return MODE_PI;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private boolean isAppMode() {
+        return MODE_CHAT.equals(mode) || MODE_PI.equals(mode);
+    }
+
+    private boolean isNight() {
+        int m = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return m == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private int effectiveZoom() {
+        return zoomMode < 0
+                ? Math.round(100f * getResources().getConfiguration().fontScale)
+                : Math.max(50, Math.min(300, zoomMode));
+    }
+
+    private void applyAppBars() {
+        if (!isAppMode()) return;
+        boolean night = isNight();
+        int bg = night ? Color.parseColor("#151517") : Color.parseColor("#FBFBFB");
+        int chrome = night ? Color.parseColor("#1B1F27") : Color.parseColor("#FBFBFB");
+        if (root != null) root.setBackgroundColor(bg);
+        if (toolbar != null) toolbar.setBackgroundColor(chrome);
+        if (web != null) web.setBackgroundColor(bg);
+        if (Build.VERSION.SDK_INT >= 21) {
+            Window w = getWindow();
+            w.setStatusBarColor(chrome);
+            w.setNavigationBarColor(bg);
+        }
+        applyBarIcons(night);
+    }
+
+    private void applyBarIcons(boolean night) {
+        try {
+            Window w = getWindow();
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController c = w.getInsetsController();
+                if (c != null) {
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    c.setSystemBarsAppearance(night ? 0 : mask, mask);
+                }
+            } else {
+                View decor = w.getDecorView();
+                int vis = decor.getSystemUiVisibility()
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+                if (night) {
+                    vis &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                } else {
+                    vis |= (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                }
+                decor.setSystemUiVisibility(vis);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Подмена navigator.clipboard для чата и Pi: в WebView API буфера часто запрещён. */
+    private void injectAppClipboard() {
+        if (!isAppMode() || web == null) return;
+        final String js = "(function(){"
+                + "if(!window.DshClipboard||window.__dshClipboardMode)return;"
+                + "window.__dshClipboardMode=1;"
+                + "var impl={writeText:function(t){return new Promise(function(r){"
+                + "try{window.DshClipboard.set(t==null?'':String(t));}catch(e){}r();});},"
+                + "readText:function(){return new Promise(function(r){var x='';"
+                + "try{x=window.DshClipboard.get()||'';}catch(e){}r(x);});}};"
+                + "try{Object.defineProperty(navigator,'clipboard',{value:impl,configurable:true,writable:true,enumerable:true});}"
+                + "catch(e){try{navigator.clipboard=impl;}catch(e2){}}"
+                + "})();";
+        web.evaluateJavascript(js, null);
+    }
+
+    @Override
     public void onBackPressed() {
         if (bare) {
-            // окно DeepSeek закрывается жестом «назад» (свайпом), а не историей страницы
+            // окна DeepSeek chat и Pi-agent закрываются жестом «назад» (свайпом),
+            // как и раньше для чата, а не историей страницы
             finish();
             return;
         }
