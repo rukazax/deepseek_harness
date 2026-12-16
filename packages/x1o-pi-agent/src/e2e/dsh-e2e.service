@@ -1,0 +1,23 @@
+[Unit]
+Description=DSH e2e test instance (isolated, x1o Pi-agent live E2E; NOT production)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/root
+Environment=HOME=/root
+Environment=DSH_HOME=/var/lib/x1o-dsh-e2e/home
+Environment=NODE_ENV=production
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/bin/dsh --profile e2e --host 127.0.0.1 --port 3081 --no-open --public-url http://127.0.0.1:3081/
+Restart=no
+KillMode=mixed
+TimeoutStopSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

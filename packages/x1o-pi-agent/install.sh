@@ -2,11 +2,13 @@
 # x1o Pi-agent toolkit — idempotent installer for the x1o.ru VPS layout.
 #
 # WARNING: read README.md before running. On the live x1o.ru server everything
-# is already configured (Pi, PI WEB, nginx /pi/, MCP, systemd, x1o-dsh-watch).
-# Do NOT run this script on a live system without a backup of the affected
-# paths. It never installs npm packages, never edits the DSH profile, never
-# touches DSH core, /etc/x1o/runbook.md, the dashboard or secrets:
-# it only copies the files from this package into the documented locations.
+# is already configured (Pi, PI WEB, nginx /pi/, MCP, systemd, x1o-dsh-watch,
+# Russian UI plugin, E2E stand). Do NOT run this script on a live system without
+# a backup of the affected paths. It never installs npm packages, never edits the
+# DSH profile, never touches DSH core, /etc/x1o/runbook.md, the dashboard or
+# secrets: it only copies the files from this package into the documented
+# locations. It also does NOT patch /usr/lib/node_modules (private-input is a
+# separate manual step, see README).
 #
 # Default is a dry run. Use --apply to actually install files.
 #
@@ -19,20 +21,27 @@
 #   --no-start       enable systemd units but do not start them
 #   -h, --help       this help
 #
+# Testing aid (empty by default):
+#   X1O_PI_AGENT_ROOT  destination prefix (e.g. /tmp/sandbox); files land under
+#                      <root>/opt/..., <root>/etc/... and so on. systemctl/nginx
+#                      are still looked up in PATH, so a sandbox must stub them.
+#
 # Backup of replaced files: /root/x1o/backups/x1o-pi-agent-<timestamp>/<abs path>
 set -euo pipefail
 
 PKG_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$PKG_DIR/src"
 TS="$(date +%Y%m%d-%H%M%S)"
-BACKUP_DIR="/root/x1o/backups/x1o-pi-agent-$TS"
+DEST_ROOT="${X1O_PI_AGENT_ROOT:-}"
+DEST_ROOT="${DEST_ROOT%/}"
+BACKUP_DIR="$DEST_ROOT/root/x1o/backups/x1o-pi-agent-$TS"
 
 APPLY=0
 FORCE_CONFIGS=0
 START=1
 
 usage() {
-  sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,/^# Backup of replaced files/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 for arg in "$@"; do
@@ -59,12 +68,22 @@ step() {
 backup() {
   local f="$1" b
   [ -e "$f" ] || return 0
-  b="$BACKUP_DIR$f"
+  b="$BACKUP_DIR${f#"$DEST_ROOT"}"
   if [ -f "$b" ] && cmp -s "$f" "$b"; then
     return 0
   fi
   mkdir -p "$(dirname "$b")"
   cp -p "$f" "$b"
+  echo "  backup: $f -> $b"
+}
+
+# backup_any <file-or-dir-or-symlink> — recursive backup for trees and links.
+backup_any() {
+  local f="$1" b
+  [ -e "$f" ] || [ -L "$f" ] || return 0
+  b="$BACKUP_DIR${f#"$DEST_ROOT"}"
+  mkdir -p "$(dirname "$b")"
+  cp -a "$f" "$b"
   echo "  backup: $f -> $b"
 }
 
@@ -95,6 +114,76 @@ install_one() {
   fi
 }
 
+# install_tree <src-dir> <dest-dir> [exclude-pattern ...]
+# Copies a whole directory preserving modes/exec bits. Existing files that are
+# not in the package (e.g. tools/backups, __pycache__) are left untouched.
+install_tree() {
+  local s="$1" d="$2"
+  shift 2
+  local -a tar_ex=()
+  local pat
+  for pat in "$@"; do
+    tar_ex+=(--exclude="$pat")
+  done
+  [ -d "$s" ] || { echo "ERROR: missing source dir: $s" >&2; exit 1; }
+  local changed=0 rel skip
+  if [ -d "$d" ]; then
+    # Compare only the files shipped in the package; extra files already present
+    # at the destination (e.g. tools/backups, __pycache__, local notes) are kept.
+    while IFS= read -r -d '' rel; do
+      skip=0
+      for pat in "$@"; do
+        case "$rel" in
+          "$pat"|*/"$pat"|"$pat"/*|*/"$pat"/*) skip=1; break ;;
+        esac
+      done
+      if [ "$skip" -eq 1 ]; then
+        continue
+      fi
+      if [ ! -f "$d/$rel" ] || ! cmp -s "$s/$rel" "$d/$rel" \
+         || [ "$(stat -c '%a' "$s/$rel")" != "$(stat -c '%a' "$d/$rel")" ]; then
+        changed=1
+        break
+      fi
+    done < <(cd "$s" && find . -type f -print0)
+    if [ "$changed" -eq 0 ]; then
+      echo "  = $d (up to date)"
+      return 0
+    fi
+    echo "  ~ $d (update from src/${s#"$SRC"/})"
+    if [ "$APPLY" -eq 1 ]; then
+      backup_any "$d"
+    fi
+  else
+    echo "  + $d"
+  fi
+  if [ "$APPLY" -eq 1 ]; then
+    mkdir -p "$d"
+    tar -C "$s" "${tar_ex[@]}" -cf - . | tar -C "$d" -xf -
+  fi
+}
+
+# install_link <target> <link> — idempotent symlink (existing object is backed up).
+install_link() {
+  local target="$1" link="$2" cur=""
+  if [ -L "$link" ]; then
+    cur="$(readlink "$link" 2>/dev/null || true)"
+  fi
+  if [ "$cur" = "$target" ]; then
+    echo "  = $link -> $target (up to date)"
+    return 0
+  fi
+  echo "  + $link -> $target"
+  if [ "$APPLY" -eq 1 ]; then
+    if [ -e "$link" ] || [ -L "$link" ]; then
+      backup_any "$link"
+      rm -rf -- "$link"
+    fi
+    mkdir -p "$(dirname "$link")"
+    ln -s -- "$target" "$link"
+  fi
+}
+
 cat <<'BANNER'
 x1o Pi-agent toolkit — installer (x1o.ru layout)
 ================================================
@@ -103,11 +192,16 @@ x1o Pi-agent toolkit — installer (x1o.ru layout)
   * На x1o.ru всё уже настроено — скрипт нужен для чистой установки/восстановления.
   * Скрипт НЕ ставит npm-пакеты (@earendil-works/pi-coding-agent, @jmfederico/pi-web),
     НЕ правит профиль DSH, ядро DSH, /etc/x1o/runbook.md, дашборд и секреты.
+    Патч private-input (в /usr/lib/node_modules) — отдельный ручной шаг, см. README.
+  * dsh-e2e.service ставится, но НЕ включается: изолированный E2E-стенд запускается вручную.
   * По умолчанию — dry-run (ничего не меняется). Для установки: ./install.sh --apply
 BANNER
 if [ "$APPLY" -eq 0 ]; then
   echo
   echo "РЕЖИМ: dry-run (план). Изменения не вносятся. Для установки: $0 --apply"
+fi
+if [ -n "$DEST_ROOT" ]; then
+  echo "DEST_ROOT=$DEST_ROOT (sandbox prefix; destination paths below include it)"
 fi
 
 if [ "$APPLY" -eq 1 ] && [ "${EUID:-$(id -u)}" -ne 0 ]; then
@@ -119,36 +213,39 @@ fi
 
 say "Предварительные проверки / preflight"
 command -v python3 >/dev/null 2>&1 || echo "  WARN: python3 не найден (нужен Python 3.12, только stdlib)"
-[ -f /run/x1o/secrets.env ] || echo "  WARN: /run/x1o/secrets.env не найден — Pi/DSH не получат ключи (см. README, «Секреты»)"
-[ -f /etc/systemd/system/dsh.service ] || echo "  WARN: dsh.service не найден — ремонт/сторож будут работать вхолостую"
-[ -f /etc/nginx/snippets/x1o-gate.inc ] || echo "  WARN: /etc/nginx/snippets/x1o-gate.inc не найден — /pi/ без шлюза не поднимать"
-[ -f /usr/bin/pi ] || echo "  WARN: /usr/bin/pi не найден — сначала установите @earendil-works/pi-coding-agent@1.10.0 и @jmfederico/pi-web@1.202612.4"
+[ -f "$DEST_ROOT/run/x1o/secrets.env" ] || echo "  WARN: /run/x1o/secrets.env не найден — Pi/DSH не получат ключи (см. README, «Секреты»)"
+[ -f "$DEST_ROOT/etc/systemd/system/dsh.service" ] || echo "  WARN: dsh.service не найден — ремонт/сторож будут работать вхолостую"
+[ -f "$DEST_ROOT/etc/nginx/snippets/x1o-gate.inc" ] || echo "  WARN: /etc/nginx/snippets/x1o-gate.inc не найден — /pi/ без шлюза не поднимать"
+[ -f "$DEST_ROOT/usr/bin/pi" ] || echo "  WARN: /usr/bin/pi не найден — сначала установите @earendil-works/pi-coding-agent@1.10.0 и @jmfederico/pi-web@1.202612.4"
 echo "  backup dir: $BACKUP_DIR"
 
-say "1/7 Python CLI, MCP-сервер x1o, мост и ремонт / bridge, MCP, repair"
-install_one "$SRC/x1o_bridge.py"    /opt/pi-agent/x1o_bridge.py    0755 code
-install_one "$SRC/tests/test_bridge.py" /opt/pi-agent/test_bridge.py 0755 code
-install_one "$SRC/agent-link"       /usr/local/bin/agent-link      0755 code
-install_one "$SRC/x1o-agent-mcp"    /usr/local/bin/x1o-agent-mcp   0755 code
-install_one "$SRC/pi-agent-run"     /usr/local/bin/pi-agent-run    0755 code
-install_one "$SRC/x1o-dsh-ops"      /usr/local/sbin/x1o-dsh-ops    0755 code
-install_one "$SRC/x1o-dsh-watch"    /usr/local/sbin/x1o-dsh-watch  0755 code
+say "1/10 Python CLI, MCP-сервер x1o, мост и ремонт / bridge, MCP, repair"
+install_one "$SRC/x1o_bridge.py"    "$DEST_ROOT/opt/pi-agent/x1o_bridge.py"    0755 code
+install_one "$SRC/tests/test_bridge.py" "$DEST_ROOT/opt/pi-agent/test_bridge.py" 0755 code
+install_one "$SRC/agent-link"       "$DEST_ROOT/usr/local/bin/agent-link"      0755 code
+install_one "$SRC/x1o-agent-mcp"    "$DEST_ROOT/usr/local/bin/x1o-agent-mcp"   0755 code
+install_one "$SRC/pi-agent-run"     "$DEST_ROOT/usr/local/bin/pi-agent-run"    0755 code
+install_one "$SRC/x1o-dsh-ops"      "$DEST_ROOT/usr/local/sbin/x1o-dsh-ops"    0755 code
+install_one "$SRC/x1o-dsh-watch"    "$DEST_ROOT/usr/local/sbin/x1o-dsh-watch"  0755 code
 
-say "2/7 Правила и скилл Pi / Pi rules and skill"
-install_one "$SRC/AGENTS.pi.md"      /root/.pi/agent/AGENTS.md                        0644 doc
-install_one "$SRC/skill/SKILL.md"    /root/.pi/agent/skills/x1o-dsh-repair/SKILL.md   0644 doc
-install_one "$SRC/rules/43-pi-agent.md" /etc/x1o/rules/43-pi-agent.md                 0644 doc
+say "2/10 Правила и скилл Pi / Pi rules and skill"
+install_one "$SRC/AGENTS.pi.md"      "$DEST_ROOT/root/.pi/agent/AGENTS.md"                        0644 doc
+install_one "$SRC/skill/SKILL.md"    "$DEST_ROOT/root/.pi/agent/skills/x1o-dsh-repair/SKILL.md"   0644 doc
+install_one "$SRC/rules/43-pi-agent.md" "$DEST_ROOT/etc/x1o/rules/43-pi-agent.md"                 0644 doc
 
-say "3/7 Конфиги Pi и PI WEB (создаются, если отсутствуют) / configs (create only if missing)"
-install_one "$SRC/pi-settings.example.json"   /root/.pi/agent/settings.json           0644 config
-install_one "$SRC/mcp.example.json"           /root/.pi/agent/mcp.json               0644 config
-install_one "$SRC/pi-web-config.example.json" /root/.config/pi-web/config.json        0644 config
+say "3/10 Конфиги Pi и PI WEB (создаются, если отсутствуют) / configs (create only if missing)"
+install_one "$SRC/pi-settings.example.json"   "$DEST_ROOT/root/.pi/agent/settings.json"           0644 config
+install_one "$SRC/mcp.example.json"           "$DEST_ROOT/root/.pi/agent/mcp.json"               0644 config
+install_one "$SRC/APPEND_SYSTEM.md"           "$DEST_ROOT/root/.pi/agent/APPEND_SYSTEM.md"       0644 config
+install_one "$SRC/pi-web-config.example.json" "$DEST_ROOT/root/.config/pi-web/config.json"        0644 config
 
-say "4/7 systemd-юниты / systemd units"
-install_one "$SRC/systemd/pi-web-sessiond.service" /etc/systemd/system/pi-web-sessiond.service 0644 doc
-install_one "$SRC/systemd/pi-web-server.service"   /etc/systemd/system/pi-web-server.service   0644 doc
-install_one "$SRC/systemd/x1o-dsh-watch.service"   /etc/systemd/system/x1o-dsh-watch.service   0644 doc
-install_one "$SRC/systemd/x1o-dsh-watch.timer"     /etc/systemd/system/x1o-dsh-watch.timer     0644 doc
+say "4/10 systemd-юниты / systemd units"
+install_one "$SRC/systemd/pi-web-sessiond.service" "$DEST_ROOT/etc/systemd/system/pi-web-sessiond.service" 0644 doc
+install_one "$SRC/systemd/pi-web-server.service"   "$DEST_ROOT/etc/systemd/system/pi-web-server.service"   0644 doc
+install_one "$SRC/systemd/pi-web-server.service.d/10-ru-locale.conf" \
+  "$DEST_ROOT/etc/systemd/system/pi-web-server.service.d/10-ru-locale.conf" 0644 doc
+install_one "$SRC/systemd/x1o-dsh-watch.service"   "$DEST_ROOT/etc/systemd/system/x1o-dsh-watch.service"   0644 doc
+install_one "$SRC/systemd/x1o-dsh-watch.timer"     "$DEST_ROOT/etc/systemd/system/x1o-dsh-watch.timer"     0644 doc
 step systemctl daemon-reload
 step systemctl enable pi-web-sessiond.service pi-web-server.service x1o-dsh-watch.timer
 if [ "$START" -eq 1 ]; then
@@ -157,10 +254,10 @@ else
   echo "  --no-start: юниты включены, но не запущены"
 fi
 
-say "5/7 nginx-сниппет /pi/ (сайт НЕ правится) / nginx snippet (site config untouched)"
-install_one "$SRC/nginx/pi-location.conf" /etc/nginx/snippets/pi-location.conf 0644 doc
+say "5/10 nginx-сниппет /pi/ (сайт НЕ правится) / nginx snippet (site config untouched)"
+install_one "$SRC/nginx/pi-location.conf" "$DEST_ROOT/etc/nginx/snippets/pi-location.conf" 0644 doc
 NGINX_INCLUDED=0
-if grep -Rqs 'snippets/pi-location.conf' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null; then
+if grep -Rqs 'snippets/pi-location.conf' "$DEST_ROOT/etc/nginx/sites-enabled" "$DEST_ROOT/etc/nginx/conf.d" 2>/dev/null; then
   NGINX_INCLUDED=1
 fi
 if [ "$APPLY" -eq 1 ]; then
@@ -191,7 +288,23 @@ else
   fi
 fi
 
-say "6/7 Часть DSH (вручную) / DSH part (manual)"
+say "6/10 Плагин русификации language-russian / Russian UI plugin"
+install_tree "$SRC/plugins/language-russian" "$DEST_ROOT/opt/pi-agent/plugins/language-russian" backups __pycache__
+install_link "$DEST_ROOT/opt/pi-agent/plugins/language-russian" "$DEST_ROOT/root/.pi-web/plugins/language-russian"
+echo "  (плагин браузерный: перезагрузка вкладки; config.json и drop-in локали — в шагах 3–4)"
+
+say "7/10 Документация / docs"
+install_one "$SRC/PLUGIN_API_MIGRATION.md" "$DEST_ROOT/opt/pi-agent/PLUGIN_API_MIGRATION.md" 0644 doc
+install_one "$SRC/runbook-12pi.md"         "$DEST_ROOT/opt/pi-agent/runbook-12pi.md"        0644 doc
+install_one "$SRC/README-bridge.md"        "$DEST_ROOT/opt/pi-agent/README.md"              0644 doc
+install_one "$SRC/repair/README.md"        "$DEST_ROOT/opt/pi-agent/repair/README.md"        0644 doc
+
+say "8/10 Живой E2E-стенд ремонта DSH / live repair E2E stand (не включается) / disabled"
+install_tree "$SRC/e2e" "$DEST_ROOT/opt/pi-agent/e2e" dsh-e2e.service
+install_one "$SRC/e2e/dsh-e2e.service" "$DEST_ROOT/etc/systemd/system/dsh-e2e.service" 0644 doc
+echo "  dsh-e2e.service установлен, но НЕ включён и НЕ запущен (изолированный стенд, порт 3081)."
+
+say "9/10 Часть DSH и ручные шаги (вручную) / DSH part and manual steps"
 cat <<'DSH'
   * Установите пакет как DSH-bundle или добавьте блок из cordis.patch.yml в
     /root/.dsh/profiles/web/cordis.patch.yml (id: mcp-x1o). MCP-строка подхватывается HMR,
@@ -200,18 +313,38 @@ cat <<'DSH'
       npm install -g @earendil-works/pi-coding-agent@1.10.0 @jmfederico/pi-web@1.202612.4
   * Секреты (DEEPSEEK_API_KEY, ZAI_CODING_KEY, TELEGRAM_BOT_TOKEN) — только в
     /run/x1o/secrets.env; в файлы пакета они не входят.
+  * Русификация PI WEB: в существующем /root/.config/pi-web/config.json должны быть
+    defaultLocalization {ru, ru-RU, Europe/Moscow, h23} и plugins.language-russian.enabled=true
+    (см. src/pi-web-config.example.json; скрипт не перезаписывает существующий config без
+    --force-configs). Drop-in 10-ru-locale.conf включает enforcement; после его установки:
+      systemctl daemon-reload && systemctl restart pi-web-server
+    (перезапускается только gateway; pi-web-sessiond не трогать — он держит Pi-сессии).
+  * Форма private-input переводится отдельным патчем установленного PI WEB (идемпотентно,
+    с бэкапом; после обновления PI WEB — повторить):
+      python3 /opt/pi-agent/plugins/language-russian/tools/patch-private-input.py
+      python3 /opt/pi-agent/plugins/language-russian/tools/patch-private-input.py --check
+  * Живой E2E-стенд (опционально, НЕ на production): systemctl start dsh-e2e.service, затем
+      /opt/pi-agent/e2e/run_e2e.py --only A,B      # без Pi
+      /opt/pi-agent/e2e/run_e2e.py --only C        # с реальным Pi
+    после прогона dsh-e2e остаётся inactive; production dsh не перезапускается.
 DSH
 
-say "7/7 Проверка / verify"
+say "10/10 Проверка / verify"
 cat <<'VERIFY'
   systemctl is-active pi-web-sessiond pi-web-server x1o-dsh-watch.timer
   ss -ltnp | grep 8504                      # должен быть только 127.0.0.1
   curl -s http://127.0.0.1:8504/api/pi-web/health
   agent-link health
+  agent-link health --json                  # runtime_version / bridge_tested_version / version_matches
   /usr/local/bin/pi-agent-run /usr/bin/pi mcp list
   /usr/local/sbin/x1o-dsh-ops status
   /usr/local/sbin/x1o-dsh-watch --dry-run
   /opt/pi-agent/test_bridge.py --reuse-dsh  # создаёт тестовые сессии, см. README
+  cd /opt/pi-agent/plugins/language-russian && node tools/validate.mjs
+  cd /opt/pi-agent/plugins/language-russian && \
+    NODE_PATH=/usr/lib/node_modules/@playwright/mcp/node_modules node tools/ui-smoke.cjs
+  systemctl is-active dsh-e2e || true       # стенд выключен, пока не запущен вручную
+  /opt/pi-agent/e2e/run_e2e.py --only A,B   # после systemctl start dsh-e2e
   nginx -t
 VERIFY
 

@@ -1,0 +1,242 @@
+{
+  "cached_keys": 2093,
+  "elapsed_seconds": 0.7,
+  "extra_keys": 257,
+  "extra_namespaces": 11,
+  "failed_items": [],
+  "generated_at": "2026-12-16T13:45:47Z",
+  "generated_catalog": true,
+  "hard_errors": {},
+  "identical_to_source": [
+    "core.actions.groupMCP",
+    "core.appShell.badge",
+    "core.appShell.projectDetail",
+    "core.askUser.questionNumber",
+    "core.auth.providerDetail",
+    "core.conversationLayout.bash",
+    "core.conversationLayout.summary",
+    "core.machines.identity",
+    "core.machines.subtitle",
+    "core.pendingSession.promptAttachments",
+    "core.projectWorkspace.workspaceSummary",
+    "core.sessionTree.characterCount",
+    "core.settingsDialog.mcp",
+    "core.settingsLocalization.languageOption",
+    "core.settingsMcp.heading",
+    "core.settingsPackages.relayName",
+    "core.statusBar.contextUsage",
+    "plugin:files:files.fileProgress",
+    "plugin:git:panel.branchSummary",
+    "plugin:git:panel.git",
+    "plugin:info:panel.componentLine",
+    "plugin:info:panel.detailPath",
+    "plugin:info:panel.packageScope",
+    "plugin:mcp-manager:panel.title",
+    "plugin:pi-web.terminal:terminal.ctrl-c.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-d.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-l.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-r.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-u.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-w.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-z.aria",
+    "plugin:pi-web.terminal:terminal.delete.aria",
+    "plugin:pi-web.terminal:terminal.end.aria",
+    "plugin:pi-web.terminal:terminal.escape.aria",
+    "plugin:pi-web.terminal:terminal.home.aria",
+    "plugin:pi-web.terminal:terminal.meta-backward-word.aria",
+    "plugin:pi-web.terminal:terminal.meta-forward-word.aria",
+    "plugin:scheduled-tasks:dashboard.namedTarget",
+    "plugin:themes:themes.materialName",
+    "plugin:themes:themes.piWebPairName"
+  ],
+  "latin_only": [
+    "core.actions.groupMCP",
+    "core.appShell.badge",
+    "core.appShell.projectDetail",
+    "core.askUser.questionNumber",
+    "core.auth.providerDetail",
+    "core.conversationLayout.bash",
+    "core.conversationLayout.summary",
+    "core.machines.identity",
+    "core.machines.subtitle",
+    "core.pendingSession.promptAttachments",
+    "core.projectWorkspace.workspaceSummary",
+    "core.sessionTree.characterCount",
+    "core.settingsDialog.mcp",
+    "core.settingsLocalization.languageOption",
+    "core.settingsMcp.heading",
+    "core.settingsPackages.relayName",
+    "core.statusBar.contextUsage",
+    "plugin:files:files.fileProgress",
+    "plugin:git:panel.branchSummary",
+    "plugin:git:panel.git",
+    "plugin:info:panel.componentLine",
+    "plugin:info:panel.detailPath",
+    "plugin:info:panel.packageScope",
+    "plugin:mcp-manager:panel.title",
+    "plugin:pi-web.terminal:terminal.backspace.aria",
+    "plugin:pi-web.terminal:terminal.backspace.title",
+    "plugin:pi-web.terminal:terminal.ctrl-c.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-d.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-l.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-r.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-u.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-w.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-z.aria",
+    "plugin:pi-web.terminal:terminal.delete.aria",
+    "plugin:pi-web.terminal:terminal.end.aria",
+    "plugin:pi-web.terminal:terminal.escape.aria",
+    "plugin:pi-web.terminal:terminal.home.aria",
+    "plugin:pi-web.terminal:terminal.meta-backward-word.aria",
+    "plugin:pi-web.terminal:terminal.meta-forward-word.aria",
+    "plugin:pi-web.terminal:terminal.tab.aria",
+    "plugin:scheduled-tasks:dashboard.namedTarget",
+    "plugin:themes:themes.materialName",
+    "plugin:themes:themes.piWebPairName"
+  ],
+  "provider_chain": [
+    "zai",
+    "deepseek"
+  ],
+  "selected_keys": 2093,
+  "source_keys": 2093,
+  "source_namespaces": 64,
+  "swedish_keys": 1836,
+  "swedish_namespaces": 64,
+  "translated_this_run": 0,
+  "usage": {},
+  "warnings": {
+    "core.actions.groupMCP": [
+      "identical to source"
+    ],
+    "core.appShell.badge": [
+      "identical to source"
+    ],
+    "core.appShell.projectDetail": [
+      "identical to source"
+    ],
+    "core.askUser.questionNumber": [
+      "identical to source"
+    ],
+    "core.auth.providerDetail": [
+      "identical to source"
+    ],
+    "core.chatActions.recall": [
+      "line break count changed (16 -> 48)"
+    ],
+    "core.conversationLayout.bash": [
+      "identical to source"
+    ],
+    "core.conversationLayout.summary": [
+      "identical to source"
+    ],
+    "core.machines.identity": [
+      "identical to source"
+    ],
+    "core.machines.subtitle": [
+      "identical to source"
+    ],
+    "core.pendingSession.promptAttachments": [
+      "identical to source"
+    ],
+    "core.projectWorkspace.workspaceSummary": [
+      "identical to source"
+    ],
+    "core.sessionTree.characterCount": [
+      "identical to source"
+    ],
+    "core.settingsDialog.mcp": [
+      "identical to source"
+    ],
+    "core.settingsLocalization.languageOption": [
+      "identical to source"
+    ],
+    "core.settingsMcp.heading": [
+      "identical to source"
+    ],
+    "core.settingsPackages.relayName": [
+      "identical to source"
+    ],
+    "core.statusBar.contextUsage": [
+      "identical to source"
+    ],
+    "plugin:files:files.fileProgress": [
+      "identical to source"
+    ],
+    "plugin:git:panel.branchSummary": [
+      "identical to source"
+    ],
+    "plugin:git:panel.git": [
+      "identical to source"
+    ],
+    "plugin:info:panel.componentLine": [
+      "identical to source"
+    ],
+    "plugin:info:panel.detailPath": [
+      "identical to source"
+    ],
+    "plugin:info:panel.packageScope": [
+      "identical to source"
+    ],
+    "plugin:mcp-manager:panel.title": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.backspace.aria": [
+      "no Cyrillic (technical token?)"
+    ],
+    "plugin:pi-web.terminal:terminal.backspace.title": [
+      "no Cyrillic (technical token?)"
+    ],
+    "plugin:pi-web.terminal:terminal.ctrl-c.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.ctrl-d.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.ctrl-l.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.ctrl-r.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.ctrl-u.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.ctrl-w.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.ctrl-z.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.delete.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.end.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.escape.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.home.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.meta-backward-word.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.meta-forward-word.aria": [
+      "identical to source"
+    ],
+    "plugin:pi-web.terminal:terminal.tab.aria": [
+      "no Cyrillic (technical token?)"
+    ],
+    "plugin:scheduled-tasks:dashboard.namedTarget": [
+      "identical to source"
+    ],
+    "plugin:themes:themes.materialName": [
+      "identical to source"
+    ],
+    "plugin:themes:themes.piWebPairName": [
+      "identical to source"
+    ]
+  }
+}

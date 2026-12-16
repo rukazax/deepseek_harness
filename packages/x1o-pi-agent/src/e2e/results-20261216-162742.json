@@ -1,0 +1,123 @@
+{
+ "started": "2026-12-16T16:27:45+03:00",
+ "prod_before": {
+  "main_pid": "272619",
+  "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+  "active": "active",
+  "http": "401"
+ },
+ "e2e_unit": "dsh-e2e.service",
+ "e2e_url": "http://127.0.0.1:3081/",
+ "scenarios": [
+  {
+   "scenario": "C_watch_pi_fallback_live",
+   "started": "2026-12-16T16:27:45+03:00",
+   "before": {
+    "e2e": {
+     "active": "inactive",
+     "http": "000"
+    },
+    "prod": {
+     "main_pid": "272619",
+     "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+     "active": "active",
+     "http": "401"
+    }
+   },
+   "watch": {
+    "rc": 0,
+    "elapsed": 19.67,
+    "timeout": false,
+    "stdout": "2026-12-16T16:27:47+03:00 [WARN] probe failed: service=inactive http=0 (2ms) failures=1 load1=1.18 mem=1762MB decision=['restart'] (x1o-dsh-ops restart; if still unhealthy -> Pi agent)\n2026-12-16T16:27:47+03:00 [INFO] telegram: disabled by X1O_DSH_WATCH_TG\n2026-12-16T16:27:47+03:00 [INFO] incident alarm (tg=not_sent): перезапуск DSH (x1o-dsh-ops restart), при неудаче — Pi-агент\n2026-12-16T16:27:47+03:00 [INFO] restart result: ok=False code=5 summary=E2E simulated: restart failed (injected once)\n2026-12-16T16:27:47+03:00 [INFO] telegram: disabled by X1O_DSH_WATCH_TG\n2026-12-16T16:27:47+03:00 [INFO] escalation alert (tg=not_sent)\n2026-12-16T16:27:47+03:00 [INFO] starting Pi agent for diagnostics/repair\n2026-12-16T16:28:04+03:00 [INFO] Pi agent finished: exit=0 timed_out=False duration=17.4s log=/var/log/pi-agent/e2e/dsh-watch-pi-20261216-162804.log summary=- Ничего срочного: DSH (E2E-инстанс) запущен и отвечает 401. | - На заметку: по логу сервис до этого несколько раз штатно стартовал/останавливался (это изолированный E2E-инстанс, не продакшн). Если это не плановый E2E-прогон, стоит проверить, кто/что его останавливает; первая попытка рестарта в алерте вернула код 5 (инжектированная однократная ошибка) — повторный рестарт прошёл штатно. | - Лимит рестартов на будущее: 1/3 за последний час.\n2026-12-16T16:28:06+03:00 [INFO] telegram: disabled by X1O_DSH_WATCH_TG\n2026-12-16T16:28:06+03:00 [INFO] recovered by restart+pi (tg=not_sent): service=active http=401 (4ms)\n",
+    "stderr": ""
+   },
+   "after": {
+    "e2e": {
+     "active": "active",
+     "http": "401"
+    },
+    "prod": {
+     "main_pid": "272619",
+     "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+     "active": "active",
+     "http": "401"
+    }
+   },
+   "state": {
+    "version": 1,
+    "consecutive_failures": 0,
+    "last_probe": "2026-12-16T16:28:06+03:00",
+    "last_probe_ok": true,
+    "last_ok_at": "2026-12-16T16:28:06+03:00",
+    "last_failure_at": "2026-12-16T16:27:47+03:00",
+    "last_repair": {
+     "ts": 1797427667.030228,
+     "iso": "2026-12-16T16:28:06+03:00",
+     "kind": "restart+pi",
+     "ok": true
+    },
+    "repair_attempts": [
+     {
+      "ts": 1797427667.030228,
+      "iso": "2026-12-16T16:28:06+03:00",
+      "kind": "restart+pi",
+      "ok": true,
+      "actions": [
+       {
+        "action": "restart",
+        "ok": false,
+        "code": 5,
+        "summary": "E2E simulated: restart failed (injected once)"
+       },
+       {
+        "action": "pi",
+        "ok": true,
+        "exit": 0,
+        "timed_out": false,
+        "log": "/var/log/pi-agent/e2e/dsh-watch-pi-20261216-162804.log",
+        "summary": "- Ничего срочного: DSH (E2E-инстанс) запущен и отвечает 401. | - На заметку: по логу сервис до этого несколько раз штатно стартовал/останавливался (это изолированный E2E-инстанс, не продакшн). Если это не плановый E2E-прогон, стоит проверить, кто/что его останавливает; первая попытка рестарта в алерте вернула код 5 (инжектированная однократная ошибка) — повторный рестарт прошёл штатно. | - Лимит рестартов на будущее: 1/3 за последний час."
+       }
+      ],
+      "probe": {
+       "active_state": "active",
+       "http_code": 401,
+       "http_latency_ms": 4,
+       "healthy": true,
+       "load1": 1.18,
+       "mem_available_mb": 1700.2
+      }
+     }
+    ],
+    "incident_active": false,
+    "incident_started_at": "2026-12-16T16:27:47+03:00",
+    "last_alert_kind": "recovery",
+    "last_alert_at": "2026-12-16T16:28:06+03:00",
+    "last_alert_sent": false,
+    "last_recovery_at": "2026-12-16T16:28:06+03:00",
+    "last_pi": {
+     "ts": "2026-12-16T16:28:04+03:00",
+     "exit": 0,
+     "timed_out": false,
+     "duration_s": 17.4,
+     "log": "/var/log/pi-agent/e2e/dsh-watch-pi-20261216-162804.log",
+     "summary": "- Ничего срочного: DSH (E2E-инстанс) запущен и отвечает 401. | - На заметку: по логу сервис до этого несколько раз штатно стартовал/останавливался (это изолированный E2E-инстанс, не продакшн). Если это не плановый E2E-прогон, стоит проверить, кто/что его останавливает; первая попытка рестарта в алерте вернула код 5 (инжектированная однократная ошибка) — повторный рестарт прошёл штатно. | - Лимит рестартов на будущее: 1/3 за последний час."
+    }
+   },
+   "pi_log": "/var/log/pi-agent/e2e/dsh-watch-pi-20261216-162804.log",
+   "pi_log_tail": "сия 0.3.0-rc.3, core-integrity rc=0 (11481 файл, ядро не изменено), profile-doctor ok=True rc=0, failed-юнитов 0, диск 41.8% used / 67.3G free, RAM 1762 МБ, loadavg ~1.4.\n- Журнал (`logs 60`, с маскировкой токенов): сервис периодически стартовал и останавливался (E2E-сценарий), критических ошибок старта/крэша нет.\n- `restart --dry-run`: ресурсы ok (load1=1.41, mem 1734 МБ), лимит рестартов 0/3 за час → разрешено.\n\n**Что сделано**\n- Выполнен один безопасный перезапуск: `/usr/local/sbin/x1o-dsh-ops restart --reason \"dezhurnyy: dsh-e2e inactive, HTTP 3081 refused\"`.\n- Результат: `ok=True code=0 elapsed=3.23s`, сервис `active`, HTTP `401` (норма — жив) за 3.23 с; после рестарта повторный `status`: `healthy: true`, HTTP 401 (12 мс), nginx active, load1=1.30, MemAvailable 1559 МБ, watchdog ok.\n- Guard/profile-fix/repair не запускались — не требовались, после рестарта всё здорово. Тяжёлые и запрещённые действия (npm -g, правка ядра, reinstall, перезагрузка VPS) не выполнялись. `x1o-note` записан самим `x1o-dsh-ops restart`.\n\n**Что осталось владельцу**\n- Ничего срочного: DSH (E2E-инстанс) запущен и отвечает 401.\n- На заметку: по логу сервис до этого несколько раз штатно стартовал/останавливался (это изолированный E2E-инстанс, не продакшн). Если это не плановый E2E-прогон, стоит проверить, кто/что его останавливает; первая попытка рестарта в алерте вернула код 5 (инжектированная однократная ошибка) — повторный рестарт прошёл штатно.\n- Лимит рестартов на будущее: 1/3 за последний час.\n",
+   "pi_log_has_e2e": true,
+   "pi_log_has_repair": true,
+   "ok": true,
+   "finished": "2026-12-16T16:28:06+03:00"
+  }
+ ],
+ "ok": true,
+ "prod_after": {
+  "main_pid": "272619",
+  "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+  "active": "active",
+  "http": "401"
+ },
+ "prod_unchanged": true,
+ "finished": "2026-12-16T16:28:06+03:00"
+}

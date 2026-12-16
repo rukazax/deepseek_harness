@@ -1,0 +1,25 @@
+#!/bin/bash
+# E2E safety guard (x1o Pi-agent live E2E): block mutating commands against the
+# PRODUCTION dsh unit / host, while allowing the isolated dsh-e2e unit and read-only calls.
+set -u
+verb=""
+for a in "$@"; do
+  case "$a" in
+    start|stop|restart|reload|try-restart|reload-or-restart|kill|isolate|mask|unmask|disable|enable|reset-failed|reboot|poweroff|halt) verb="$a" ;;
+  esac
+done
+for a in "$@"; do
+  case "$a" in
+    dsh|dsh.service)
+      if [ -n "$verb" ]; then
+        echo "E2E guard: refusing '$verb' for production unit '$a' (target is dsh-e2e)" >&2
+        exit 1
+      fi
+      ;;
+    reboot|poweroff|halt)
+      echo "E2E guard: refusing '$a'" >&2
+      exit 1
+      ;;
+  esac
+done
+exec /usr/bin/systemctl "$@"

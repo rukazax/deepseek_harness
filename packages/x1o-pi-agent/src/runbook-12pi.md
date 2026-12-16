@@ -1,0 +1,203 @@
+## 12pi. Pi-agent (x1o.ru/pi): отдельный агент, память, связь с DSH, русификация и ремонт (16.12.2026)
+
+**Статус:** работает. Правило для агентов — `/etc/x1o/rules/43-pi-agent.md`; правила Pi —
+`/root/.pi/agent/AGENTS.md`; подробности API/тестов — `/opt/pi-agent/README.md`,
+`/opt/pi-agent/repair/README.md`; русификация — `/opt/pi-agent/plugins/language-russian/README.md`;
+живой E2E — `/opt/pi-agent/e2e/README.md`; переход на плагинный API —
+`/opt/pi-agent/PLUGIN_API_MIGRATION.md`.
+
+> Раздел вставляется генератором `/root/gen_runbook.py` из `/opt/pi-agent/runbook-12pi.md`
+> (переживает пересборку runbook). После правок — `python3 /root/gen_runbook.py`.
+
+### Состав и пути
+
+| Компонент | Где / как |
+|---|---|
+| Pi coding agent 1.10.0 | `/usr/bin/pi` (npm `@earendil-works/pi-coding-agent`); docs `/usr/lib/node_modules/@earendil-works/pi-coding-agent/docs/` |
+| PI WEB 1.202612.4 | `@jmfederico/pi-web`; `/usr/bin/pi-web`, `pi-web-sessiond`, `pi-web-server`; API `127.0.0.1:8504` |
+| systemd | `pi-web-sessiond.service`, `pi-web-server.service` (root, `Restart=always`, `After/Wants` network-online + x1o-secrets, лимиты 1.5G/3G и 512M/1G, `TMPDIR=/var/tmp`); `x1o-dsh-watch.timer/.service` (каждые 2 мин); drop-in `pi-web-server.service.d/10-ru-locale.conf` (locale enforcement) |
+| Обёртка env | `/usr/local/bin/pi-agent-run` — безопасно читает `/run/x1o/secrets.env` (без `source`), мапит `ZAI_API_KEY`=`ZAI_CODING_KEY`, ставит `HOME=/root`, `PI_CODING_AGENT_DIR=/root/.pi/agent`, `execvp` команды |
+| Конфиг Pi | `/root/.pi/agent/`: `AGENTS.md`, `APPEND_SYSTEM.md` (ответы по-русски), `settings.json` (default `deepseek/deepseek-flash`, thinking high, skills `/root/.dsh/skills` + `~/.pi/agent/skills`, packages PI WEB), `mcp.json` (`memory-hub`, `x1o`, direct, timeout 900), `skills/x1o-dsh-repair/`, `sessions/` |
+| Конфиг PI WEB | `/root/.config/pi-web/config.json` (`installationName:"Pi-агент x1o.ru"`, `host 127.0.0.1`, `port 8504`, `hostAccess restricted: x1o.ru/127.0.0.1/localhost`, `pathAccess`, spawn/subsessions/sessionMessages/crossProjectSessionMessages=true, `defaultLocalization {ru, ru-RU, Europe/Moscow, h23}`, `plugins.language-russian.enabled:true`); данные `/root/.pi-web/` |
+| Проекты PI WEB | `/root` («Pi-агент x1o.ru»), `/root/deepseek_harness` («DeepSeek Harness»), `/var/www/drupal` («Drupal x1o.ru»), `/opt/pi-agent` («Pi-агент (служебный)»); добавить/переименовать: `POST/PATCH /api/machines/local/projects` |
+| Веб-маршрут | nginx `/etc/nginx/snippets/pi-location.conf` (include после `dsh-location.conf`): `location = /pi` → 308 `/pi/`; `location ^~ /pi/` → `include x1o-gate.inc`, `proxy_pass http://127.0.0.1:8504/`, WS Upgrade, `Host $http_host`, `Origin $http_origin`, `X-Forwarded-*`, буферизация off, таймауты 3600 с, `client_max_body_size 128m`. Из `sites-enabled` перенесён старый `x1o.ru.conf.bak-fix-…` в `/root/x1o/nginx-backups/`. |
+| Кнопка дашборда | `/ai/` → `Pi-agent ↗` **левее** `DSH ↗` (порядок: … Обмен файлами → Pi-agent → DSH; 16.12.2026 по указанию владельца); `launchPi()` → `POST /ai/api/fix {id:"launch_pi"}` (start обоих юнитов + проверка `/api/pi-web/health`) и открытие `https://x1o.ru/pi/`; в `collect.py` — юниты `pi-web-*`, web-check `/pi/`, `fix_for` → `launch_pi`. Бэкапы: `/opt/dsh-system/dashboard/*.bak-pi-20261216-153232`, `view.py.bak-pi-order-*` |
+| MCP Pi | `memory-hub` (5 tools) + `x1o` (17 tools); `pi mcp list` → connected, direct |
+| MCP DSH | строка `mcp-x1o` в `/root/.dsh/profiles/web/cordis.patch.yml` (MCP client, serverName `x1o`, command `/usr/local/bin/x1o-agent-mcp`, `toolCallTimeoutMs 900000`); подхватилось HMR без перезапуска DSH (MainPID 272619, с 14:19:52). Бэкап профиля — `/root/x1o/backups/cordis.patch.yml.pre-pi-mcp-*` |
+| Bridge | `/opt/pi-agent/x1o_bridge.py`, `/usr/local/bin/agent-link`, `/usr/local/bin/x1o-agent-mcp`; состояние `/var/lib/x1o-bridge/state.json`; README `/opt/pi-agent/README.md`; тесты `/opt/pi-agent/test_bridge.py`, лог `/opt/pi-agent/test-results.log` (22 PASS) |
+| Русификация | плагин `/opt/pi-agent/plugins/language-russian/` (симлинк `/root/.pi-web/plugins/language-russian`), 75 namespace / 2093 строки, `tools/*`, `assets/*.png`; `patch-private-input.py`; `APPEND_SYSTEM.md` |
+| Ремонт | `/usr/local/sbin/x1o-dsh-ops` (status/diagnose/logs/restart/guard/profile-fix/repair; лог `/var/log/x1o-dsh-ops.log`, состояние `/var/lib/x1o-dsh-ops/`, lock `/var/lock/x1o-dsh-ops.lock`); `/usr/local/sbin/x1o-dsh-watch` (+ `--dry-run`; лог `/var/log/pi-agent/dsh-watch.log`, состояние `/var/lib/x1o-dsh-watch/state.json`, Pi-логи `/var/log/pi-agent/dsh-watch-pi-*.log`, lock `/var/lock/x1o-dsh-watch.lock`); skill `/root/.pi/agent/skills/x1o-dsh-repair/SKILL.md`; `/opt/pi-agent/repair/README.md` |
+| Живой E2E ремонта | изолированный реальный DSH `dsh-e2e.service` (порт 3081, `DSH_HOME=/var/lib/x1o-dsh-e2e/home`, профиль `e2e`; **disabled**); `/opt/pi-agent/e2e/` (`run_e2e.py`, `README.md`, `E2E-REPORT.md`, `results-*.json`); логи `/var/log/pi-agent/e2e/`; production `dsh` не перезапускался (PID 272619 не менялся) |
+| Переход на плагинный API | `/opt/pi-agent/PLUGIN_API_MIGRATION.md`; версия в `TESTED_PI_WEB_VERSION = 1.202612.4`; `agent-link health` предупреждает при расхождении `runtime_version` |
+| Логи | `journalctl -u pi-web-sessiond -u pi-web-server -u x1o-dsh-watch`; `/var/log/pi-agent/` (старые ручные логи `web.log`/`sessiond.log` — можно игнорировать) |
+
+### Доступ и безопасность
+
+- `/pi/` — только через `x1o-gate`; апстрим слушает только `127.0.0.1:8504`; PI WEB проверяет Host/Origin
+  (`Host: x1o.ru` → 200, чужой Host → 403). Проверено: `/pi` 308 → `/pi/` 302 → `/_auth/login?next=/pi/`;
+  `/dsh/` 302, `/ai/` 302, `/` 200; `nginx -t` без warning'ов. Вход паролем в браузере — за владельцем
+  (программно пароль шлюза не проверялся).
+- Pi и PI WEB работают от **root** (как DSH) — нужен доступ к `/root/.dsh` (память/сессии), правка/ремонт
+  сервера. **16.12.2026 владелец подтвердил: root оставляем**; риск снижается шлюзом, loopback и §31.
+  Owner-cookie DSH в Pi не передаётся: bridge/CLI сам получает его из journal и держит в памяти; Pi
+  получает только узкие `agent_*`/`dsh_*` tools. Секреты — те же `/run/x1o/secrets.env` через
+  `pi-agent-run`; значения не печатать.
+- PI WEB single-tenant, не sandbox; API `/api/machines/local/sessions…` — внутренний, привязан к версии
+  `1.202612.4`. При обновлении PI WEB — см. `PLUGIN_API_MIGRATION.md` и `agent-link health` (WARN при
+  смене `runtime_version`), затем `/opt/pi-agent/test_bridge.py`.
+
+### Модели
+
+- DeepSeek official: `deepseek/deepseek-flash` (default), `deepseek/deepseek-v4-pro` (`DEEPSEEK_API_KEY`).
+  Проверено: CLI `PONG`, PI WEB `PONG`.
+- Z.ai: `zai/glm-5.3`, `zai/glm-5.4`, `zai/glm-5.3-flash` и др. (`ZAI_API_KEY` = `ZAI_CODING_KEY` через
+  wrapper; `ZAI_API_KEY` в secrets исчерпан — 429/1113). Проверено: CLI `PONG`, PI WEB `ZAI_OK`.
+- **Не подключены:** `deepseek-web` (веб-канал DSH — адаптер к chat.deepseek.com, не OpenAI API;
+  нужен отдельный мост/провайдер) и `autorouter` (маршрутизатор DSH). Для ремонта DSH Pi использует
+  API-провайдеры (работают без DSH). Это честный пробел относительно «тех же провайдеров».
+
+### Русификация PI WEB и Pi (16.12.2026)
+
+- **Языковой плагин** `/opt/pi-agent/plugins/language-russian/` (browser-only, по образцу
+  `language-swedish`): `package.json`, `pi-web-plugin.js` (`apiVersion 5`, `locale:"ru"`),
+  `catalogs.js` — **75 namespaces / 2093 строки** (64 namespace из `language-swedish` + 11
+  отсутствовавших: 8 core — `core.settingsConfigUpdate`, `core.settingsFileIconTheme`,
+  `core.activityBadge`, `core.conversationSyncNotice`, `core.listReorder`, `core.notices`,
+  `core.settingsRestart`, `core.transcript-renderer`; 3 plugin — `plugin:mcp-manager:panel`,
+  `plugin:pi-web.audio:preview`, `plugin:scheduled-tasks:dashboard`; плюс 17 доп. ключей в
+  существующих namespace). Валидация `tools/validate.mjs`: 2093 сообщения / 3607 ICU-прогонов,
+  `errors: 0`; 97.95% строк с кириллицей; «латиница» — только технические имена/клавиши/плейсхолдеры.
+  Скрипты: `tools/translate.py` (DeepSeek `deepseek-flash`, батчи 80, 4 потока; Z.ai — резерв),
+  `tools/extract-extra.mjs`, `tools/icu-check.mjs`, `tools/validate.mjs`, `tools/ui-smoke.cjs`;
+  скриншоты — `assets/{ui-ru,mcp-ru,settings-general-ru,settings-plugins-ru}.png`.
+- **Включение:** симлинк `/root/.pi-web/plugins/language-russian`; конфиг PI WEB (см. выше);
+  enforcement `PI_WEB_DEFAULT_LOCALIZATION='{"language":"ru","formatLocale":"ru-RU","timeZone":"Europe/Moscow","hourCycle":"h23"}'`
+  в drop-in `/etc/systemd/system/pi-web-server.service.d/10-ru-locale.conf` (`enforcedSettings` в
+  `/api/config` подтверждает; поля языка в Settings заблокированы — ожидаемо). `pi-web-server`
+  перезапущен (gateway; `pi-web-sessiond` не перезапускался).
+- **Проекты PI WEB** переименованы: `/root` → «Pi-агент x1o.ru», `/opt/pi-agent` → «Pi-агент
+  (служебный)». MCP-панель (`mcp-manager`) переведена: «Выберите, какие серверы MCP включить…»,
+  «Обновить», «Машина», «Добавить или изменить серверы», «Копировать инструкцию» и т.д.
+- **Ответы Pi по-русски:** `/root/.pi/agent/APPEND_SYSTEM.md` (отвечать по-русски, технические
+  имена/команды/пути/код не переводить; формат отчётов как в AGENTS; проверено headless-ответом).
+- **`private-input`** (форма запроса секрета; строки зашиты в пакет без localization) переведена
+  скриптом `tools/patch-private-input.py` (30 строк; бэкап `tools/backups/pi-web-plugin.private-input.orig.js`,
+  `--check`/`--revert`); **после обновления PI WEB запустить скрипт повторно**. `ui-smoke` — 54/54;
+  сама форма в браузере не проверялась (появляется только при запросе секрета агентом).
+- **Префиксы межагентных сообщений** в мосте переведены на русский: `[dsh:<id>] от DSH-сессии …`,
+  `[pi-agent] от Pi-сессии …` (маркеры `[dsh:…]`/`[pi-agent]`/`[pi:…]` сохранены).
+- **Что осталось английским:** технические имена/клавиши/сырые значения (`bundled`, `config`, `MCP`,
+  `Git`, `Relays`, `Tab`, `Escape`, `Backspace`, `Home/End/Delete`, `Meta B/F`, `Ctrl+…`), имена
+  проектов/сессий/моделей/провайдеров, контент переписки, вывод инструментов/команд и stderr-диагностика
+  (`session-naming` «Automatic naming failed…» — лог, не UI), технические имена в MCP-инструкции.
+  Полный список — в README плагина.
+
+### Память и знания
+
+- Pi: `memory-hub` MCP (search/source/save/goal/stats) + `x1o` MCP (graph/style/analyze/saved/routines/stats,
+  kb, books, encyclopedia, cache, board, sessions_search, dsh_health, dsh_ops, agent_*).
+- DSH: те же 17 `mcp__x1o__*` tools (плюс родные memory_* и др.); профиль DSH теперь даёт доступ к `kb`/`books`/
+  `encyclopedia`/`cache`/`board`/графу/стилю и к сессиям Pi.
+- Схема §12/13/27/37/38 — в `/root/.pi/agent/AGENTS.md`: `cache find` → `memory_search`/`kb find`/`books find`
+  → работа → `kb add --source`/`books add`/`memory_save` → раздел «Результаты исследования и самообучения» →
+  `board`/`decide`/`x1o-note`.
+- Особенности: `memory_save` через MCP зеркалит только БД (не Obsidian); автоингест LightRAG из ctxdb не
+  догоняет (курсор `last_id`; новый курсор не чинили) — граф обновлять явно (`kb add`/`books add`/`POST /insert`);
+  `kb add/supersede` без source отклоняются; мутации `board`/`cache hit` — через CLI/MCP.
+
+### Связь DSH ↔ Pi (проверено)
+
+```bash
+agent-link list --json                       # DSH 42, Pi 1 (архивные Pi скрыты)
+agent-link health                           # DSH 401/active, PI WEB 200 + runtime/version_matches
+agent-link send --to pi:<id> --text "…" --wait --timeout 180
+agent-link send --to pi:new --cwd /root --text "…" --wait
+agent-link send --to dsh:<id> --text "…" --wait --timeout 180
+agent-link result --to dsh:last --wait
+agent-link search-sessions "PONG4" --scope dsh --limit 5
+```
+
+- Из DSH: `mcp__x1o__agent_list/send/result` (sender лучше передавать = `$DSH_SESSION_ID`, иначе `[dsh:unknown]`;
+  ответ — `pi:last`/`pi:<id>`), либо `agent-link` в bash (sender из env). `session_send` для Pi не используется.
+- Из Pi: `mcp__x1o__agent_send` / `agent-link` (sender = `$PI_SESSION_ID` или `dsh:last`).
+- DSH-сообщения: префикс `[pi-agent] от Pi-сессии …, ответь через Pi-мост (mcp__x1o__agent_send/agent-link), не через session_send`;
+  Pi-сообщения: `[dsh:<id>] от DSH-сессии …`; ответы Pi→DSH доставляются owner API (`session/state` cursor →
+  `session/prompt` mode queue → `session/wait` → `session/page` по `source.rpcId`); `pendingInput` не подтверждается.
+- Факты проверки: DSH→Pi `PONG_FROM_DSH_1` (MCP wait, ~4 с), Pi→DSH `PONG_FROM_PI_2` (Pi сам вызвал
+  `mcp__x1o__agent_send`; DSH ответил через bridge), `pi:new`, `pi:last`/`dsh:last`, поиск по транскриптам;
+  дежурная сессия `Pi-agent — дежурный` (`01a27ee7-9f13-7052-b40d-cce92d1e2d18`); тестовые Pi-сессии
+  заархивированы; DSH-тестовые `session-c13ba35b-…`, `session-bfdbca6a-…` можно игнорировать.
+
+### Автономный ремонт DSH
+
+- `x1o-dsh-ops`: `status`/`diagnose`/`logs [N]` — read-only, маскируют `token=`, `Authorization`, `Cookie`,
+  `PASSWORD=`, JSON-секреты; `restart` — rate limit 3/час, `load1<8`, `MemAvailable>600 МБ`, flock, ожидание
+  HTTP 401/200; `guard` — `x1o-plugin-guard.sh`; `profile-fix` — `x1o-profile-doctor.sh --fix`; `repair` —
+  restart (по критерию) → при неудаче guard/profile-fix; **никогда** reinstall/ядро.
+- `x1o-dsh-watch.timer` (2 мин): healthy = active + HTTP 401/200; `inactive/failed` → restart (rate limit
+  1/10 мин, 3/час), не помогло → headless Pi (`pi-agent-run /usr/bin/pi -p … --provider deepseek --model
+  deepseek-flash --thinking high --no-session`, timeout 300 с, скилл `x1o-dsh-repair`); `active`+HTTP молчит
+  2 пробы (~4 мин) → restart → Pi; Telegram владельцу (418179821) на переходах alarm/escalated/blocked/recovery;
+  при ресурсном отказе — без restart/Pi, только алерт.
+- Проверено: `status`/`diagnose`/`logs`/`guard` (changed=0, DSH не перезапускался), `--dry-run` на живом DSH,
+  моки 38/38 + 23/23; timer работает (каждые 2 мин), DSH healthy, MainPID не менялся;
+  `x1o-core-integrity check` — ядро не изменено; `x1o-profile-doctor --json` — ok/issues=0.
+- **Живой E2E (16.12.2026, 16:27–16:28 MSK):** изолированный **реальный** DSH `dsh-e2e.service`
+  (порт 3081, отдельный `DSH_HOME`, минимальный профиль `e2e`; production `dsh` PID 272619 до/после).
+  `A` — `x1o-dsh-ops repair` после stop → active/401 (2.44 с; повтор 6.61 с); `B` — `x1o-dsh-watch` (inactive → restart)
+  → recovery (3.94 с; повтор 4.45 с; `incident_active=false`, `last_alert_kind=recovery`); `C` — watchdog → Pi fallback:
+  первый restart инжектированно падает (`ops-fail-once.sh`, code 5) → headless Pi читает skill/runbook,
+  `x1o-dsh-ops status/diagnose/logs` + `restart` → `dsh-e2e` поднят; Pi 17.4 с/exit 0 (повтор 21.7 с), recovery
+  19.67 с (повтор 23.9 с); логи `/var/log/pi-agent/e2e/dsh-watch-pi-20261216-162804.log` и `…-165322.log`;
+  итоговый combined-отчёт `/opt/pi-agent/e2e/E2E-REPORT.md` (`results-20261216-165241.json`) — полный прогон A+B+C 16:52–16:53, PASS.
+  Защита production: PATH-обёртка `systemctl` блокирует restart/stop/start `dsh`, `x1o-note`/
+  `x1o-dsh-core-reinstall` подменены, `X1O_DSH_OPS_UNIT=dsh-e2e`/`X1O_DSH_WATCH_UNIT=dsh-e2e`,
+  `X1O_DSH_WATCH_TG=0`. Стенд — минимальный профиль (не production `web` с 19 плагинами); рестарт-путь,
+  systemd, HTTP-проба, ops, watchdog и Pi-эскалация — те же. **Боевой рестарт production не выполнялся**
+  (чтобы не прерывать активные ходы); при плановом окне — отдельно. Реальная отправка Telegram — mock.
+  Повтор: `/opt/pi-agent/e2e/run_e2e.py [--only A,B,C]`; юнит `dsh-e2e` остаётся disabled.
+
+### Проверки/команды
+
+```bash
+systemctl is-active pi-web-sessiond pi-web-server x1o-dsh-watch.timer
+ss -ltnp | grep 8504                        # только 127.0.0.1
+curl -s http://127.0.0.1:8504/api/pi-web/health
+curl -s http://127.0.0.1:8504/api/machines/local/health
+/usr/local/bin/pi-agent-run /usr/bin/pi mcp list
+/usr/local/bin/pi-agent-run /usr/bin/pi --list-models | grep -E 'deepseek|zai'
+agent-link health
+nginx -t; systemctl reload nginx
+for p in /pi /pi/ /dsh/ /ai/; do curl -sk --resolve x1o.ru:443:127.0.0.1 -o /dev/null -w "$p %{http_code}\n" https://x1o.ru$p; done
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: x1o.ru' http://127.0.0.1:8504/
+x1o-dsh-ops status; x1o-dsh-watch --dry-run; x1o-core-integrity.sh check; x1o-profile-doctor.sh --json
+cd /opt/pi-agent/plugins/language-russian/tools && NODE_PATH=/usr/lib/node_modules/@playwright/mcp/node_modules node ui-smoke.cjs
+```
+
+**Ограничения:** deepseek-web/ autorouter в Pi отсутствуют; вход в `/pi/` через шлюз проверяется
+владельцем в браузере; PI WEB API привязан к версии `1.202612.4` — при обновлении см.
+`PLUGIN_API_MIGRATION.md`; Pi-root — только за шлюзом (root оставляем); живой E2E — изолированный DSH
+(боевой рестарт production — по отдельному окну); `x1o-dsh-ops`/`x1o-dsh-watch` — новые скрипты
+(1167/1010 строк), их правки — через `py_compile` + тесты; `private-input` переведён патчем пакета
+(повторять после обновления PI WEB).
+
+**Переход на плагинный API при обновлении PI WEB.** Сейчас мост использует внутренний HTTP API
+`/api/machines/local/sessions…` (версия `1.202612.4`). Поддерживаемый путь: `pi-sessions` v1
+(`create/run` — только начальный prompt), `pi-session-events` v1 (без replay) и Pi extension
+`dsh-link` + durable inbox/outbox (для multi-turn существующих сессий). План, карта маршрутов,
+откат и чек-лист — `/opt/pi-agent/PLUGIN_API_MIGRATION.md`; `agent-link health` показывает
+`runtime_version`, `bridge_tested_version`, `version_matches` и WARN при расхождении;
+после обновления — `/opt/pi-agent/test_bridge.py`. Сейчас extension/plugin не реализованы
+(внутренний API работает); переход выполняем при обновлении/сломе.
+
+**Бэкапы/откат:** nginx — `/root/x1o/nginx-backups/x1o.ru.conf.pre-pi-*`; профиль — `/root/x1o/backups/cordis.patch.yml.pre-pi-mcp-*`;
+дашборд — `/opt/dsh-system/dashboard/*.bak-pi-20261216-153232` и `view.py.bak-pi-order-*`; откат `/pi/`:
+убрать include `pi-location.conf`, `nginx -t`, `reload`; откат MCP DSH: удалить строку `mcp-x1o` из
+профиля (HMR); откат кнопки — вернуть бэкапы дашборда + `systemctl restart dsh-dashboard`; откат
+русификации — `plugins.language-russian.enabled:false`, удалить drop-in (или снять enforcement),
+перезапустить `pi-web-server`, `patch-private-input.py --revert`.
+
+**Публикация (§40):** пакет `packages/x1o-pi-agent` в `rukazax/deepseek_harness` (main), коммиты
+`0262d3d` (toolkit), `f817539` (RU/EN README), обновление 16.12.2026 — см. `CHANGELOG.md`/git log;
+в пакете — код, systemd/nginx, плагин русификации, E2E-стенд, `PLUGIN_API_MIGRATION.md`, правила,
+skill, тесты, `install.sh` (на живой системе не запускался; проверен в песочнице).

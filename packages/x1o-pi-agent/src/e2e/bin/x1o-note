@@ -1,0 +1,5 @@
+#!/bin/bash
+# E2E guard: keep E2E notes out of the production runbook; log locally instead.
+mkdir -p /var/log/pi-agent/e2e
+printf '%s E2E-NOTE %s\n' "$(date -Is)" "$*" >> /var/log/pi-agent/e2e/pi-notes.log
+exit 0

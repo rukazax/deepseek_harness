@@ -1,0 +1,372 @@
+{
+ "started": "2026-12-16T16:52:44+03:00",
+ "prod_before": {
+  "main_pid": "272619",
+  "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+  "active": "active",
+  "http": "401"
+ },
+ "e2e_unit": "dsh-e2e.service",
+ "e2e_url": "http://127.0.0.1:3081/",
+ "scenarios": [
+  {
+   "scenario": "A_ops_repair_live",
+   "started": "2026-12-16T16:52:44+03:00",
+   "before": {
+    "e2e": {
+     "active": "inactive",
+     "http": "000"
+    },
+    "prod": {
+     "main_pid": "272619",
+     "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+     "active": "active",
+     "http": "401"
+    }
+   },
+   "ops": {
+    "rc": 0,
+    "elapsed": 6.61,
+    "timeout": false,
+    "json": {
+     "action": "repair",
+     "ok": true,
+     "code": 0,
+     "dry_run": false,
+     "reason": "live-e2e:A-ops-repair",
+     "ts": "2026-12-16T16:52:46+03:00",
+     "actions": [
+      {
+       "action": "restart",
+       "ok": true,
+       "code": 0,
+       "dry_run": false,
+       "unit": "dsh-e2e",
+       "reason": "live-e2e:A-ops-repair",
+       "ts": "2026-12-16T16:52:47+03:00",
+       "resources": {
+        "load1": 2.45,
+        "mem_available_mb": 1954.8,
+        "max_load1": 8.0,
+        "min_mem_mb": 600.0,
+        "ok": true
+       },
+       "rate": {
+        "used_last_hour": 1,
+        "limit": 3,
+        "allowed": true,
+        "retry_after_s": 0
+       },
+       "elapsed_s": 4.27,
+       "summary": "restarted dsh-e2e: active, HTTP 401 (21 мс) за 4.27 с; reason=live-e2e:A-ops-repair",
+       "service": {
+        "unit": "dsh-e2e",
+        "state": "active",
+        "active": true,
+        "rc": 0,
+        "error": ""
+       },
+       "http": {
+        "code": 401,
+        "latency_ms": 21,
+        "ok": true,
+        "error": "",
+        "url": "http://127.0.0.1:3081/"
+       },
+       "systemctl_rc": 0,
+       "systemctl_err": "",
+       "note": {
+        "rc": 0,
+        "out": ""
+       }
+      }
+     ],
+     "recommendations": [],
+     "status_before": {
+      "ts": "2026-12-16T16:52:46+03:00",
+      "dsh_state": "inactive",
+      "dsh_active": false,
+      "http_code": 0,
+      "http_latency_ms": 2,
+      "http_ok": false,
+      "healthy": false,
+      "load1": 2.49,
+      "mem_available_mb": 1843.76171875,
+      "last_error": "-- No entries --"
+     },
+     "status_after": {
+      "ts": "2026-12-16T16:52:52+03:00",
+      "dsh_state": "active",
+      "dsh_active": true,
+      "http_code": 401,
+      "http_latency_ms": 8,
+      "http_ok": true,
+      "healthy": true,
+      "load1": 2.58,
+      "mem_available_mb": 1883.3125,
+      "last_error": "-- No entries --"
+     },
+     "summary": "restored; actions=['restart']; reason=live-e2e:A-ops-repair"
+    }
+   },
+   "after": {
+    "e2e": {
+     "active": "active",
+     "http": "401"
+    },
+    "prod": {
+     "main_pid": "272619",
+     "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+     "active": "active",
+     "http": "401"
+    }
+   },
+   "ok": true,
+   "finished": "2026-12-16T16:52:52+03:00"
+  },
+  {
+   "scenario": "B_watch_auto_repair_live",
+   "started": "2026-12-16T16:52:52+03:00",
+   "before": {
+    "e2e": {
+     "active": "inactive",
+     "http": "000"
+    },
+    "prod": {
+     "main_pid": "272619",
+     "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+     "active": "active",
+     "http": "401"
+    }
+   },
+   "watch": {
+    "rc": 0,
+    "elapsed": 4.45,
+    "timeout": false,
+    "stdout": "2026-12-16T16:52:54+03:00 [WARN] probe failed: service=inactive http=0 (3ms) failures=1 load1=2.58 mem=2156MB decision=['restart'] (x1o-dsh-ops restart; if still unhealthy -> Pi agent)\n2026-12-16T16:52:54+03:00 [INFO] telegram: disabled by X1O_DSH_WATCH_TG\n2026-12-16T16:52:54+03:00 [INFO] incident alarm (tg=not_sent): перезапуск DSH (x1o-dsh-ops restart), при неудаче — Pi-агент\n2026-12-16T16:52:58+03:00 [INFO] restart result: ok=True code=0 summary=restarted dsh-e2e: active, HTTP 401 (14 мс) за 4.12 с; reason=watch: service_not_active; failures=1\n2026-12-16T16:52:58+03:00 [INFO] telegram: disabled by X1O_DSH_WATCH_TG\n2026-12-16T16:52:58+03:00 [INFO] recovered by restart (tg=not_sent): service=active http=401 (4ms)\n",
+    "stderr": ""
+   },
+   "after": {
+    "e2e": {
+     "active": "active",
+     "http": "401"
+    },
+    "prod": {
+     "main_pid": "272619",
+     "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+     "active": "active",
+     "http": "401"
+    }
+   },
+   "state": {
+    "version": 1,
+    "consecutive_failures": 0,
+    "last_probe": "2026-12-16T16:52:58+03:00",
+    "last_probe_ok": true,
+    "last_ok_at": "2026-12-16T16:52:58+03:00",
+    "last_failure_at": "2026-12-16T16:52:54+03:00",
+    "last_repair": {
+     "ts": 1797429174.4898329,
+     "iso": "2026-12-16T16:52:58+03:00",
+     "kind": "restart",
+     "ok": true
+    },
+    "repair_attempts": [
+     {
+      "ts": 1797427654.4575667,
+      "iso": "2026-12-16T16:27:38+03:00",
+      "kind": "restart",
+      "ok": true,
+      "actions": [
+       {
+        "action": "restart",
+        "ok": true,
+        "code": 0,
+        "summary": "restarted dsh-e2e: active, HTTP 401 (412 мс) за 3.72 с; reason=watch: service_not_active; failures=1"
+       }
+      ],
+      "probe": {
+       "active_state": "active",
+       "http_code": 401,
+       "http_latency_ms": 4,
+       "healthy": true,
+       "load1": 1.22,
+       "mem_available_mb": 1258.3
+      }
+     },
+     {
+      "ts": 1797429174.4898329,
+      "iso": "2026-12-16T16:52:58+03:00",
+      "kind": "restart",
+      "ok": true,
+      "actions": [
+       {
+        "action": "restart",
+        "ok": true,
+        "code": 0,
+        "summary": "restarted dsh-e2e: active, HTTP 401 (14 мс) за 4.12 с; reason=watch: service_not_active; failures=1"
+       }
+      ],
+      "probe": {
+       "active_state": "active",
+       "http_code": 401,
+       "http_latency_ms": 4,
+       "healthy": true,
+       "load1": 2.53,
+       "mem_available_mb": 1974.5
+      }
+     }
+    ],
+    "incident_active": false,
+    "incident_started_at": "2026-12-16T16:52:54+03:00",
+    "last_alert_kind": "recovery",
+    "last_alert_at": "2026-12-16T16:52:58+03:00",
+    "last_alert_sent": false,
+    "last_recovery_at": "2026-12-16T16:52:58+03:00",
+    "last_pi": null
+   },
+   "ok": true,
+   "finished": "2026-12-16T16:52:58+03:00"
+  },
+  {
+   "scenario": "C_watch_pi_fallback_live",
+   "started": "2026-12-16T16:52:58+03:00",
+   "before": {
+    "e2e": {
+     "active": "inactive",
+     "http": "000"
+    },
+    "prod": {
+     "main_pid": "272619",
+     "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+     "active": "active",
+     "http": "401"
+    }
+   },
+   "watch": {
+    "rc": 0,
+    "elapsed": 23.9,
+    "timeout": false,
+    "stdout": "2026-12-16T16:53:00+03:00 [WARN] probe failed: service=inactive http=0 (2ms) failures=1 load1=2.53 mem=2188MB decision=['restart'] (x1o-dsh-ops restart; if still unhealthy -> Pi agent)\n2026-12-16T16:53:00+03:00 [INFO] telegram: disabled by X1O_DSH_WATCH_TG\n2026-12-16T16:53:00+03:00 [INFO] incident alarm (tg=not_sent): перезапуск DSH (x1o-dsh-ops restart), при неудаче — Pi-агент\n2026-12-16T16:53:00+03:00 [INFO] restart result: ok=False code=5 summary=E2E simulated: restart failed (injected once)\n2026-12-16T16:53:00+03:00 [INFO] telegram: disabled by X1O_DSH_WATCH_TG\n2026-12-16T16:53:00+03:00 [INFO] escalation alert (tg=not_sent)\n2026-12-16T16:53:00+03:00 [INFO] starting Pi agent for diagnostics/repair\n2026-12-16T16:53:22+03:00 [INFO] Pi agent finished: exit=0 timed_out=False duration=21.7s log=/var/log/pi-agent/e2e/dsh-watch-pi-20261216-165322.log summary=**Что осталось владельцу** | - Ничего срочного. Действий владельца не требуется; это был E2E-инцидент с однократной инъекцией сбоя рестарта. | - При желании — проверить, что именно E2E-стенд (`dsh-e2e`, порт 3081) остаётся изолированным и не влияет на боевой `dsh.service`. Непроверенным осталось содержание страницы `/dsh/` через nginx (не открывал, вне рамок skill), но HTTP 401 и `active` подтверждают норму.\n2026-12-16T16:53:24+03:00 [INFO] telegram: disabled by X1O_DSH_WATCH_TG\n2026-12-16T16:53:24+03:00 [INFO] recovered by restart+pi (tg=not_sent): service=active http=401 (3ms)\n",
+    "stderr": ""
+   },
+   "after": {
+    "e2e": {
+     "active": "active",
+     "http": "401"
+    },
+    "prod": {
+     "main_pid": "272619",
+     "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+     "active": "active",
+     "http": "401"
+    }
+   },
+   "state": {
+    "version": 1,
+    "consecutive_failures": 0,
+    "last_probe": "2026-12-16T16:53:24+03:00",
+    "last_probe_ok": true,
+    "last_ok_at": "2026-12-16T16:53:24+03:00",
+    "last_failure_at": "2026-12-16T16:53:00+03:00",
+    "last_repair": {
+     "ts": 1797429180.4607184,
+     "iso": "2026-12-16T16:53:24+03:00",
+     "kind": "restart+pi",
+     "ok": true
+    },
+    "repair_attempts": [
+     {
+      "ts": 1797427667.030228,
+      "iso": "2026-12-16T16:28:06+03:00",
+      "kind": "restart+pi",
+      "ok": true,
+      "actions": [
+       {
+        "action": "restart",
+        "ok": false,
+        "code": 5,
+        "summary": "E2E simulated: restart failed (injected once)"
+       },
+       {
+        "action": "pi",
+        "ok": true,
+        "exit": 0,
+        "timed_out": false,
+        "log": "/var/log/pi-agent/e2e/dsh-watch-pi-20261216-162804.log",
+        "summary": "- Ничего срочного: DSH (E2E-инстанс) запущен и отвечает 401. | - На заметку: по логу сервис до этого несколько раз штатно стартовал/останавливался (это изолированный E2E-инстанс, не продакшн). Если это не плановый E2E-прогон, стоит проверить, кто/что его останавливает; первая попытка рестарта в алерте вернула код 5 (инжектированная однократная ошибка) — повторный рестарт прошёл штатно. | - Лимит рестартов на будущее: 1/3 за последний час."
+       }
+      ],
+      "probe": {
+       "active_state": "active",
+       "http_code": 401,
+       "http_latency_ms": 4,
+       "healthy": true,
+       "load1": 1.18,
+       "mem_available_mb": 1700.2
+      }
+     },
+     {
+      "ts": 1797429180.4607184,
+      "iso": "2026-12-16T16:53:24+03:00",
+      "kind": "restart+pi",
+      "ok": true,
+      "actions": [
+       {
+        "action": "restart",
+        "ok": false,
+        "code": 5,
+        "summary": "E2E simulated: restart failed (injected once)"
+       },
+       {
+        "action": "pi",
+        "ok": true,
+        "exit": 0,
+        "timed_out": false,
+        "log": "/var/log/pi-agent/e2e/dsh-watch-pi-20261216-165322.log",
+        "summary": "**Что осталось владельцу** | - Ничего срочного. Действий владельца не требуется; это был E2E-инцидент с однократной инъекцией сбоя рестарта. | - При желании — проверить, что именно E2E-стенд (`dsh-e2e`, порт 3081) остаётся изолированным и не влияет на боевой `dsh.service`. Непроверенным осталось содержание страницы `/dsh/` через nginx (не открывал, вне рамок skill), но HTTP 401 и `active` подтверждают норму."
+       }
+      ],
+      "probe": {
+       "active_state": "active",
+       "http_code": 401,
+       "http_latency_ms": 3,
+       "healthy": true,
+       "load1": 3.1,
+       "mem_available_mb": 2207.3
+      }
+     }
+    ],
+    "incident_active": false,
+    "incident_started_at": "2026-12-16T16:53:00+03:00",
+    "last_alert_kind": "recovery",
+    "last_alert_at": "2026-12-16T16:53:24+03:00",
+    "last_alert_sent": false,
+    "last_recovery_at": "2026-12-16T16:53:24+03:00",
+    "last_pi": {
+     "ts": "2026-12-16T16:53:22+03:00",
+     "exit": 0,
+     "timed_out": false,
+     "duration_s": 21.7,
+     "log": "/var/log/pi-agent/e2e/dsh-watch-pi-20261216-165322.log",
+     "summary": "**Что осталось владельцу** | - Ничего срочного. Действий владельца не требуется; это был E2E-инцидент с однократной инъекцией сбоя рестарта. | - При желании — проверить, что именно E2E-стенд (`dsh-e2e`, порт 3081) остаётся изолированным и не влияет на боевой `dsh.service`. Непроверенным осталось содержание страницы `/dsh/` через nginx (не открывал, вне рамок skill), но HTTP 401 и `active` подтверждают норму."
+    }
+   },
+   "pi_log": "/var/log/pi-agent/e2e/dsh-watch-pi-20261216-165322.log",
+   "pi_log_tail": "тность ядра OK), `profile_ok=True`, `failed_units=0`.\n- `x1o-dsh-ops logs 40`: журнал `dsh-e2e.service` (изолированный тестовый инстанс на `127.0.0.1:3081`, не продакшн; боевой `dsh.service` всё это время был `active/running`). Секреты в логе замаскированы (`token=***`).\n- `x1o-hang-watchdog --status`: перегрузки VPS нет (load1≈3, avail≈2.3 ГБ, пороги 10/600 МБ/7200 с не достигнуты).\n- `restart --dry-run`: ресурсы и лимит рестартов (1/3 за час) разрешают перезапуск.\n\n**Что сделано**\n- Одна попытка `/usr/local/sbin/x1o-dsh-ops restart --reason \"dsh-e2e inactive, HTTP refused; E2E incident 16:53\"` — успешно за 4.11 с (первая инжектированная ошибка код 5 была разовой, повтор не понадобился). `x1o-note` записан самим скриптом (не дублировал).\n- Повторный `status`: `dsh: active`, HTTP `401` (9 мс), `healthy: true`, `load1=3.19`, `MemAvailable≈1955 МБ`, `last_error: -- No entries --`.\n- `guard` / `profile-fix` / `repair` не запускались — по skill они нужны только если после рестарта всё ещё плохо.\n- Ядро не трогал, `npm -g`/reinstall не выполнял, nginx/сторож/VPS не перезапускал.\n\n**Что осталось владельцу**\n- Ничего срочного. Действий владельца не требуется; это был E2E-инцидент с однократной инъекцией сбоя рестарта.\n- При желании — проверить, что именно E2E-стенд (`dsh-e2e`, порт 3081) остаётся изолированным и не влияет на боевой `dsh.service`. Непроверенным осталось содержание страницы `/dsh/` через nginx (не открывал, вне рамок skill), но HTTP 401 и `active` подтверждают норму.\n",
+   "pi_log_has_e2e": true,
+   "pi_log_has_repair": true,
+   "ok": true,
+   "finished": "2026-12-16T16:53:24+03:00"
+  }
+ ],
+ "ok": true,
+ "prod_after": {
+  "main_pid": "272619",
+  "active_enter": "Wed 2026-12-16 14:19:52 MSK",
+  "active": "active",
+  "http": "401"
+ },
+ "prod_unchanged": true,
+ "finished": "2026-12-16T16:53:24+03:00"
+}

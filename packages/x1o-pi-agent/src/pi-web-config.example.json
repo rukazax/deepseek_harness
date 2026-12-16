@@ -1,5 +1,5 @@
 {
-  "installationName": "Pi Agent x1o.ru",
+  "installationName": "Pi-агент x1o.ru",
   "host": "127.0.0.1",
   "port": 8504,
   "hostAccess": { "mode": "restricted", "hosts": ["x1o.ru", "127.0.0.1", "localhost"] },
@@ -8,5 +8,13 @@
   "subsessions": true,
   "sessionMessages": true,
   "crossProjectSessionMessages": true,
-  "defaultLocalization": { "language": "ru", "timeZone": "Europe/Moscow" }
+  "defaultLocalization": {
+    "language": "ru",
+    "timeZone": "Europe/Moscow",
+    "formatLocale": "ru-RU",
+    "hourCycle": "h23"
+  },
+  "plugins": {
+    "language-russian": { "enabled": true }
+  }
 }

@@ -130,10 +130,10 @@ def test_units() -> None:
 
     checks = [
         ("[dsh:unknown]" in xb.pi_message_prefix("", "m1", "dsh"), "pi_prefix unknown"),
-        ("from DSH session unknown" in xb.pi_message_prefix("", "m1", "dsh"), "pi_prefix unknown text"),
-        ("[dsh:session-X] from DSH session session-X" in xb.pi_message_prefix("session-X", "m2", "dsh"), "pi_prefix dsh"),
-        ("[pi-agent] from Pi session unknown" in xb.dsh_message_prefix("", "m3", "pi"), "dsh_prefix unknown"),
-        ("[pi-agent] from Pi session P9 (msg m4)" in xb.dsh_message_prefix("P9", "m4", "pi"), "dsh_prefix pi"),
+        ("от DSH-сессии unknown" in xb.pi_message_prefix("", "m1", "dsh"), "pi_prefix unknown text"),
+        ("[dsh:session-X] от DSH-сессии session-X" in xb.pi_message_prefix("session-X", "m2", "dsh"), "pi_prefix dsh"),
+        ("[pi-agent] от Pi-сессии unknown" in xb.dsh_message_prefix("", "m3", "pi"), "dsh_prefix unknown"),
+        ("[pi-agent] от Pi-сессии P9 (msg m4)" in xb.dsh_message_prefix("P9", "m4", "pi"), "dsh_prefix pi"),
         ("[pi:P9]" in xb.pi_message_prefix("P9", "m5", "pi"), "pi_prefix pi"),
     ]
     bad = [name for ok, name in checks if not ok]

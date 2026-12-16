@@ -1,0 +1,16 @@
+{
+  "name": "@pi-web/language-russian-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Russian interface language pack for PI WEB (browser-only localization plugin)",
+  "piWeb": {
+    "plugins": [
+      {
+        "id": "language-russian",
+        "defaultEnabled": false,
+        "browserRoot": ".",
+        "module": "pi-web-plugin.js"
+      }
+    ]
+  }
+}

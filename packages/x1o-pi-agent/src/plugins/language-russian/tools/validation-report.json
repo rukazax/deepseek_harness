@@ -1,0 +1,731 @@
+{
+  "checked_at": "2026-12-16T13:48:10.562Z",
+  "piWebRoot": "/usr/lib/node_modules/@jmfederico/pi-web",
+  "namespaces": {
+    "swedish": 64,
+    "extra": 11,
+    "maybe_existing_with_extra_keys": 17,
+    "total": 75,
+    "russian": 75
+  },
+  "keys": {
+    "swedish": 1836,
+    "extra": 257,
+    "total": 2093,
+    "checked": 2093,
+    "swedish_checked": 1836,
+    "extra_checked": 257
+  },
+  "extra_sources": {
+    "core.activityBadge": 1,
+    "core.appFeedback": 2,
+    "core.appShell": 13,
+    "core.askUser": 5,
+    "core.chatTranscript": 2,
+    "core.conversationSyncNotice": 3,
+    "core.extensionDialogs": 2,
+    "core.listReorder": 2,
+    "core.notices": 2,
+    "core.projectWorkspace": 3,
+    "core.restart": 2,
+    "core.routeFeedback": 2,
+    "core.sessionCleanup": 17,
+    "core.sessionNavigation": 3,
+    "core.sessionNotifications": 4,
+    "core.settingsConfigUpdate": 4,
+    "core.settingsFileIconTheme": 6,
+    "core.settingsGeneral": 7,
+    "core.settingsRestart": 6,
+    "core.settingsSessiond": 3,
+    "core.settingsTheme": 3,
+    "core.transcript-renderer": 2,
+    "plugin:git:panel": 4,
+    "plugin:mcp-manager:panel": 65,
+    "plugin:pi-web.audio:preview": 2,
+    "plugin:scheduled-tasks:dashboard": 81,
+    "plugin:themes:themes": 2,
+    "plugin:updates:panel": 9
+  },
+  "cyrillic": {
+    "entries_with_cyrillic": 2050,
+    "total": 2093,
+    "share_percent": 97.95
+  },
+  "placeholders": {
+    "checked_entries_with_simple_placeholders": 346
+  },
+  "tags": {
+    "checked_entries_with_tags": 29
+  },
+  "icu": {
+    "icu_entries": 151,
+    "plural_entries": 43,
+    "plural_nodes_in_ru": 69,
+    "extra_russian_plural_forms_added": 134
+  },
+  "runtime_format": {
+    "messages_formatted": 2093,
+    "formatting_runs": 3607
+  },
+  "plugin": {
+    "package_json_ok": true,
+    "namespaces_registered": 75,
+    "catalogs_loaded_ok": true
+  },
+  "identical_to_source": [
+    "core.appShell.badge",
+    "core.appShell.projectDetail",
+    "core.askUser.questionNumber",
+    "core.auth.providerDetail",
+    "core.conversationLayout.bash",
+    "core.conversationLayout.summary",
+    "core.machines.subtitle",
+    "core.machines.identity",
+    "core.projectWorkspace.workspaceSummary",
+    "core.sessionTree.characterCount",
+    "core.settingsLocalization.languageOption",
+    "core.settingsMcp.heading",
+    "core.settingsPackages.relayName",
+    "core.settingsDialog.mcp",
+    "core.statusBar.contextUsage",
+    "core.pendingSession.promptAttachments",
+    "core.actions.groupMCP",
+    "plugin:themes:themes.piWebPairName",
+    "plugin:files:files.fileProgress",
+    "plugin:git:panel.git",
+    "plugin:git:panel.branchSummary",
+    "plugin:info:panel.packageScope",
+    "plugin:info:panel.detailPath",
+    "plugin:info:panel.componentLine",
+    "plugin:pi-web.terminal:terminal.escape.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-c.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-d.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-z.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-l.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-r.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-u.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-w.aria",
+    "plugin:pi-web.terminal:terminal.home.aria",
+    "plugin:pi-web.terminal:terminal.end.aria",
+    "plugin:pi-web.terminal:terminal.delete.aria",
+    "plugin:pi-web.terminal:terminal.meta-backward-word.aria",
+    "plugin:pi-web.terminal:terminal.meta-forward-word.aria",
+    "plugin:mcp-manager:panel.title",
+    "plugin:scheduled-tasks:dashboard.namedTarget",
+    "plugin:themes:themes.materialName"
+  ],
+  "latin_only": [
+    "core.appShell.badge",
+    "core.appShell.projectDetail",
+    "core.askUser.questionNumber",
+    "core.auth.providerDetail",
+    "core.conversationLayout.bash",
+    "core.conversationLayout.summary",
+    "core.machines.subtitle",
+    "core.machines.identity",
+    "core.projectWorkspace.workspaceSummary",
+    "core.sessionTree.characterCount",
+    "core.settingsLocalization.languageOption",
+    "core.settingsMcp.heading",
+    "core.settingsPackages.relayName",
+    "core.settingsDialog.mcp",
+    "core.statusBar.contextUsage",
+    "core.pendingSession.promptAttachments",
+    "core.actions.groupMCP",
+    "plugin:themes:themes.piWebPairName",
+    "plugin:files:files.fileProgress",
+    "plugin:git:panel.git",
+    "plugin:git:panel.branchSummary",
+    "plugin:info:panel.packageScope",
+    "plugin:info:panel.detailPath",
+    "plugin:info:panel.componentLine",
+    "plugin:pi-web.terminal:terminal.escape.aria",
+    "plugin:pi-web.terminal:terminal.tab.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-c.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-d.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-z.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-l.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-r.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-u.aria",
+    "plugin:pi-web.terminal:terminal.ctrl-w.aria",
+    "plugin:pi-web.terminal:terminal.home.aria",
+    "plugin:pi-web.terminal:terminal.end.aria",
+    "plugin:pi-web.terminal:terminal.delete.aria",
+    "plugin:pi-web.terminal:terminal.backspace.aria",
+    "plugin:pi-web.terminal:terminal.backspace.title",
+    "plugin:pi-web.terminal:terminal.meta-backward-word.aria",
+    "plugin:pi-web.terminal:terminal.meta-forward-word.aria",
+    "plugin:mcp-manager:panel.title",
+    "plugin:scheduled-tasks:dashboard.namedTarget",
+    "plugin:themes:themes.materialName"
+  ],
+  "low_cyrillic": [
+    {
+      "id": "core.appShell.badge",
+      "source": "{label}, {badge}",
+      "ru": "{label}, {badge}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.appShell.destinationPosition",
+      "source": "{label}, {index, number} av {count, number}",
+      "ru": "{label}, {index, number} из {count, number}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.appShell.projectDetail",
+      "source": "{name} — {path}",
+      "ru": "{name} — {path}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.askUser.questionNumber",
+      "source": "{number, number}.",
+      "ru": "{number, number}.",
+      "lang": "sv"
+    },
+    {
+      "id": "core.auth.subscriptionDetail",
+      "source": "ChatGPT Plus/Pro, Claude Pro/Max eller GitHub Copilot",
+      "ru": "ChatGPT Plus/Pro, Claude Pro/Max или GitHub Copilot",
+      "lang": "sv"
+    },
+    {
+      "id": "core.auth.providerDetail",
+      "source": "{provider} · {type}",
+      "ru": "{provider} · {type}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.conversationLayout.bash",
+      "source": "bash",
+      "ru": "bash",
+      "lang": "sv"
+    },
+    {
+      "id": "core.conversationLayout.summary",
+      "source": "{label}: {detail}",
+      "ru": "{label}: {detail}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.machines.subtitle",
+      "source": "{location} · {status}",
+      "ru": "{location} · {status}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.machines.identity",
+      "source": "{name} · {location} · {status}",
+      "ru": "{name} · {location} · {status}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.projectWorkspace.workspaceSummary",
+      "source": "{label} · {path}",
+      "ru": "{label} · {path}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.sessionTree.characterCount",
+      "source": "{count, number} / {max, number}",
+      "ru": "{count, number} / {max, number}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.settingsLocalization.languageOption",
+      "source": "{name} ({code})",
+      "ru": "{name} ({code})",
+      "lang": "sv"
+    },
+    {
+      "id": "core.settingsMcp.heading",
+      "source": "MCP",
+      "ru": "MCP",
+      "lang": "sv"
+    },
+    {
+      "id": "core.settingsPackages.relayName",
+      "source": "Relays",
+      "ru": "Relays",
+      "lang": "sv"
+    },
+    {
+      "id": "core.settingsDialog.mcp",
+      "source": "MCP",
+      "ru": "MCP",
+      "lang": "sv"
+    },
+    {
+      "id": "core.statusBar.contextUsage",
+      "source": "{percent}/{size}",
+      "ru": "{percent}/{size}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.pendingSession.promptAttachments",
+      "source": "{text}\n\n{attachments}",
+      "ru": "{text}\n\n{attachments}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.actions.groupMCP",
+      "source": "MCP",
+      "ru": "MCP",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:themes:themes.piWebPairName",
+      "source": "PI WEB",
+      "ru": "PI WEB",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:files:files.fileProgress",
+      "source": "{path} · {loaded} / {total}",
+      "ru": "{path} · {loaded} / {total}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:files:files.metadata",
+      "source": "{format} · {size}{truncated, select, yes { · avkortad} other {}}",
+      "ru": "{format} · {size}{truncated, select, yes { · обрезано} other {}}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:git:panel.git",
+      "source": "Git",
+      "ru": "Git",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:git:panel.branchSummary",
+      "source": "<name>{branch}</name> · ↑{ahead, number} ↓{behind, number}",
+      "ru": "<name>{branch}</name> · ↑{ahead, number} ↓{behind, number}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:info:panel.packageScope",
+      "source": "{source} · {scope}",
+      "ru": "{source} · {scope}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:info:panel.detailPath",
+      "source": "{details} · {path}",
+      "ru": "{details} · {path}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:info:panel.componentLine",
+      "source": "{label}: {details}",
+      "ru": "{label}: {details}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.tab",
+      "source": "{scope, select, maintenance {Underhåll · <nameTag>{name}</nameTag>} other {<nameTag>{name}</nameTag>}}{status, select, exited { · avslutad} other {}}",
+      "ru": "{scope, select, maintenance {Обслуживание · <nameTag>{name}</nameTag>} other {<nameTag>{name}</nameTag>}}{status, select, exited { · завершён} other {}}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.escape.aria",
+      "source": "Escape",
+      "ru": "Escape",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.tab.aria",
+      "source": "Tabb",
+      "ru": "Tab",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-c.aria",
+      "source": "Control C",
+      "ru": "Control C",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-d.aria",
+      "source": "Control D",
+      "ru": "Control D",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-z.aria",
+      "source": "Control Z",
+      "ru": "Control Z",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-l.aria",
+      "source": "Control L",
+      "ru": "Control L",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-r.aria",
+      "source": "Control R",
+      "ru": "Control R",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-u.aria",
+      "source": "Control U",
+      "ru": "Control U",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-w.aria",
+      "source": "Control W",
+      "ru": "Control W",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.home.aria",
+      "source": "Home",
+      "ru": "Home",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.end.aria",
+      "source": "End",
+      "ru": "End",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.delete.aria",
+      "source": "Delete",
+      "ru": "Delete",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.backspace.aria",
+      "source": "Backsteg",
+      "ru": "Backspace",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.backspace.title",
+      "source": "Backsteg",
+      "ru": "Backspace",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.meta-backward-word.aria",
+      "source": "Meta B",
+      "ru": "Meta B",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.meta-forward-word.aria",
+      "source": "Meta F",
+      "ru": "Meta F",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:mcp-manager:panel.title",
+      "source": "MCP",
+      "ru": "MCP",
+      "lang": "en"
+    },
+    {
+      "id": "plugin:scheduled-tasks:dashboard.namedTarget",
+      "source": "{project} / {workspace}",
+      "ru": "{project} / {workspace}",
+      "lang": "en"
+    },
+    {
+      "id": "plugin:themes:themes.materialName",
+      "source": "Material",
+      "ru": "Material",
+      "lang": "en"
+    }
+  ],
+  "errors": [],
+  "preview": [
+    {
+      "id": "core.appShell.badge",
+      "source": "{label}, {badge}",
+      "ru": "{label}, {badge}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.appShell.destinationPosition",
+      "source": "{label}, {index, number} av {count, number}",
+      "ru": "{label}, {index, number} из {count, number}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.appShell.projectDetail",
+      "source": "{name} — {path}",
+      "ru": "{name} — {path}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.askUser.questionNumber",
+      "source": "{number, number}.",
+      "ru": "{number, number}.",
+      "lang": "sv"
+    },
+    {
+      "id": "core.auth.subscriptionDetail",
+      "source": "ChatGPT Plus/Pro, Claude Pro/Max eller GitHub Copilot",
+      "ru": "ChatGPT Plus/Pro, Claude Pro/Max или GitHub Copilot",
+      "lang": "sv"
+    },
+    {
+      "id": "core.auth.providerDetail",
+      "source": "{provider} · {type}",
+      "ru": "{provider} · {type}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.conversationLayout.bash",
+      "source": "bash",
+      "ru": "bash",
+      "lang": "sv"
+    },
+    {
+      "id": "core.conversationLayout.summary",
+      "source": "{label}: {detail}",
+      "ru": "{label}: {detail}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.machines.subtitle",
+      "source": "{location} · {status}",
+      "ru": "{location} · {status}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.machines.identity",
+      "source": "{name} · {location} · {status}",
+      "ru": "{name} · {location} · {status}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.projectWorkspace.workspaceSummary",
+      "source": "{label} · {path}",
+      "ru": "{label} · {path}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.sessionTree.characterCount",
+      "source": "{count, number} / {max, number}",
+      "ru": "{count, number} / {max, number}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.settingsLocalization.languageOption",
+      "source": "{name} ({code})",
+      "ru": "{name} ({code})",
+      "lang": "sv"
+    },
+    {
+      "id": "core.settingsMcp.heading",
+      "source": "MCP",
+      "ru": "MCP",
+      "lang": "sv"
+    },
+    {
+      "id": "core.settingsPackages.relayName",
+      "source": "Relays",
+      "ru": "Relays",
+      "lang": "sv"
+    },
+    {
+      "id": "core.settingsDialog.mcp",
+      "source": "MCP",
+      "ru": "MCP",
+      "lang": "sv"
+    },
+    {
+      "id": "core.statusBar.contextUsage",
+      "source": "{percent}/{size}",
+      "ru": "{percent}/{size}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.pendingSession.promptAttachments",
+      "source": "{text}\n\n{attachments}",
+      "ru": "{text}\n\n{attachments}",
+      "lang": "sv"
+    },
+    {
+      "id": "core.actions.groupMCP",
+      "source": "MCP",
+      "ru": "MCP",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:themes:themes.piWebPairName",
+      "source": "PI WEB",
+      "ru": "PI WEB",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:files:files.fileProgress",
+      "source": "{path} · {loaded} / {total}",
+      "ru": "{path} · {loaded} / {total}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:files:files.metadata",
+      "source": "{format} · {size}{truncated, select, yes { · avkortad} other {}}",
+      "ru": "{format} · {size}{truncated, select, yes { · обрезано} other {}}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:git:panel.git",
+      "source": "Git",
+      "ru": "Git",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:git:panel.branchSummary",
+      "source": "<name>{branch}</name> · ↑{ahead, number} ↓{behind, number}",
+      "ru": "<name>{branch}</name> · ↑{ahead, number} ↓{behind, number}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:info:panel.packageScope",
+      "source": "{source} · {scope}",
+      "ru": "{source} · {scope}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:info:panel.detailPath",
+      "source": "{details} · {path}",
+      "ru": "{details} · {path}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:info:panel.componentLine",
+      "source": "{label}: {details}",
+      "ru": "{label}: {details}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.tab",
+      "source": "{scope, select, maintenance {Underhåll · <nameTag>{name}</nameTag>} other {<nameTag>{name}</nameTag>}}{status, select, exited { · avslutad} other {}}",
+      "ru": "{scope, select, maintenance {Обслуживание · <nameTag>{name}</nameTag>} other {<nameTag>{name}</nameTag>}}{status, select, exited { · завершён} other {}}",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.escape.aria",
+      "source": "Escape",
+      "ru": "Escape",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.tab.aria",
+      "source": "Tabb",
+      "ru": "Tab",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-c.aria",
+      "source": "Control C",
+      "ru": "Control C",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-d.aria",
+      "source": "Control D",
+      "ru": "Control D",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-z.aria",
+      "source": "Control Z",
+      "ru": "Control Z",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-l.aria",
+      "source": "Control L",
+      "ru": "Control L",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-r.aria",
+      "source": "Control R",
+      "ru": "Control R",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-u.aria",
+      "source": "Control U",
+      "ru": "Control U",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.ctrl-w.aria",
+      "source": "Control W",
+      "ru": "Control W",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.home.aria",
+      "source": "Home",
+      "ru": "Home",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.end.aria",
+      "source": "End",
+      "ru": "End",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.delete.aria",
+      "source": "Delete",
+      "ru": "Delete",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.backspace.aria",
+      "source": "Backsteg",
+      "ru": "Backspace",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.backspace.title",
+      "source": "Backsteg",
+      "ru": "Backspace",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.meta-backward-word.aria",
+      "source": "Meta B",
+      "ru": "Meta B",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:pi-web.terminal:terminal.meta-forward-word.aria",
+      "source": "Meta F",
+      "ru": "Meta F",
+      "lang": "sv"
+    },
+    {
+      "id": "plugin:mcp-manager:panel.title",
+      "source": "MCP",
+      "ru": "MCP",
+      "lang": "en"
+    },
+    {
+      "id": "plugin:scheduled-tasks:dashboard.namedTarget",
+      "source": "{project} / {workspace}",
+      "ru": "{project} / {workspace}",
+      "lang": "en"
+    },
+    {
+      "id": "plugin:themes:themes.materialName",
+      "source": "Material",
+      "ru": "Material",
+      "lang": "en"
+    }
+  ]
+}

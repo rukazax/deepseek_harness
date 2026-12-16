@@ -1,5 +1,86 @@
 # Changelog
 
+## 1.0.1 — 2026-12-16
+
+Pi-agent 1.0.1: Russian PI WEB UI, live DSH repair E2E, plugin API migration plan,
+dashboard button left of DSH, root confirmed.
+
+RU:
+- Русификация PI WEB: плагин `language-russian` (75 namespace / 2093 строки: 64 namespace /
+  1836 ключей из эталона `language-swedish` + 11 новых namespace и 257 ключей; 2050/2093 строк с
+  кириллицей; 151 ICU-сообщение, 43 с `plural`, +134 русские формы `few`/`many`);
+  `node tools/validate.mjs` — 0 ошибок, `ui-smoke.cjs` — 54/54; `catalogs.js`,
+  `pi-web-plugin.js`, `tools/*`, `assets/*.png`.
+- Включение: симлинк `/root/.pi-web/plugins/language-russian`, `defaultLocalization`
+  (`ru`, `ru-RU`, `Europe/Moscow`, `h23`) и `plugins.language-russian.enabled` в
+  `/root/.config/pi-web/config.json`, drop-in `10-ru-locale.conf` (`PI_WEB_DEFAULT_LOCALIZATION`),
+  `APPEND_SYSTEM.md` (ответы Pi по-русски); форма `private-input` переведена скриптом
+  `tools/patch-private-input.py` (бэкап; `--check`/`--revert`).
+- Русские префиксы сообщений DSH↔Pi: `[dsh:<id>] от DSH-сессии …` / `[pi-agent] от Pi-сессии …`;
+  unit-ожидания `test_bridge.py` обновлены; `rules/43-pi-agent.md` и `AGENTS.pi.md`
+  синхронизированы (кнопка `Pi-agent ↗` левее `DSH ↗`, root подтверждён владельцем).
+- Живой E2E ремонта DSH на изолированном `dsh-e2e.service` (порт 3081, свой `DSH_HOME`,
+  профиль `e2e`, disabled): A — `x1o-dsh-ops repair` PASS (2.44 с; повтор 6.61 с), B — авторемонт
+  `x1o-dsh-watch` PASS (3.94 с; повтор 4.45 с), C — эскалация в headless Pi (первый restart
+  инжектированно падает, code 5) PASS (19.67 с; повтор 23.9 с; Pi 17.4/21.7 с, exit 0);
+  production `dsh` PID 272619 не менялся. Стенд, отчёт и результаты — `src/e2e/`,
+  `src/repair/README.md`.
+- Переход на плагинный API: `PLUGIN_API_MIGRATION.md` (Pi extension `dsh-link` + durable
+  inbox/outbox, `pi-sessions` v1); version guard в `x1o_bridge.py`
+  (`TESTED_PI_WEB_VERSION = "1.202612.4"`; `health` отдаёт `runtime_version`,
+  `bridge_tested_version`, `version_matches` и WARN при расхождении); `test_bridge.py` после
+  обновления PI WEB.
+- Синхронизированы `src/runbook-12pi.md` (исходник секции 12pi, вставляется
+  `/root/gen_runbook.py`), `src/README-bridge.md`, `src/e2e/dsh-e2e.service`,
+  `src/systemd/pi-web-server.service.d/10-ru-locale.conf`.
+- `install.sh` 1.0.1: добавлены плагин + симлинк, E2E-стенд + `dsh-e2e.service` (не enable),
+  drop-in, `APPEND_SYSTEM.md`, `PLUGIN_API_MIGRATION.md`, `runbook-12pi.md`,
+  `README-bridge.md`, `repair/README.md`; `X1O_PI_AGENT_ROOT` для песочницы. На живой системе
+  не запускался — `bash -n` + песочница `/tmp` (подмены `systemctl`/`nginx`).
+- Проверки: `py_compile` всех Python-копий, `bash -n`, `node --check`/импорт, `validate.mjs`
+  0 ошибок, секрет-скан (значения `/run/x1o/secrets.env` + token-паттерны) — 0 совпадений;
+  `test-results.log`, `__pycache__`, `tools/backups/`, `/usr/lib/node_modules` не включены.
+- Не проверено: боевой рестарт production `dsh` (только изолированный стенд); полный 22-PASS
+  живой прогон `test_bridge.py` после смены префиксов (unit-проверки перепрогнаны отдельно);
+  форма `private-input` в браузере; переход на плагинный API не реализован.
+
+EN:
+- Russian PI WEB UI: `language-russian` plugin (75 namespaces / 2093 strings: 64 namespaces /
+  1836 keys from `language-swedish` + 11 new namespaces and 257 keys; 2050/2093 Cyrillic;
+  151 ICU messages, 43 plural, +134 Russian `few`/`many` forms); `node tools/validate.mjs`
+  0 errors, `ui-smoke.cjs` 54/54; `catalogs.js`, `pi-web-plugin.js`, `tools/*`, `assets/*.png`.
+- Enablement: symlink `/root/.pi-web/plugins/language-russian`, `defaultLocalization`
+  (`ru`, `ru-RU`, `Europe/Moscow`, `h23`) and `plugins.language-russian.enabled` in
+  `/root/.config/pi-web/config.json`, drop-in `10-ru-locale.conf` (`PI_WEB_DEFAULT_LOCALIZATION`),
+  `APPEND_SYSTEM.md` (Pi answers in Russian); the `private-input` form is translated by
+  `tools/patch-private-input.py` (backup; `--check`/`--revert`).
+- Russian DSH↔Pi message prefixes: `[dsh:<id>] от DSH-сессии …` / `[pi-agent] от Pi-сессии …`;
+  `test_bridge.py` unit expectations updated; `rules/43-pi-agent.md` and `AGENTS.pi.md` synced
+  (`Pi-agent ↗` button left of `DSH ↗`, root confirmed by the owner).
+- Live DSH repair E2E on the isolated `dsh-e2e.service` (port 3081, own `DSH_HOME`, profile
+  `e2e`, disabled): A — `x1o-dsh-ops repair` PASS (2.44 s; repeat 6.61 s), B — `x1o-dsh-watch`
+  auto-repair PASS (3.94 s; repeat 4.45 s), C — headless Pi escalation (first restart fails
+  injectively with code 5) PASS (19.67 s; repeat 23.9 s; Pi 17.4/21.7 s, exit 0); production
+  `dsh` PID 272619 unchanged. Stand, report and results — `src/e2e/`, `src/repair/README.md`.
+- Plugin API migration: `PLUGIN_API_MIGRATION.md` (Pi extension `dsh-link` + durable
+  inbox/outbox, `pi-sessions` v1); version guard in `x1o_bridge.py`
+  (`TESTED_PI_WEB_VERSION = "1.202612.4"`; `health` reports `runtime_version`,
+  `bridge_tested_version`, `version_matches` with a WARN on mismatch); `test_bridge.py` after a
+  PI WEB upgrade.
+- Synced `src/runbook-12pi.md` (source of runbook section 12pi, inserted by
+  `/root/gen_runbook.py`), `src/README-bridge.md`, `src/e2e/dsh-e2e.service`,
+  `src/systemd/pi-web-server.service.d/10-ru-locale.conf`.
+- `install.sh` 1.0.1: added plugin + symlink, E2E stand + `dsh-e2e.service` (not enabled),
+  drop-in, `APPEND_SYSTEM.md`, `PLUGIN_API_MIGRATION.md`, `runbook-12pi.md`, `README-bridge.md`,
+  `repair/README.md`; `X1O_PI_AGENT_ROOT` for sandboxing. Not run on the live system — `bash -n`
+  + `/tmp` sandbox (`systemctl`/`nginx` stubs).
+- Verified: `py_compile` of all Python copies, `bash -n`, `node --check`/import, `validate.mjs`
+  0 errors, secret scan (`/run/x1o/secrets.env` values + token patterns) 0 hits;
+  `test-results.log`, `__pycache__`, `tools/backups/`, `/usr/lib/node_modules` excluded.
+- Not tested: production `dsh` restart (isolated stand only); full 22-PASS live `test_bridge.py`
+  run after the prefix change (unit checks re-run separately); the `private-input` form in a
+  browser; the plugin-API migration is not implemented.
+
 ## 1.0.0 — 2026-12-16
 
 First publication of the x1o Pi-agent toolkit (`@local/x1o-pi-agent`).

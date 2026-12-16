@@ -1,7 +1,7 @@
 {
   "name": "@local/x1o-pi-agent",
-  "version": "1.0.0",
-  "description": "x1o.ru Pi-agent toolkit: Pi coding agent + PI WEB behind the x1o gate (x1o.ru/pi/), shared memory/knowledge via memory-hub + x1o MCP (17 tools), two-way DSH <-> Pi bridge (agent-link), safe DSH diagnostics and self-healing (x1o-dsh-ops, x1o-dsh-watch); the DSH bundle only registers the x1o MCP server. / RU: Pi + PI WEB за шлюзом x1o.ru/pi/, общая память и знания, мост DSH <-> Pi и безопасный ремонт DSH; DSH-бандл добавляет только MCP x1o.",
+  "version": "1.0.1",
+  "description": "x1o.ru Pi-agent toolkit: Pi coding agent + PI WEB behind the x1o gate (x1o.ru/pi/), Russian PI WEB UI (language-russian plugin, 75 namespaces / 2093 strings), shared memory/knowledge via memory-hub + x1o MCP (17 tools), two-way DSH <-> Pi bridge (agent-link), safe DSH diagnostics and self-healing (x1o-dsh-ops, x1o-dsh-watch), live DSH repair E2E stand, and a plugin-API migration plan. The DSH bundle only registers the x1o MCP server. / RU: Pi + PI WEB за шлюзом x1o.ru/pi/, русификация PI WEB, общая память и знания, мост DSH <-> Pi, безопасный ремонт DSH с живым E2E и план перехода на плагинный API; DSH-бандл добавляет только MCP x1o.",
   "type": "module",
   "exports": {
     "./cordis.patch.yml": "./cordis.patch.yml",
