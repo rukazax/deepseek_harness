@@ -197,7 +197,9 @@ cd /opt/pi-agent/plugins/language-russian/tools && NODE_PATH=/usr/lib/node_modul
 русификации — `plugins.language-russian.enabled:false`, удалить drop-in (или снять enforcement),
 перезапустить `pi-web-server`, `patch-private-input.py --revert`.
 
-**Публикация (§40):** пакет `packages/x1o-pi-agent` в `rukazax/deepseek_harness` (main), коммиты
-`0262d3d` (toolkit), `f817539` (RU/EN README), обновление 16.12.2026 — см. `CHANGELOG.md`/git log;
-в пакете — код, systemd/nginx, плагин русификации, E2E-стенд, `PLUGIN_API_MIGRATION.md`, правила,
-skill, тесты, `install.sh` (на живой системе не запускался; проверен в песочнице).
+**Публикация (§40):** пакет `packages/x1o-pi-agent` **1.0.1** в `rukazax/deepseek_harness` (main):
+`0262d3d` (toolkit), `f817539` (RU/EN README), `53c4ef4` (русификация/E2E/migration/кнопка левее),
+`88cb212` (логи валидации; tip 16.12.2026); в пакете — код, systemd/nginx, плагин русификации,
+E2E-стенд, `PLUGIN_API_MIGRATION.md`, правила, skill, тесты, `install.sh` (на живой системе не
+запускался; проверен в песочнице); корневой `CHANGELOG.md` не правили — он был с чужим
+незакоммиченным изменением; запись 1.0.1 — в `packages/x1o-pi-agent/CHANGELOG.md`.

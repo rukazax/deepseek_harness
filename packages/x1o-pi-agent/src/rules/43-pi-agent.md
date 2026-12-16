@@ -98,4 +98,5 @@ DSH; боевой рестарт production — по отдельному окн
 _Изменения 16.12.2026: установка Pi/PI WEB, nginx `/pi/`, systemd, MCP `x1o` и `memory-hub`,
 bridge `agent-link`, x1o-dsh-ops/watch, кнопка дашборда, skill, AGENTS Pi. Подробности — runbook 12pi._
 
-_Публикация (§40): `rukazax/deepseek_harness` → `packages/x1o-pi-agent` (main, коммит `f817539`, 16.12.2026)._
+_Публикация (§40): `rukazax/deepseek_harness` → `packages/x1o-pi-agent` 1.0.1 (main: `0262d3d`, `f817539`,
+`53c4ef4` — русификация/E2E/migration, `88cb212` — логи валидации; 16.12.2026)._
