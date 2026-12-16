@@ -1,6 +1,6 @@
 {
   "name": "dsh-autorouter",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "AutoRouter provider for DeepSeek Harness: complexity-tiered start (simple → deepseek-chat high, complex → deepseek-reasoner high, large/parallel → deepseek-reasoner max) followed by an ordered priority chain and failover across DeepSeek Web, GLM-5.3-Flash and DeepSeek-V4.1-Flash.",
   "type": "module",
   "main": "./index.js",

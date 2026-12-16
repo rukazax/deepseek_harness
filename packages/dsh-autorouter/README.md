@@ -1,4 +1,4 @@
-# dsh-autorouter 0.3.1
+# dsh-autorouter 0.3.2
 
 Виртуальный провайдер `autorouter` для DeepSeek Harness: выбирает ступень сложности запроса,
 идёт по приоритетной цепочке моделей и бесшумно переключается на следующую при отказе.
@@ -49,8 +49,13 @@ deepseek-chat high → deepseek-chat max → deepseek-reasoner high → deepseek
 - После первого переключаемого отказа `deepseek-web` остальные веб-модели в этом же запросе
   пропускаются — запрос сразу идёт к первой не-веб записи цепочки.
 
-Переключаемые коды: `AUTH, INVALID_CREDENTIAL, QUOTA, ACCOUNT_QUOTA, TIMEOUT, NO_ADAPTER,
-HTTP_401, HTTP_403, HTTP_429, NETWORK, RATE_LIMIT`. Неотключаемые ошибки сразу отдаются клиенту.
+Переключаемые коды (`failoverCodes`): `AUTH, INVALID_CREDENTIAL, QUOTA, ACCOUNT_QUOTA, TIMEOUT,
+NO_ADAPTER, HTTP_401, HTTP_403, HTTP_429, NETWORK, RATE_LIMIT, CONTEXT_WINDOW_EXCEEDED, SERVER,
+TRANSPORT, EMPTY_RESPONSE, HTTP_500, HTTP_502, HTTP_503, HTTP_504`. Неотключаемые ошибки сразу
+отдаются клиенту. Глобальный `mode=api` включает только подмножество `modeSwitchCodes` при
+отказе `deepseek-web` (AUTH/QUOTA/TIMEOUT/NO_ADAPTER/401/403/429/NETWORK/RATE_LIMIT); переполнение
+контекста и транзиентные сбои модели режим не меняют. При `CONTEXT_WINDOW_EXCEEDED` повторы той же
+модели с другим усилием пропускаются.
 Переигровка возможна, пока не пришёл содержательный чанк (текст/рассуждение/вызов инструмента);
 служебные `start`/`block-start`/`usage`/`finish` не считаются контентом.
 
@@ -98,7 +103,7 @@ HTTP_401, HTTP_403, HTTP_429, NETWORK, RATE_LIMIT`. Неотключаемые �
 
 ```bash
 node --check /root/pkgs/dsh-autorouter/index.js
-node /root/pkgs/dsh-autorouter/test-failover.mjs   # 20 проверок, в конце mode file final
+node /root/pkgs/dsh-autorouter/test-failover.mjs   # 22 проверки, в конце mode file final
 ```
 
 Тест работает со своим временным файлом режима (`DSH_AUTOROUTER_MODE_FILE`,
@@ -108,6 +113,16 @@ node /root/pkgs/dsh-autorouter/test-failover.mjs   # 20 проверок, в к�
 
 `engines.dsh: ^0.3.0-rc.2`, Node.js ≥ 22.19. Проверено на DSH 0.3.0-rc.2.
 
+## 0.3.2 (16.12.2026) — failover на переполнение контекста и транзиентные сбои
+
+- В `failoverCodes` добавлены `CONTEXT_WINDOW_EXCEEDED`, `SERVER`, `TRANSPORT`, `EMPTY_RESPONSE`,
+  `HTTP_500`, `HTTP_502`, `HTTP_503`, `HTTP_504`. Живой кейс: `FAIL deepseek-web/deepseek-chat@high
+  code=CONTEXT_WINDOW_EXCEEDED (запасного хода нет)` — теперь запрос уходит к следующей модели.
+- Глобальный `mode=api` переключает только `modeSwitchCodes` (отказ канала); переполнение
+  контекста и разовые ошибки модели режим не трогают, поэтому веб-канал не «выключается» навсегда.
+- При `CONTEXT_WINDOW_EXCEEDED` пропускаются повторы той же модели (`provider/model`) с другим усилием.
+- Тест: 22 проверки (добавлены HTTP_500 и CONTEXT_WINDOW_EXCEEDED сценарии).
+
 ## 0.3.1 (16.12.2026) — устойчивость и изоляция теста
 
 - При переключаемом отказе `deepseek-web` оставшиеся веб-записи цепочки в этом же запросе
@@ -115,7 +130,7 @@ node /root/pkgs/dsh-autorouter/test-failover.mjs   # 20 проверок, в к�
 - Путь файла режима переопределяется переменной `DSH_AUTOROUTER_MODE_FILE`; тест пишет только
   во временный файл и не может оставить прод в `mode=api`.
 - Строка `start plugin dsh-autorouter <версия>` берёт версию из `package.json`.
-- Тест: 20 проверок, включая пропуск веб-записей после отказа.
+- Тест: 20 проверок, включая пропуск веб-записей после отказа (в 0.3.2 — 22).
 
 ## 0.3.0 (16.12.2026) — приоритетная цепочка моделей
 

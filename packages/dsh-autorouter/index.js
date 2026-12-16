@@ -1,5 +1,5 @@
 /**
- * dsh-autorouter — виртуальный провайдер `autorouter` (0.3.1).
+ * dsh-autorouter — виртуальный провайдер `autorouter` (0.3.2).
  *
  * Запрос выбирает ступень сложности (длина/маркеры/параллельность) и идёт по
  * приоритетной цепочке моделей из конфигурации `chain`. Отказ модели (AUTH, QUOTA,
@@ -69,6 +69,13 @@ const DEFAULTS = {
   ],
   chain: DEFAULT_CHAIN,
   failoverCodes: [
+    'AUTH', 'INVALID_CREDENTIAL', 'QUOTA', 'ACCOUNT_QUOTA', 'TIMEOUT',
+    'NO_ADAPTER', 'HTTP_401', 'HTTP_403', 'HTTP_429', 'NETWORK', 'RATE_LIMIT',
+    'CONTEXT_WINDOW_EXCEEDED', 'SERVER', 'TRANSPORT', 'EMPTY_RESPONSE',
+    'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
+  ],
+  // Коды отказа самого канала: только они переводят глобальный режим в api.
+  modeSwitchCodes: [
     'AUTH', 'INVALID_CREDENTIAL', 'QUOTA', 'ACCOUNT_QUOTA', 'TIMEOUT',
     'NO_ADAPTER', 'HTTP_401', 'HTTP_403', 'HTTP_429', 'NETWORK', 'RATE_LIMIT',
   ],
@@ -206,6 +213,7 @@ export function apply(ctx, config = {}) {
     complexMarkers: config.complexMarkers || DEFAULTS.complexMarkers,
     parallelMarkers: config.parallelMarkers || DEFAULTS.parallelMarkers,
     failoverCodes: config.failoverCodes || DEFAULTS.failoverCodes,
+    modeSwitchCodes: config.modeSwitchCodes || DEFAULTS.modeSwitchCodes,
     effort: { ...DEFAULTS.effort, ...(config.effort || {}) },
   }
 
@@ -290,11 +298,16 @@ export function apply(ctx, config = {}) {
       const switchable = cfg.failoverCodes.includes(code)
       const web = isWebChannel(cfg, current)
       const why = result.error ? String(result.error?.code || result.error?.message || result.error).slice(0, 120) : code
-      // Режим api — только при отказе самого веб-канала; сбой Z.ai/официального API его не меняет.
-      if (web && switchable) writeMode('api', `failover code=${code}`)
+      // Режим api — только при отказе канала (AUTH/QUOTA/…), а не отдельной модели.
+      const channelDown = web && switchable && cfg.modeSwitchCodes.includes(code)
+      if (channelDown) writeMode('api', `failover code=${code}`)
       let rest = switchable ? queue.slice(1) : []
       // Веб-канал только что признан недоступным: остальные веб-модели в этом же запросе пропускаем.
-      if (web && switchable) rest = rest.filter((t) => t.provider !== 'deepseek-web')
+      if (channelDown) rest = rest.filter((t) => t.provider !== 'deepseek-web')
+      // Переполнение контекста — свойство модели: пропускаем её повторы с другим усилием.
+      if (switchable && code === 'CONTEXT_WINDOW_EXCEEDED') {
+        rest = rest.filter((t) => !(t.provider === current.provider && t.model === current.model))
+      }
       const next = rest[0]
       if (!next) {
         log(`FAIL ${current.provider}/${current.model}@${effortOf(current)} code=${why} (запасного хода нет)`)
