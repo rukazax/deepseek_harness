@@ -1,4 +1,4 @@
-# dsh-autorouter 0.3.2
+# dsh-autorouter 0.3.3
 
 Виртуальный провайдер `autorouter` для DeepSeek Harness: выбирает ступень сложности запроса,
 идёт по приоритетной цепочке моделей и бесшумно переключается на следующую при отказе.
@@ -51,11 +51,24 @@ deepseek-chat high → deepseek-chat max → deepseek-reasoner high → deepseek
 
 Переключаемые коды (`failoverCodes`): `AUTH, INVALID_CREDENTIAL, QUOTA, ACCOUNT_QUOTA, TIMEOUT,
 NO_ADAPTER, HTTP_401, HTTP_403, HTTP_429, NETWORK, RATE_LIMIT, CONTEXT_WINDOW_EXCEEDED, SERVER,
-TRANSPORT, EMPTY_RESPONSE, HTTP_500, HTTP_502, HTTP_503, HTTP_504`. Неотключаемые ошибки сразу
-отдаются клиенту. Глобальный `mode=api` включает только подмножество `modeSwitchCodes` при
+TRANSPORT, EMPTY_RESPONSE, HTTP_500, HTTP_502, HTTP_503, HTTP_504, PROVIDER_ERROR`. Неотключаемые
+ошибки сразу отдаются клиенту. Глобальный `mode=api` включает подмножество `modeSwitchCodes` при
 отказе `deepseek-web` (AUTH/QUOTA/TIMEOUT/NO_ADAPTER/401/403/429/NETWORK/RATE_LIMIT); переполнение
 контекста и транзиентные сбои модели режим не меняют. При `CONTEXT_WINDOW_EXCEEDED` повторы той же
 модели с другим усилием пропускаются.
+
+**Смена аккаунта DeepSeek Web без прерывания задачи (0.3.3, 17.12.2026).** При отказе
+`deepseek-web` с переключаемым кодом (AUTH, RATE_LIMIT, TRANSPORT, SERVER, `PROVIDER_ERROR` —
+включая `40303 CHALLENGE_REQUIRED` и `RISK_DEVICE_DETECTED`, а также сетевые/HTTP-ошибки)
+autorouter сначала вызывает helper `accountFailover.command`
+(`/usr/local/sbin/x1o-deepseek-web-failover`): тот прямым HTTPS probe'ит аккаунты, выбирает
+следующий живой (сначала второй основной, затем резерв), атомарно пишет `activeId` и гасит
+транспорт старого профиля. Через `retryDelayMs` тот же запрос повторяется на новом аккаунте —
+**в рамках текущего хода**, без ошибки пользователю. Если живого аккаунта нет, для канальных
+кодов и `PROVIDER_ERROR` пишется `mode=api`, оставшиеся веб-модели пропускаются и запрос
+продолжается на API-цепочке (`zai` → `deepseek-official`) — задача не прерывается.
+`CONTEXT_WINDOW_EXCEEDED` и `NO_ADAPTER` аккаунт не меняют. Максимум `maxSwitches` попыток
+(по умолчанию 3); журнал — `ACCOUNT_FAILOVER <from> -> <to> code=…` / `ACCOUNT_FAILOVER none …`.
 Переигровка возможна, пока не пришёл содержательный чанк (текст/рассуждение/вызов инструмента);
 служебные `start`/`block-start`/`usage`/`finish` не считаются контентом.
 
@@ -82,6 +95,12 @@ TRANSPORT, EMPTY_RESPONSE, HTTP_500, HTTP_502, HTTP_503, HTTP_504`. Неоткл
       - { provider: deepseek-official, model: deepseek-flash, effort: low }
       - { provider: deepseek-official, model: deepseek-flash, effort: high }
       - { provider: deepseek-official, model: deepseek-flash, effort: max }
+    accountFailover:
+      enabled: true
+      command: /usr/local/sbin/x1o-deepseek-web-failover
+      timeoutMs: 45000
+      retryDelayMs: 700
+      maxSwitches: 3
 ```
 
 `chain` можно переопределить; `complexMarkers` / `parallelMarkers` / `failoverCodes` — списками.
@@ -103,7 +122,7 @@ TRANSPORT, EMPTY_RESPONSE, HTTP_500, HTTP_502, HTTP_503, HTTP_504`. Неоткл
 
 ```bash
 node --check /root/pkgs/dsh-autorouter/index.js
-node /root/pkgs/dsh-autorouter/test-failover.mjs   # 22 проверки, в конце mode file final
+node /root/pkgs/dsh-autorouter/test-failover.mjs   # 28 проверок, в конце mode file final
 ```
 
 Тест работает со своим временным файлом режима (`DSH_AUTOROUTER_MODE_FILE`,
@@ -112,6 +131,22 @@ node /root/pkgs/dsh-autorouter/test-failover.mjs   # 22 проверки, в к�
 ## Совместимость
 
 `engines.dsh: ^0.3.0-rc.2`, Node.js ≥ 22.19. Проверено на DSH 0.3.0-rc.2.
+
+## 0.3.3 (17.12.2026) — смена аккаунта DeepSeek Web и PROVIDER_ERROR без прерывания задачи
+
+- Живой кейс 17.12.2026: активный аккаунт er-ka получил `40303 CHALLENGE_REQUIRED`, плагин вернул
+  `PROVIDER_ERROR`; код не был в `failoverCodes` → `FAIL ... PROVIDER_ERROR (запасного хода нет)`,
+  ход завершался ошибкой, владелец вынужденно писал «Продолжай».
+- `PROVIDER_ERROR` добавлен в `failoverCodes`. Для `deepseek-web` при переключаемых отказах
+  (AUTH/RATE_LIMIT/TRANSPORT/SERVER/PROVIDER_ERROR/HTTP/сеть) вызывается helper
+  `accountFailover.command`: probe аккаунтов, выбор следующего живого (второй основной → резерв),
+  запись `activeId`, гашение старого транспорта; тот же запрос повторяется на новом аккаунте.
+- Если живого аккаунта нет — для канальных кодов и `PROVIDER_ERROR` ставится `mode=api`, веб-записи
+  пропускаются, запрос продолжается на API-цепочке без ошибки пользователю.
+- `CONTEXT_WINDOW_EXCEEDED` и `NO_ADAPTER` аккаунт не меняют; переполнение контекста по-прежнему
+  пропускает повторы той же модели. Журнал: `ACCOUNT_FAILOVER ...`.
+- Тест: 28 проверок (PROVIDER_ERROR → API без прерывания; смена аккаунта при PROVIDER_ERROR/AUTH;
+  нет аккаунта → API; старые сценарии).
 
 ## 0.3.2 (16.12.2026) — failover на переполнение контекста и транзиентные сбои
 

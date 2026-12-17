@@ -21,6 +21,10 @@
  */
 
 import { appendFileSync, renameSync, statSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+
+const execFileAsync = promisify(execFile)
 
 export const name = 'dsh-autorouter'
 export const inject = ['llm']
@@ -72,8 +76,20 @@ const DEFAULTS = {
     'AUTH', 'INVALID_CREDENTIAL', 'QUOTA', 'ACCOUNT_QUOTA', 'TIMEOUT',
     'NO_ADAPTER', 'HTTP_401', 'HTTP_403', 'HTTP_429', 'NETWORK', 'RATE_LIMIT',
     'CONTEXT_WINDOW_EXCEEDED', 'SERVER', 'TRANSPORT', 'EMPTY_RESPONSE',
-    'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
+    'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504', 'PROVIDER_ERROR',
   ],
+  // Аварийное переключение DeepSeek Web на следующий живой аккаунт (17.12.2026):
+  // при отказе веб-канала/аккаунта (AUTH, RATE_LIMIT, TRANSPORT, SERVER, PROVIDER_ERROR —
+  // включая 40303 CHALLENGE_REQUIRED и RISK_DEVICE_DETECTED) вызывается helper, который
+  // probe'ит аккаунты, пишет activeId и гасит старый транспорт; затем тот же запрос
+  // повторяется на новом аккаунте. Нет живого аккаунта → mode=api и продолжение на API.
+  accountFailover: {
+    enabled: true,
+    command: '/usr/local/sbin/x1o-deepseek-web-failover',
+    timeoutMs: 45000,
+    retryDelayMs: 700,
+    maxSwitches: 3,
+  },
   // Коды отказа самого канала: только они переводят глобальный режим в api.
   modeSwitchCodes: [
     'AUTH', 'INVALID_CREDENTIAL', 'QUOTA', 'ACCOUNT_QUOTA', 'TIMEOUT',
@@ -203,6 +219,29 @@ export function chainFor(cfg, tier = 'simple', forced = false) {
   return nonweb.slice(idx)
 }
 
+/** Коды, при которых смена аккаунта не поможет (свойство модели/адаптера). */
+const ACCOUNT_SKIP_CODES = new Set(['CONTEXT_WINDOW_EXCEEDED', 'NO_ADAPTER'])
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Позвать helper аварийного переключения аккаунта. Возвращает {ok, tried, from, to, ...}. */
+async function failoverAccount(cfg, code, exclude) {
+  const af = cfg.accountFailover || {}
+  if (af.enabled === false || !af.command) return { ok: false, tried: false, error: 'disabled' }
+  const args = ['--json', '--reason', String(code || 'unknown')]
+  if (exclude.length > 0) args.push('--exclude', exclude.join(','))
+  try {
+    const { stdout } = await execFileAsync(af.command, args, { timeout: af.timeoutMs || 45000, maxBuffer: 1024 * 1024 })
+    const lines = String(stdout || '').trim().split('\n').filter(Boolean)
+    const j = JSON.parse(lines[lines.length - 1] || '{}')
+    if (j && j.ok && j.next_id) {
+      return { ok: true, tried: true, from: j.from_id || '', to: j.next_id, already: !!j.already_switched, probed: j.probed || [] }
+    }
+    return { ok: false, tried: true, error: j?.error || 'no_working_account', from: j?.from_id || '' }
+  } catch (error) {
+    return { ok: false, tried: true, error: String(error?.message || error).slice(0, 160), from: '' }
+  }
+}
+
 export function apply(ctx, config = {}) {
   const cfg = {
     ...DEFAULTS,
@@ -214,6 +253,9 @@ export function apply(ctx, config = {}) {
     parallelMarkers: config.parallelMarkers || DEFAULTS.parallelMarkers,
     failoverCodes: config.failoverCodes || DEFAULTS.failoverCodes,
     modeSwitchCodes: config.modeSwitchCodes || DEFAULTS.modeSwitchCodes,
+    accountFailover: config.accountFailover === false
+      ? { enabled: false }
+      : { ...DEFAULTS.accountFailover, ...(config.accountFailover || {}) },
     effort: { ...DEFAULTS.effort, ...(config.effort || {}) },
   }
 
@@ -290,6 +332,9 @@ export function apply(ctx, config = {}) {
     )
 
     let queue = chain
+    let accountExclude = []
+    let accountSwitches = 0
+    const maxAccountSwitches = Math.max(0, Number(cfg.accountFailover?.maxSwitches ?? 3))
     while (queue.length > 0) {
       const current = queue[0]
       const result = yield* attempt(options, current, c.tier, effortOf(current))
@@ -299,15 +344,33 @@ export function apply(ctx, config = {}) {
       const web = isWebChannel(cfg, current)
       const why = result.error ? String(result.error?.code || result.error?.message || result.error).slice(0, 120) : code
       // Режим api — только при отказе канала (AUTH/QUOTA/…), а не отдельной модели.
-      const channelDown = web && switchable && cfg.modeSwitchCodes.includes(code)
-      if (channelDown) writeMode('api', `failover code=${code}`)
+      let channelDown = web && switchable && cfg.modeSwitchCodes.includes(code)
       let rest = switchable ? queue.slice(1) : []
-      // Веб-канал только что признан недоступным: остальные веб-модели в этом же запросе пропускаем.
-      if (channelDown) rest = rest.filter((t) => t.provider !== 'deepseek-web')
       // Переполнение контекста — свойство модели: пропускаем её повторы с другим усилием.
       if (switchable && code === 'CONTEXT_WINDOW_EXCEEDED') {
         rest = rest.filter((t) => !(t.provider === current.provider && t.model === current.model))
+      } else if (web && switchable && !ACCOUNT_SKIP_CODES.has(code) && accountSwitches < maxAccountSwitches) {
+        // Сначала пробуем следующий живой аккаунт DeepSeek Web — в рамках этого же запроса.
+        const af = await failoverAccount(cfg, code, accountExclude)
+        if (af.ok) {
+          accountSwitches += 1
+          if (af.from && !accountExclude.includes(af.from)) accountExclude.push(af.from)
+          log(`ACCOUNT_FAILOVER ${af.from || '?'} -> ${af.to} code=${why}${af.already ? ' (already switched)' : ''}`)
+          await sleep(Math.max(0, Number(cfg.accountFailover?.retryDelayMs ?? 700)))
+          queue = [current, ...rest]
+          continue
+        }
+        if (af.from && !accountExclude.includes(af.from)) accountExclude.push(af.from)
+        log(`ACCOUNT_FAILOVER none code=${why} (${af.error || 'no next'})`)
+        // Нет живого аккаунта: переводим режим в api, чтобы запрос продолжился на API-цепочке
+        // без прерывания (для канальных кодов, PROVIDER_ERROR и любого отказа после probe).
+        if (af.tried) channelDown = true
+        else if (cfg.modeSwitchCodes.includes(code) || code === 'PROVIDER_ERROR') channelDown = true
       }
+      if (web && switchable && code === 'PROVIDER_ERROR') channelDown = true
+      if (channelDown) writeMode('api', `failover code=${code}`)
+      // Веб-канал только что признан недоступным: остальные веб-модели в этом же запросе пропускаем.
+      if (channelDown) rest = rest.filter((t) => t.provider !== 'deepseek-web')
       const next = rest[0]
       if (!next) {
         log(`FAIL ${current.provider}/${current.model}@${effortOf(current)} code=${why} (запасного хода нет)`)
