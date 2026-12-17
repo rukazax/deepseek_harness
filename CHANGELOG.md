@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-17 — DSH Web: дашборд и Pi в новых вкладках (0.5.26) / DSH Web: dashboard and Pi open in new tabs (0.5.26)
+
+RU: кнопка **Дашборд**, индикатор **Load** и ярлык **Pi** в нижнем ряду боковой панели DSH теперь открываются в новой вкладке браузера (`target="_blank"`, `rel="noopener noreferrer"`); обработчик дашборда и Load больше не уводит текущую вкладку через `window.location.assign`. Pi по-прежнему отправляет `POST /ai/api/fix {id:"launch_pi"}` (с `keepalive`), но не ждёт ответа перед открытием `/pi/`. В Android-приложении DSH `target="_blank"` открывает отдельное окно (`onCreateWindow`): дашборд — новым окном, `/pi/` — окном Pi-agent.
+
+EN: the **Dashboard** button, **Load** gauge and **Pi** shortcut in the DSH sidebar bottom row now open in a new browser tab (`target="_blank"`, `rel="noopener noreferrer"`); the Dashboard and Load click handlers no longer replace the current tab via `window.location.assign`. Pi still sends `POST /ai/api/fix {id:"launch_pi"}` (with `keepalive`) but opens `/pi/` immediately without waiting for the launch response. In the Android DSH app, `target="_blank"` is handled by `onCreateWindow` as separate windows (dashboard window; `/pi/` Pi-agent window).
+
 ## 2026-12-16 — DSH Web: Pi в фирменном цвете Pi-agent (0.5.25) / DSH Web: Pi in Pi-agent brand colour (0.5.25)
 
 RU: текст ярлыка **Pi** в нижнем ряду сайдбара DSH окрашен в фирменный цвет Pi-agent: `#008C82` в светлой теме и `#00F0D8` в тёмной (`body[data-ds-dark-theme]`, CSS-переменная `--x1o-pi-brand`). При наведении цвет сохраняется, меняется только фон; цвет кнопки дашборда не изменён. Проверено в живом WebView: тёмная тема → `rgb(0, 240, 216)`, светлая → `rgb(0, 140, 130)`.

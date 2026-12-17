@@ -91,6 +91,8 @@ window.__ModuleLoader__.load({
       a.title = 'Дашборд x1o.ru — приборная панель сервера';
       a.setAttribute('aria-label', 'Дашборд x1o.ru');
       a.setAttribute('data-x1o-dashboard-link', '1');
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
       const svgNS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(svgNS, 'svg');
       svg.setAttribute('width', '16');
@@ -108,11 +110,6 @@ window.__ModuleLoader__.load({
         svg.appendChild(p);
       });
       a.appendChild(svg);
-      a.addEventListener('click', (ev) => {
-        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
-        ev.preventDefault();
-        window.location.assign('/ai/');
-      });
       return a;
     }
 
@@ -123,19 +120,21 @@ window.__ModuleLoader__.load({
       a.title = 'Pi-agent — открыть x1o.ru/pi/ (запустить, если остановлен)';
       a.setAttribute('aria-label', 'Pi-agent');
       a.setAttribute('data-x1o-pi-link', '1');
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
       a.textContent = 'Pi';
-      a.addEventListener('click', (ev) => {
-        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
-        ev.preventDefault();
+      a.addEventListener('click', () => {
         // Тот же запуск, что у кнопки «Pi-agent» на /ai/: systemctl start + health.
-        // Если запрос не удался — всё равно открываем /pi/ (шлюз покажет состояние).
+        // target=_blank сразу открывает /pi/ в новой вкладке, а POST остаётся
+        // в текущей странице; keepalive — чтобы запрос не потерялся при переходе.
         fetch('/ai/api/fix', {
           method: 'POST',
           credentials: 'same-origin',
           cache: 'no-store',
+          keepalive: true,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: 'launch_pi' }),
-        }).catch(() => {}).finally(() => window.location.assign('/pi/'));
+        }).catch(() => {});
       });
       return a;
     }
@@ -216,6 +215,8 @@ window.__ModuleLoader__.load({
       a.className = 'x1o-load-chip';
       a.href = '/ai/';
       a.setAttribute('data-x1o-load-chip', '1');
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
       a.dataset.level = 'err';
       a.setAttribute('aria-label', 'Load 1m — открыть дашборд /ai/');
       a.title = 'Load 1m — средняя нагрузка за минуту, % от 4 vCPU · открыть дашборд /ai/';
