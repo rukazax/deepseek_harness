@@ -122,7 +122,7 @@ autorouter сначала вызывает helper `accountFailover.command`
 
 ```bash
 node --check /root/pkgs/dsh-autorouter/index.js
-node /root/pkgs/dsh-autorouter/test-failover.mjs   # 28 проверок, в конце mode file final
+node /root/pkgs/dsh-autorouter/test-failover.mjs   # 27 проверок, в конце mode file final
 ```
 
 Тест работает со своим временным файлом режима (`DSH_AUTOROUTER_MODE_FILE`,
@@ -145,7 +145,7 @@ node /root/pkgs/dsh-autorouter/test-failover.mjs   # 28 проверок, в к�
   пропускаются, запрос продолжается на API-цепочке без ошибки пользователю.
 - `CONTEXT_WINDOW_EXCEEDED` и `NO_ADAPTER` аккаунт не меняют; переполнение контекста по-прежнему
   пропускает повторы той же модели. Журнал: `ACCOUNT_FAILOVER ...`.
-- Тест: 28 проверок (PROVIDER_ERROR → API без прерывания; смена аккаунта при PROVIDER_ERROR/AUTH;
+- Тест: 27 проверок (PROVIDER_ERROR → API без прерывания; смена аккаунта при PROVIDER_ERROR/AUTH;
   нет аккаунта → API; старые сценарии).
 
 ## 0.3.2 (16.12.2026) — failover на переполнение контекста и транзиентные сбои
