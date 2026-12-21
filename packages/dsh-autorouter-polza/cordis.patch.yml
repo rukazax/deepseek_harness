@@ -1,0 +1,12 @@
+# AutoRouter-Polz: провайдер `autorouter-polza` — самая бюджетная подходящая
+# модель Polza.ai у самого бюджетного официального провайдера; sticky-маршрут
+# ради кэша промптов. Пулы моделей можно переопределить в профиле:
+#   - id: autorouter-polza
+#     config:
+#       simpleModels: [ ... ]
+#       complexModels: [ ... ]
+#       largeModels: [ ... ]
+- insert:
+    - id: autorouter-polza
+      name: '@local/dsh-autorouter-polza'
+      config: {}

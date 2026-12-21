@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AutoRouter-Polz",
+    "description": "Picks the cheapest suitable Polza.ai model and the cheapest official upstream provider per task; shows the current route in the composer model seat.",
+    "detail": "docs/DETAIL.en.md"
+  }
+}
