@@ -44,6 +44,25 @@ window.__ModuleLoader__.load({
       .x1o-balance-chip[data-state="warn"]{color:var(--dsw-alias-state-warn-primary,#f59e0b)}
       .x1o-balance-chip[data-state="crit"]{color:var(--dsw-alias-state-error-primary,#f25a5a)}
       .x1o-balance-chip[data-state="err"]{color:var(--dsw-alias-fg-secondary,#a9b0bd);opacity:.55}
+      /* 22.12.2026: Polza-баланс в строке настроек, между DeepSeek и Pi; свой чип вместо
+         чипа плагина Polza (его вывод в sidebar.footer.action скрыт, меню открывается кликом
+         по скрытой штатной кнопке — оно живёт в React-портале плагина). */
+      [data-slot="sidebar.footer.action"] [data-plugin="@polza-ai/dsh-plugin-polza"]{display:none!important}
+      .x1o-polza-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;height:26px;
+        padding:0 2px;border:0;border-radius:8px;background:transparent;cursor:pointer;
+        font-family:inherit;font-size:12px;font-weight:400;line-height:1;letter-spacing:normal;
+        color:var(--dsw-alias-fg-primary,#f9fafb);white-space:nowrap;
+        transition:filter .12s ease,background .12s ease}
+      .x1o-polza-chip:hover,.x1o-polza-chip:focus,.x1o-polza-chip:focus-visible,.x1o-polza-chip:active{filter:none;background:transparent!important;outline:none;box-shadow:none}
+      .x1o-polza-chip:active{transform:translateY(1px)}
+      .x1o-polza-chip .x1o-polza-val{display:inline-flex;align-items:center;height:26px;line-height:1;
+        transform:translateY(1px);font-variant-numeric:tabular-nums;white-space:nowrap}
+      .x1o-polza-chip .x1o-polza-mark{display:block;width:16px;height:16px;flex:0 0 auto;
+        color:var(--dsw-alias-fg-secondary,#a9b0bd)}
+      .x1o-polza-chip:hover .x1o-polza-mark,.x1o-polza-chip:focus-visible .x1o-polza-mark{color:var(--dsw-alias-fg-primary,#f9fafb)}
+      .x1o-polza-chip[data-state="warn"] .x1o-polza-val{color:var(--dsw-alias-state-warn-primary,#f59e0b)}
+      .x1o-polza-chip[data-state="crit"] .x1o-polza-val{color:var(--dsw-alias-state-error-primary,#f25a5a)}
+      .x1o-polza-chip[data-state="err"]{opacity:.6}
             .x1o-desktop-btn{-webkit-app-region:no-drag;app-region:no-drag;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;text-decoration:none;
         width:28px;height:28px;padding:0;border-radius:7px;cursor:pointer;border:0;background:transparent;
         color:var(--dsw-alias-fg-secondary,#a9b0bd)}
@@ -94,11 +113,14 @@ window.__ModuleLoader__.load({
     `;
 
     function ensureStyle() {
-      if (document.getElementById('x1o-dash-link-style')) return;
-      const st = document.createElement('style');
+      // 22.12.2026: при горячей подмене client.js старый <style> остаётся — обновляем его,
+      // иначе новые классы (например, .x1o-polza-chip) остаются без CSS (кнопка с фоном).
+      const old = document.getElementById('x1o-dash-link-style');
+      if (old && old.textContent === style) return;
+      const st = old || document.createElement('style');
       st.id = 'x1o-dash-link-style';
       st.textContent = style;
-      document.head.appendChild(st);
+      if (!old) document.head.appendChild(st);
     }
 
     function makeLink() {
@@ -162,6 +184,123 @@ window.__ModuleLoader__.load({
       let pi = target.querySelector('[data-x1o-pi-link]');
       if (!pi) pi = makePiLink();
       if (pi.nextElementSibling !== link) target.insertBefore(pi, link);
+    }
+
+    // ===== 22.12.2026: чип баланса Polza.ai в строке настроек (между DeepSeek и Pi) =====
+    // Штатный вывод плагина Polza (sidebar.footer.action) скрыт CSS; меню баланса открывает
+    // его же React-компонент по программному клику на скрытую кнопку .pz-chip.
+    const POLZA_MARK_PATHS = [
+      'M14.4659 0C13.629 0 12.9506 0.678407 12.9506 1.51526V5.81199C12.9506 6.22638 13.1203 6.62269 13.4202 6.90865L16.9545 10.2784C17.5398 10.8365 18.4601 10.8366 19.0455 10.2786L22.5813 6.90868C22.589 6.90137 22.5966 6.89398 22.6041 6.88652C22.8899 6.60242 23.0512 6.21571 23.0512 5.81181V5.80639V1.51526C23.0512 0.678406 22.3728 0 21.5359 0H14.4659Z',
+      'M2.77355 7.77176C2.18189 8.36342 2.18179 9.32265 2.77333 9.91444L5.80944 12.9518C6.10244 13.245 6.50273 13.4053 6.91707 13.3955L11.8006 13.2795C12.6093 13.2603 13.2603 12.6093 13.2795 11.8007L13.3954 6.91709C13.4053 6.50274 13.245 6.10245 12.9518 5.80944L9.91444 2.77333C9.32266 2.18179 8.36343 2.1819 7.77177 2.77355L2.77355 7.77176Z',
+      'M0 21.5359C0 22.3728 0.678406 23.0512 1.51526 23.0512H5.81182C6.22631 23.0512 6.62271 22.8814 6.90868 22.5813L10.2786 19.0456C10.8366 18.4602 10.8365 17.5398 10.2784 16.9545L6.90865 13.4203C6.62269 13.1203 6.22638 12.9506 5.81199 12.9506H1.51526C0.678405 12.9506 0 13.629 0 14.4659V21.5359Z',
+      'M7.77154 33.2279C8.36327 33.8197 9.32279 33.8198 9.91459 33.228L12.9521 30.1905C13.2451 29.8975 13.4053 29.4973 13.3954 29.0831L13.2795 24.1993C13.2603 23.3907 12.6093 22.7397 11.8006 22.7205L6.91708 22.6045C6.50273 22.5947 6.10244 22.755 5.80944 23.0482L2.77318 26.0857C2.1817 26.6774 2.18174 27.6366 2.77327 28.2282L7.77154 33.2279Z',
+      'M21.5359 36C22.3728 36 23.0512 35.3216 23.0512 34.4847V30.1882C23.0512 29.7737 22.8814 29.3773 22.5813 29.0913L19.0455 25.7213C18.4601 25.1634 17.5398 25.1635 16.9545 25.7215L13.4202 29.0914C13.1203 29.3773 12.9506 29.7736 12.9506 30.188V34.4847C12.9506 35.3216 13.629 36 14.4659 36H21.5359Z',
+      'M33.2281 28.2285C33.8199 27.6367 33.8199 26.6773 33.2281 26.0856L30.1905 23.0479C29.8975 22.7549 29.4973 22.5947 29.0831 22.6045L24.1993 22.7205C23.3906 22.7397 22.7396 23.3907 22.7204 24.1993L22.6045 29.0831C22.5947 29.4973 22.7549 29.8975 23.0479 30.1905L26.0855 33.2281C26.6773 33.8199 27.6367 33.8199 28.2284 33.2281L33.2281 28.2285Z',
+      'M36 14.4659C36 13.629 35.3216 12.9506 34.4847 12.9506H30.1919H30.188C29.7849 12.9506 29.399 13.1112 29.1151 13.3959C29.1071 13.4039 29.0991 13.412 29.0913 13.4203L25.7215 16.9545C25.1635 17.5398 25.1634 18.4602 25.7213 19.0456L29.0913 22.5813C29.3773 22.8814 29.7736 23.0512 30.1881 23.0512H34.4847C35.3216 23.0512 36 22.3728 36 21.5359V14.4659Z',
+      'M13.4354 18.0064C13.4354 15.4819 15.4819 13.4354 18.0064 13.4354C20.5309 13.4354 22.5775 15.4819 22.5775 18.0064C22.5775 20.531 20.5309 22.5775 18.0064 22.5775C15.4819 22.5775 13.4354 20.531 13.4354 18.0064Z',
+      'M23.0512 5.80639V5.81181C23.0512 6.21571 22.8899 6.60242 22.6041 6.88652C22.6041 6.8967 22.6043 6.90689 22.6045 6.91709L22.7204 11.8007C22.7396 12.6093 23.3906 13.2603 24.1993 13.2795L29.0831 13.3955C29.0938 13.3957 29.1044 13.3959 29.1151 13.3959C29.399 13.1112 29.7849 12.9506 30.188 12.9506H30.1919L33.228 9.91458C33.8198 9.32278 33.8197 8.36325 33.2278 7.77153L28.2282 2.77326C27.6365 2.18174 26.6774 2.18171 26.0857 2.77318L23.0512 5.80639Z',
+    ];
+    const X1O_POLZA_TIMEOUT = 5000;
+
+    function makePolzaChip() {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'x1o-polza-chip';
+      btn.setAttribute('data-x1o-polza-chip', '1');
+      btn.setAttribute('aria-label', 'Баланс Polza.ai — открыть меню баланса');
+      // Критичные стили инлайном: виджет остаётся без фона даже при устаревшем <style>.
+      btn.style.cssText = 'display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;height:26px;'
+        + 'padding:0 2px;border:0;border-radius:8px;background:transparent;cursor:pointer;'
+        + 'font-family:inherit;font-size:12px;font-weight:400;line-height:1;letter-spacing:normal;'
+        + 'color:var(--dsw-alias-fg-primary,#f9fafb);white-space:nowrap';
+      btn.title = 'Баланс Polza.ai';
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('class', 'x1o-polza-mark');
+      svg.setAttribute('viewBox', '0 0 36 36');
+      svg.setAttribute('width', '16');
+      svg.setAttribute('height', '16');
+      svg.setAttribute('fill', 'currentColor');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('focusable', 'false');
+      POLZA_MARK_PATHS.forEach((d) => {
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', d);
+        svg.appendChild(path);
+      });
+      const val = document.createElement('span');
+      val.className = 'x1o-polza-val';
+      val.textContent = '…';
+      val.style.cssText = 'display:inline-flex;align-items:center;height:26px;line-height:1;'
+        + 'transform:translateY(1px);font-variant-numeric:tabular-nums;white-space:nowrap';
+      btn.append(svg, val);
+      btn.addEventListener('click', () => {
+        // Меню баланса — React-модалка плагина Polza; открываем её штатным кликом.
+        const native = document.querySelector('[data-slot="sidebar.footer.action"] [data-plugin="@polza-ai/dsh-plugin-polza"] button.pz-chip')
+          || document.querySelector('button.pz-chip');
+        if (native) native.click();
+        else window.open('https://polza.ai/dashboard', '_blank', 'noopener,noreferrer');
+        refreshPolzaChip(btn);
+      });
+      return btn;
+    }
+
+    function polzaRub(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return '—';
+      const digits = Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 1 ? 1 : 2;
+      return n.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits }) + '₽';
+    }
+
+    async function refreshPolzaChip(chip) {
+      const val = chip.querySelector('.x1o-polza-val');
+      if (!val) return;
+      try {
+        const url = new URL('api/polza/state', document.baseURI).toString();
+        const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+        const j = await r.json();
+        if (!j || typeof j !== 'object') throw new Error('нет ответа');
+        if (!j.signedIn) {
+          val.textContent = 'Войти';
+          chip.dataset.state = 'err';
+          chip.title = 'Polza.ai: войти в Пользу — открыть меню баланса';
+          return;
+        }
+        const bal = j.account && j.account.balance ? (j.account.balance.available ?? j.account.balance.amount) : null;
+        val.textContent = polzaRub(bal);
+        const lowAt = j.prefs && Number.isFinite(j.prefs.lowBalanceRub) ? j.prefs.lowBalanceRub : 50;
+        const low = !!j.alert || (bal !== null && bal < lowAt);
+        chip.dataset.state = j.alert ? 'crit' : (low ? 'warn' : 'ok');
+        const amount = j.account && j.account.balance ? polzaRub(j.account.balance.amount) : '—';
+        chip.title = (low ? 'Polza.ai — мало средств\n' : 'Polza.ai — баланс\n')
+          + 'Доступно: ' + polzaRub(bal) + '\nНа счёте: ' + amount + '\nКлюч: ' + (j.keyHint || '—');
+        chip.setAttribute('aria-label', 'Баланс Polza.ai: ' + polzaRub(bal) + ' — открыть меню баланса');
+      } catch (e) {
+        val.textContent = '—';
+        chip.dataset.state = 'err';
+        chip.title = 'Баланс Polza.ai недоступен: ' + String(e && e.message || e).slice(0, 120);
+      }
+    }
+
+    let polzaChipTimer = null;
+    function ensurePolzaChip(target, link, wide) {
+      const existing = target.querySelector('[data-x1o-polza-chip]');
+      if (!wide) {
+        if (existing) existing.remove();
+        return;
+      }
+      let chip = existing;
+      if (!chip) {
+        chip = makePolzaChip();
+        refreshPolzaChip(chip);
+        if (!polzaChipTimer) polzaChipTimer = setInterval(() => {
+          const c = document.querySelector('[data-x1o-polza-chip]');
+          if (c) refreshPolzaChip(c);
+        }, 60000);
+      }
+      // Строго между DeepSeek-балансом и Pi (или перед «Дашборд», если Pi ещё нет).
+      const before = target.querySelector('[data-x1o-pi-link]') || link;
+      if (chip.parentElement !== target || chip.nextElementSibling !== before) target.insertBefore(chip, before);
     }
 
     const SYMBOL = { USD: '$', CNY: '¥', EUR: '€' };
@@ -403,6 +542,7 @@ window.__ModuleLoader__.load({
       }
       if (existing && existing.parentElement === target) {
         ensurePiLink(target, existing, wide);
+        ensurePolzaChip(target, existing, wide);
         return true;
       }
       const link = existing || makeLink();
@@ -450,6 +590,7 @@ window.__ModuleLoader__.load({
         }
       }
       ensurePiLink(target, link, wide);
+      ensurePolzaChip(target, link, wide);
       return true;
     }
 
