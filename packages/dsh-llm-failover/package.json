@@ -1,6 +1,6 @@
 {
   "name": "dsh-llm-failover",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Автопереключение модели агента при RATE_LIMIT/QUOTA/ACCOUNT_QUOTA и других сбоях провайдера: select следующего маршрута, fail-fast, rescue-followup. Не вмешивается в autorouter (у него собственный failover).",
   "type": "module",
   "main": "./mount.js",

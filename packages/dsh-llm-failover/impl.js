@@ -58,10 +58,21 @@ export async function apply(ctx, config = {}) {
     return null
   }
 
+  /** Текущий выбор модели агента (autorouter/auto), даже если событие пришло с внутреннего провайдера. */
+  function activeProviderOf(agent) {
+    try { return agent?.model?.current?.()?.provider } catch { return undefined }
+  }
+
   ctx.on('agent/request-error', async (payload, next) => {
     const { agent, provider, failure } = payload
     if (!failure) return next()
-    if (OWN_FAILOVER_PROVIDERS.has(provider)) return next()
+    const activeProvider = activeProviderOf(agent)
+    // AutoRouter сам обрабатывает сбой своего маршрута. Событие может прийти с provider
+    // внутреннего маршрута (deepseek-official/polza), поэтому проверяем и активный выбор агента.
+    if (OWN_FAILOVER_PROVIDERS.has(provider) || OWN_FAILOVER_PROVIDERS.has(activeProvider)) {
+      ctx.logger.warn(`llm-failover: skip ${provider}/${failure.code ?? '?'} — агент на ${activeProvider ?? '?'} (свой failover)`)
+      return next()
+    }
     const msg = String(failure.message ?? failure.error?.message ?? '')
     if (!codes.has(failure.code) && !LIMIT_TEXT.test(msg)) return next()
     // Транзиентный лимит с коротким retry-after: пусть штатный retry сам разберётся.
