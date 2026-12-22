@@ -1,6 +1,6 @@
 # dsh-autorouter — экономичный AutoRouter для DeepSeek Harness
 
-Виртуальный провайдер `autorouter` с моделью `auto`: под каждый запрос выбирает **самый дешёвый маршрут среди совместимых по качеству**, сохраняет кэш сессии и автоматически уходит на резерв при отказе. Ручной выбор любого провайдера/модели в пикере сохраняется.
+Виртуальный провайдер `autorouter` с моделью `auto` (в пикере — **«AutoRouter - бюджет»**): под каждый запрос выбирает **самый дешёвый маршрут среди совместимых по качеству**, сохраняет кэш сессии и автоматически уходит на резерв при отказе. Ручной выбор любого провайдера/модели в пикере сохраняется.
 
 ## Маршруты (22.12.2026)
 
@@ -12,7 +12,7 @@
 | image | **DeepSeek Flash @ official API** | vision; V4 Pro картинки не поддерживает |
 | purpose (заголовки/компакция/служебные) | **Flash @ Polza `relace/prime`**, low, без sticky-состояния | uncached-вызовы дешевле |
 
-Маршрут выбирается по оценке стоимости текущего запроса + горизонта сессии (prompt-токены, ожидаемый output, cache-share, peak/offpeak). Если сессия уже шла через Polza, смена провайдера допускается только при выигрыше больше `switchMargin` (по умолчанию 15%) — чтобы не терять кэш. При отказе (AUTH/QUOTA/429/5xx/сеть/таймаут/context) — резервная цепочка: Flash Polza ↔ official Flash; для hard — V4 Pro → official Flash → Polza Flash. Провайдер, давший сбой, получает cooldown 120 с.
+Маршрут выбирается по оценке стоимости текущего запроса + горизонта сессии (prompt-токены, ожидаемый output, cache-share, peak/offpeak). Если сессия уже шла через Polza, смена провайдера допускается только при выигрыше больше `switchMargin` (по умолчанию 15%) — чтобы не терять кэш. При отказе (AUTH/QUOTA/POLZA_AUTH/POLZA_QUOTA/POLZA_PAYMENT_REQUIRED/429/5xx/сеть/таймаут/TRANSPORT/STREAM_CLOSED/PI_AI_ERROR/context/пустой ответ) — резервная цепочка: Flash Polza ↔ official Flash; для hard — V4 Pro → official Flash → Polza Flash. Провайдер, давший сбой, получает cooldown 120 с и исключается из следующих запросов до его истечения. После успешного перехода на резерв в подсказке модели (badge в пикере) показывается цепочка `сбойный → резервный`.
 
 Цены читаются из `/etc/x1o/model-prices.json` (при отсутствии — встроенные значения); курс `usdRub` — параметр конфигурации (по умолчанию 83,2114). Полный каталог Polza не опрашивается в рантайме — AutoRouter использует только проверенные маршруты DeepSeek.
 
@@ -45,7 +45,7 @@
     efforts: { simple: low, complex: high, large: high, hard: high, purpose: low }
 ```
 
-Можно переопределить `pools`, `hardMarkers`, `complexMarkers`, `parallelMarkers`, `routes`, `failoverCodes`. Пулы — только проверенные маршруты DeepSeek; дешёвые модели (Qwen4, GPT-6 Luna, GLM-5.3-Flash) остаются доступны вручную и могут быть добавлены в пулы после A/B по качеству.
+Можно переопределить `pools`, `hardMarkers`, `complexMarkers`, `parallelMarkers`, `routes`, `failoverCodes`, `cooldownMs`. Пулы — только проверенные маршруты DeepSeek; дешёвые модели (Qwen4, GPT-6 Luna, GLM-5.3-Flash) остаются доступны вручную и могут быть добавлены в пулы после A/B по качеству.
 
 ## Проверка
 
@@ -54,7 +54,7 @@ cd /root/deepseek_harness/packages/dsh-autorouter && node test-router.mjs
 tail -30 /var/log/dsh-autorouter.log     # ROUTE / USAGE / FAILOVER
 ```
 
-Пикер: поле ввода → «Модель» → **AutoRouter** → **AutoRouter · авто**; в каталоге `/models/catalog` default должен быть `autorouter/auto`, а группы DeepSeek/Polza/Z.ai/Web — на месте.
+Пикер: поле ввода → «Модель» → **AutoRouter** → **AutoRouter - бюджет**; в каталоге `/models/catalog` default должен быть `autorouter/auto`, а группы DeepSeek/Polza/Z.ai/Web — на месте.
 
 ## Ограничения
 

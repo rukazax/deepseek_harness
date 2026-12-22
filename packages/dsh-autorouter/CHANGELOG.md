@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 — 2026-12-22
+
+- Пикер: метка модели `autorouter/auto` переименована **«AutoRouter · авто» → «AutoRouter - бюджет»**; описание модели отражает бюджет-маршрут и failover.
+- Автопереключение провайдера при недоступности/сбое текущего: в `failoverCodes` добавлены `TRANSPORT`, `STREAM_CLOSED`, `DISCOVERY_FAILED`, `DISCOVERY_UNSUPPORTED`, `INVALID_RESPONSE`, а также коды Polza (`POLZA_AUTH`, `POLZA_QUOTA`, `POLZA_ACCOUNT_QUOTA`, `POLZA_ACCOUNT_SIGN_IN_REQUIRED`, `POLZA_PAYMENT_REQUIRED`, `PAYMENT_REQUIRED`, `INSUFFICIENT_BALANCE`), `PI_AI_ERROR`, `UNKNOWN`, `HTTP_402` — иначе сбой Polza с префиксом `POLZA_*` не считался переключаемым. До первого содержательного чанка цепочка `fallbackChain` (Flash Polza ↔ official Flash; hard — V4 Pro → official Flash → Polza Flash); провайдер после сбоя получает cooldown 120 с и исключается из маршрутов до истечения — запрос сразу идёт на другого провайдера.
+- Подсказка в пикере (badge списка моделей и resolveModel): после успешного перехода показывается цепочка `flash-polza → flash-official` (тон warning); обновляется через `llm/adapters-updated`, без рестарта DSH.
+- История маршрутизации сохраняет routeId выбранного/резервного маршрута в `/var/lib/dsh-autorouter/state.json`; pricing и sticky-кэш — как в 1.0.0.
+- Тесты: `node test-router.mjs` — 12 проверок; отдельный failover-тест (фейковый `ctx.llm.stream`): отказ Polza по `TRANSPORT` → ответ от `deepseek-official/deepseek-flash`; следующая сессия в cooldown сразу идёт мимо Polza.
+
 ## 1.0.0 — 2026-12-22
 
 - Новый экономичный AutoRouter вместо удалённых `autorouter` 0.3.3 и `autorouter-polza`:

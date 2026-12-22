@@ -1,5 +1,5 @@
 /**
- * dsh-autorouter 1.0.0 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
+ * dsh-autorouter 1.1.0 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
  *
  * Выбирает не «самую дешёвую модель вообще», а самый дешёвый маршрут среди
  * совместимых по качеству под задачу:
@@ -42,6 +42,8 @@ const VERSION = (() => {
 
 const USD_RUB_DEFAULT = 83.2114
 const LOG_MAX_BYTES = 4 * 1024 * 1024
+const ROUTE_SEP = ' → '
+const MODEL_LABEL = 'AutoRouter - бюджет'
 
 const DEFAULTS = {
   log: '/var/log/dsh-autorouter.log',
@@ -57,8 +59,13 @@ const DEFAULTS = {
   failoverCodes: [
     'AUTH', 'INVALID_CREDENTIAL', 'QUOTA', 'ACCOUNT_QUOTA', 'TIMEOUT', 'NO_ADAPTER',
     'HTTP_401', 'HTTP_403', 'HTTP_429', 'NETWORK', 'RATE_LIMIT', 'SERVER', 'TRANSPORT',
-    'EMPTY_RESPONSE', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504', 'PROVIDER_ERROR',
+    'STREAM_CLOSED', 'DISCOVERY_FAILED', 'DISCOVERY_UNSUPPORTED', 'INVALID_RESPONSE',
+    'EMPTY_RESPONSE', 'HTTP_402', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504', 'PROVIDER_ERROR',
     'CONTEXT_WINDOW_EXCEEDED',
+    // Polza оборачивает коды провайдера в POLZA_* (AUTH/QUOTA/ACCOUNT_QUOTA/ACCOUNT_SIGN_IN_REQUIRED,
+    // PAYMENT_REQUIRED при 402) — без них сбой Polza не считался switchable.
+    'POLZA_AUTH', 'POLZA_QUOTA', 'POLZA_ACCOUNT_QUOTA', 'POLZA_ACCOUNT_SIGN_IN_REQUIRED',
+    'POLZA_PAYMENT_REQUIRED', 'PAYMENT_REQUIRED', 'INSUFFICIENT_BALANCE', 'PI_AI_ERROR', 'UNKNOWN',
   ],
   // ru: базовые маршруты; цены подставляются из priceFile.
   routes: {
@@ -207,10 +214,51 @@ export function apply(ctx, config = {}) {
 
   const cooldown = new Map() // provider -> until ms
   const nowMs = () => Date.now()
+  // Текущий маршрут для подсказки в пикере: session key -> { routeId, label, at }.
+  const activeLabels = new Map()
+  const lastLabels = new Map()
+  const routeLabel = (route) => String(route.id || route.provider || '')
   function usableRoutes(routes, now = new Date()) {
+    // Провайдер в cooldown исключается (резерв — другие провайдеры); если доступных нет — возвращаем все.
     const t = now.getTime()
     const usable = routes.filter((r) => !(cooldown.get(r.provider) > t))
     return usable.length > 0 ? usable : routes
+  }
+  function sessionKeyOf(options) {
+    return options.sessionId === undefined || options.sessionId === null ? '__default__' : String(options.sessionId)
+  }
+  function refreshCatalogLabels() {
+    try { ctx.llm?.emitAdaptersUpdated?.() } catch { /* каталог обновится при следующем чтении */ }
+  }
+  function setSessionRoute(sessionKey, routeId, label) {
+    if (!sessionKey || !routeId) return
+    activeLabels.set(sessionKey, { routeId: String(routeId), label: String(label || routeId), at: nowMs() })
+    lastLabels.set(sessionKey, { routeId: String(routeId), label: String(label || routeId), at: nowMs() })
+    refreshCatalogLabels()
+  }
+  function sortedActiveLabels() {
+    return [...activeLabels.values()].sort((a, b) => (b.at || 0) - (a.at || 0))
+  }
+  const ROUTE_TITLES = { 'flash-polza': 'Polza', 'flash-official': 'DeepSeek API', 'pro-official': 'V4 Pro' }
+  const routeTitle = (id) => ROUTE_TITLES[id] || id
+  function routeBadgeFor() {
+    const picked = sortedActiveLabels()[0]
+    if (!picked) return undefined
+    const raw = String(picked.label || '')
+    const text = raw.split(ROUTE_SEP).map(routeTitle).join(ROUTE_SEP)
+    return { text, tone: raw.includes(ROUTE_SEP) ? 'warning' : 'info' }
+  }
+  /** После сбоя помечаем провайдера в cooldown, чтобы badge показывал и сбойный, и резервный маршрут. */
+  function markCooldown(sessionKey, failedRouteId, nextRouteId) {
+    const prev = activeLabels.get(sessionKey)
+    const base = prev ? prev.label : String(failedRouteId)
+    const parts = base.split(ROUTE_SEP)
+    if (parts[parts.length - 1] === String(nextRouteId)) {
+      setSessionRoute(sessionKey, String(nextRouteId), base)
+      return
+    }
+    const label = parts.includes(String(failedRouteId)) ? `${base}${ROUTE_SEP}${nextRouteId}` : `${base}${ROUTE_SEP}${failedRouteId}${ROUTE_SEP}${nextRouteId}`
+    setSessionRoute(sessionKey, String(nextRouteId), label)
   }
 
   function stateFor(options) {
@@ -249,6 +297,20 @@ export function apply(ctx, config = {}) {
       `${extra ? ` ${extra}` : ''}` +
       ` reason="${decision.tierInfo.reason}"`,
     )
+  }
+  function noteChosen(options, decision) {
+    // Метка выбранного маршрута — для badge/подсказки в пикере; при прошлом сбое остаётся и прежний провайдер.
+    const key = sessionKeyOf(options)
+    if (!key) return
+    const routeId = String(decision.chosen.id || '')
+    const prev = activeLabels.get(key)
+    const failed = prev && prev.routeId !== routeId
+    const label = prev === undefined
+      ? routeId
+      : (prev.routeId === routeId ? prev.label : `${prev.routeId}${ROUTE_SEP}${routeId}`)
+    if (prev && prev.routeId === routeId && lastLabels.get(key)?.label === label) return
+    setSessionRoute(key, routeId, label)
+    if (failed) log(`FAILOVER-ACTIVE ${prev.routeId}${ROUTE_SEP}${routeId}`)
   }
 
   function recordUsage(route, options, usage) {
@@ -349,6 +411,7 @@ export function apply(ctx, config = {}) {
       state.tier = decision.tier
     }
     logDecision(decision, options, effort, `usdRub=${prices.usdRub} ${isPeak(now, prices.peakWindows) ? 'peak' : 'offpeak'}`)
+    noteChosen(options, decision)
 
     let queue = chain
     while (queue.length > 0) {
@@ -372,6 +435,7 @@ export function apply(ctx, config = {}) {
         return
       }
       log(`FAILOVER ${route.provider}/${route.model}@${effort} -> ${next.provider}/${next.model}@${effort} code=${why}`)
+      markCooldown(sessionKey(options), route.id, next.id)
       queue = rest
     }
   }
@@ -390,24 +454,29 @@ export function apply(ctx, config = {}) {
       return { width: image.width, height: image.height, maxBytes: image.bytes }
     },
     async listModels(provider) {
+      const badge = routeBadgeFor()
       return [
         {
           provider,
           id: MODEL,
-          name: 'AutoRouter · авто',
+          name: MODEL_LABEL,
+          ...(badge === undefined ? {} : { badge }),
           description:
-            'Экономичный авто-выбор под задачу: DeepSeek V4.1 Flash — Polza relace/prime для коротких/uncached ' +
+            'Экономичный бюджет-маршрут под задачу: DeepSeek V4.1 Flash — Polza relace/prime для коротких/uncached ' +
             'или официальный DeepSeek Flash для длинных cache-heavy сессий; DeepSeek V4 Pro — для сложных задач; ' +
-            'vision — официальный Flash. Ручной выбор любого провайдера/модели в пикере сохранён.',
+            'vision — официальный Flash. При недоступности текущего провайдера — автоматический переход на следующего ' +
+            '(failover, cooldown провайдера 120 с). Ручной выбор любого провайдера/модели в пикере сохранён.',
         },
       ]
     },
     async resolveModel(provider, model) {
+      const badge = routeBadgeFor()
       return {
         provider,
         id: model,
-        name: 'AutoRouter · авто',
-        description: 'Автоматический выбор самого дешёвого совместимого по качеству маршрута под задачу.',
+        name: MODEL_LABEL,
+        ...(badge === undefined ? {} : { badge }),
+        description: 'Автоматический выбор самого дешёвого совместимого по качеству маршрута под задачу; автопереключение провайдера при сбое.',
         context: { contextWindow: cfg.contextWindow },
         defaultMaxTokens: cfg.defaultMaxTokens,
         inputModalities: ['text', 'image'],
