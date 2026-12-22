@@ -47,4 +47,43 @@ for await (const c of adapter.stream({ ...options, sessionId: 'session-test-fail
 assert.equal(calls2.length, 1)
 assert.notEqual(calls2[0].split('/')[0], 'polza', 'cooldown should skip failing provider')
 console.log('3 ok: cooldown skips polza ->', calls2[0])
+// 4) Сбой после начала ответа: стрим не дублирует частичный текст, но провайдер уходит в cooldown,
+//    и следующий запрос сразу идёт на резерв.
+{
+  let adapter2
+  const calls = []
+  const ctx2 = {
+    llm: { registerAdapter: (_ids, a) => { adapter2 = a }, emitAdaptersUpdated: () => {} },
+    logger: { info: () => {} },
+  }
+  apply(ctx2, { log: '/tmp/ar-late-fail.log', stateFile: '/tmp/ar-late-fail.state.json', priceFile: '/nonexistent-prices.json', cooldownMs: 120000 })
+  ctx2.llm.stream = (opts) => {
+    calls.push(opts.provider + '/' + opts.model)
+    if (calls.length === 1) {
+      return (async function* () {
+        yield { type: 'content', text: 'partial answer' }
+        yield { type: 'finish', reason: { kind: 'error', failure: { code: 'TRANSPORT', message: 'late transport' } } }
+      })()
+    }
+    return (async function* () {
+      yield { type: 'content', text: 'complete answer' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    })()
+  }
+  const options = { sessionId: 'session-test-late-1', messages: [{ role: 'system', content: 'sys'.repeat(100) }, { role: 'user', content: 'Как дела?' }] }
+  const first = []
+  for await (const c of adapter2.stream(options)) first.push(c)
+  assert.ok(first.some((c) => c.text === 'partial answer'), 'partial content delivered')
+  assert.ok(first.some((c) => c.type === 'finish' && c.reason?.kind === 'error'), 'late failure propagated')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].split('/')[0], 'polza')
+  // новый запрос: polza в cooldown после late-сбоя -> official
+  const second = []
+  for await (const c of adapter2.stream({ ...options, sessionId: 'session-test-late-2' })) second.push(c)
+  assert.equal(calls.length, 2)
+  assert.notEqual(calls[1].split('/')[0], 'polza', 'late failure should cooldown provider for next request')
+  assert.ok(second.some((c) => c.text === 'complete answer'))
+  console.log('4 ok: post-content failure cooldown -> next request went to', calls[1])
+}
+
 console.log('ALL FAILOVER TESTS PASSED')

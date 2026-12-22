@@ -372,6 +372,18 @@ export function apply(ctx, config = {}) {
         if (done) break
         if (value?.type === 'usage') onUsage(value.usage)
         if (contentSeen) {
+          // Сбой после начала ответа: переключить провайдера в этом же стриме уже нельзя
+          // (частичный текст не дублируем), но помечаем провайдера в cooldown, чтобы
+          // следующий запрос сразу ушёл на резерв.
+          const lateFailure = failureOf(value)
+          if (lateFailure) {
+            const lateCode = String(lateFailure.code || '')
+            if (cfg.failoverCodes.includes(lateCode)) {
+              cooldown.set(route.provider, nowMs() + Math.max(0, num(cfg.cooldownMs, 120000)))
+              log(`FAIL-AFTER-CONTENT ${route.provider}/${route.model}@${effort} code=${lateCode}`)
+              log(`COOLDOWN ${route.provider} ${Math.round(num(cfg.cooldownMs, 120000) / 1000)}s code=${lateCode} after=content`)
+            }
+          }
           yield value
           continue
         }
