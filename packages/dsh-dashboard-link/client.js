@@ -74,6 +74,23 @@ window.__ModuleLoader__.load({
       [data-row-key^="session:"][data-x1o-state="run"]{--x1o-hl:var(--dsw-alias-state-business-primary,#4d93f8)}
       [data-row-key^="session:"][data-x1o-state="wait"]{--x1o-hl:var(--dsw-alias-state-warn-primary,#f59e0b)}
       [data-row-key^="session:"][data-x1o-state="done"]{--x1o-hl:var(--dsw-alias-state-success-primary,#22c55e)}
+      /* 22.12.2026: сворачиваемая группа «Архив» внизу списка рабочих пространств (по умолчанию свёрнута). */
+      .x1o-archive-group{margin:0 8px 6px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l2,#ffffff1f);font-family:inherit;color:var(--dsw-alias-fg-secondary,#a9b0bd);flex:0 0 auto}
+      .x1o-archive-head{display:flex;align-items:center;gap:6px;width:100%;height:30px;padding:0 6px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;text-align:left;outline:none}
+      .x1o-archive-head:hover,.x1o-archive-head:focus-visible{background:var(--dsw-alias-interactive-bg-hover,#ffffff14);color:var(--dsw-alias-fg-primary,#f9fafb)}
+      .x1o-archive-chev{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex:0 0 auto;transition:transform .12s ease;color:var(--dsw-alias-fg-secondary,#a9b0bd)}
+      .x1o-archive-group[data-open="true"] .x1o-archive-chev{transform:rotate(90deg)}
+      .x1o-archive-ico{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;opacity:.85}
+      .x1o-archive-label{flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .x1o-archive-count{flex:0 0 auto;min-width:18px;padding:1px 6px;border-radius:999px;background:var(--dsw-alias-bg-secondary,#ffffff12);font-size:10.5px;font-weight:500;line-height:1.35;text-align:center;color:var(--dsw-alias-fg-secondary,#a9b0bd)}
+      .x1o-archive-list{display:flex;flex-direction:column;gap:1px;margin:2px 0 0;padding:0;max-height:min(260px,38vh);overflow-y:auto;overscroll-behavior:contain}
+      .x1o-archive-list[hidden]{display:none}
+      .x1o-archive-row{display:flex;align-items:center;gap:7px;width:100%;min-height:30px;padding:4px 8px 4px 26px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-fg-secondary,#aeb5bf);font:inherit;font-size:12.5px;line-height:1.25;cursor:pointer;text-align:left;outline:none}
+      .x1o-archive-row:hover,.x1o-archive-row:focus-visible{background:var(--dsw-alias-interactive-bg-hover,#ffffff14);color:var(--dsw-alias-fg-primary,#f9fafb)}
+      .x1o-archive-row .x1o-archive-title{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .x1o-archive-row .x1o-archive-meta{flex:0 0 auto;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10.5px;opacity:.72}
+      .x1o-archive-empty{padding:5px 8px 5px 26px;font-size:11.5px;color:var(--dsw-alias-fg-secondary,#a9b0bd);opacity:.75}
+      .x1o-archive-hint{padding:3px 8px 4px 26px;font-size:10.5px;line-height:1.35;color:var(--dsw-alias-fg-secondary,#a9b0bd);opacity:.68}
     `;
 
     function ensureStyle() {
@@ -647,6 +664,7 @@ window.__ModuleLoader__.load({
           timer = null;
           mount();
           decorateSessionRows();
+          ensureArchiveGroup();
         }, 120);
       });
       mo.observe(document.documentElement, { childList: true, subtree: true });
@@ -721,6 +739,193 @@ window.__ModuleLoader__.load({
       document.addEventListener('touchend', end, { passive: true });
     }
 
+    // ===== 22.12.2026: группа «Архив» с архивными чатами =====
+    // Внизу списка рабочих пространств; по умолчанию свёрнута; раскрывается по клику.
+    // Данные — штатные клиентские сервисы sessions/workspaces, открытие — uiWorkspace.openSession.
+    let pluginCtx = null;
+    let archiveOpen = false;
+    let archiveSubscribed = false;
+
+    function archiveService(name) {
+      try { return pluginCtx && typeof pluginCtx.get === 'function' ? pluginCtx.get(name) : null; } catch (e) { return null; }
+    }
+    function archiveSnapshot(service) {
+      try { return service && service.list && typeof service.list.getSnapshot === 'function' ? service.list.getSnapshot() : null; } catch (e) { return null; }
+    }
+    function archiveDate(ts) {
+      if (!ts) return '';
+      try { return new Date(ts).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }); } catch (e) { return ''; }
+    }
+    function archiveWorkspaceLabel(w, s) {
+      if (w && w.title) return w.title;
+      const p = (w && w.path) || (s && s.cwd) || '';
+      if (!p) return 'Без рабочего пространства';
+      const parts = String(p).replace(/\/+$/, '').split('/');
+      return parts[parts.length - 1] || p;
+    }
+    function pluralChats(n) {
+      const m = n % 10, h = n % 100;
+      if (m === 1 && h !== 11) return 'чат';
+      if (m >= 2 && m <= 4 && (h < 12 || h > 14)) return 'чата';
+      return 'чатов';
+    }
+    function archiveData() {
+      const sessions = archiveService('sessions');
+      const workspaces = archiveService('workspaces');
+      if (!sessions || !workspaces) return null;
+      const ssnap = archiveSnapshot(sessions);
+      const wsnap = archiveSnapshot(workspaces);
+      if (!ssnap || !wsnap) return null;
+      const byId = ssnap.byId || {};
+      const wsBySession = new Map();
+      for (const w of (wsnap.items || [])) {
+        for (const sid of (w.sessionIds || [])) wsBySession.set(sid, w);
+      }
+      const rows = [];
+      for (const sid of (wsnap.archivedSessionIds || [])) {
+        const s = byId[sid];
+        if (!s) continue;
+        if (s.origin === 'subagent') continue;
+        const title = s.blank ? 'Без названия' : (s.title || s.displayTitle || 'Без названия');
+        rows.push({
+          id: sid,
+          title,
+          workspace: archiveWorkspaceLabel(wsBySession.get(sid), s),
+          updatedAt: Number(s.updatedAt) || 0,
+        });
+      }
+      rows.sort((a, b) => b.updatedAt - a.updatedAt);
+      return rows;
+    }
+    function refreshArchiveGroup() {
+      const node = document.querySelector('[data-x1o-archive-group]');
+      if (node) renderArchiveGroup(node);
+      else ensureArchiveGroup();
+    }
+    function subscribeArchive() {
+      if (archiveSubscribed) return;
+      const sessions = archiveService('sessions');
+      const workspaces = archiveService('workspaces');
+      if (!sessions || !workspaces) return;
+      try {
+        if (sessions.list && typeof sessions.list.subscribe === 'function') sessions.list.subscribe(refreshArchiveGroup);
+        if (workspaces.list && typeof workspaces.list.subscribe === 'function') workspaces.list.subscribe(refreshArchiveGroup);
+        archiveSubscribed = true;
+      } catch (e) { /* повторим на следующем тике */ }
+    }
+    function renderArchiveGroup(node) {
+      const rows = archiveData();
+      if (rows === null) return;
+      const sig = JSON.stringify([archiveOpen, rows.map(r => [r.id, r.title, r.workspace, r.updatedAt])]);
+      if (node.dataset.archiveSig === sig && node.parentElement) return;
+      node.dataset.archiveSig = sig;
+      node.dataset.open = archiveOpen ? 'true' : 'false';
+      node.textContent = '';
+      const head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'x1o-archive-head';
+      head.setAttribute('data-x1o-archive-toggle', '');
+      head.setAttribute('aria-expanded', archiveOpen ? 'true' : 'false');
+      head.setAttribute('aria-controls', 'x1o-archive-list');
+      head.title = archiveOpen ? 'Свернуть архив' : 'Показать архивные чаты (клик по чату вернёт его из архива)';
+      head.innerHTML = '<span class="x1o-archive-chev" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3.6 2.2 7.8 6l-4.2 3.8z" fill="currentColor"/></svg></span>'
+        + '<span class="x1o-archive-ico" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.2h12v3H2z"/><path d="M3 6.2h10v7.3H3z"/><path d="M6 8.9h4"/></svg></span>'
+        + '<span class="x1o-archive-label">Архив</span>'
+        + '<span class="x1o-archive-count" data-x1o-archive-count></span>';
+      const count = head.querySelector('[data-x1o-archive-count]');
+      if (count) count.textContent = String(rows.length);
+      head.setAttribute('aria-label', 'Архив, ' + rows.length + ' ' + pluralChats(rows.length));
+      head.addEventListener('click', () => {
+        archiveOpen = !archiveOpen;
+        node.dataset.archiveSig = '';
+        node.dataset.open = archiveOpen ? 'true' : 'false';
+        renderArchiveGroup(node);
+        const fresh = node.querySelector('[data-x1o-archive-toggle]');
+        if (fresh && typeof fresh.focus === 'function') fresh.focus();
+      });
+      node.appendChild(head);
+      const list = document.createElement('div');
+      list.className = 'x1o-archive-list';
+      list.id = 'x1o-archive-list';
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', 'Архивные чаты');
+      list.hidden = !archiveOpen;
+      if (!rows.length) {
+        const empty = document.createElement('div');
+        empty.className = 'x1o-archive-empty';
+        empty.textContent = 'Архив пуст';
+        list.appendChild(empty);
+      } else {
+        const hint = document.createElement('div');
+        hint.className = 'x1o-archive-hint';
+        hint.textContent = 'Клик по чату — вернуть из архива и открыть';
+        list.appendChild(hint);
+        for (const row of rows) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'x1o-archive-row';
+          b.setAttribute('data-x1o-archive-session', row.id);
+          b.title = row.title + ' — ' + row.workspace + ' · клик: вернуть из архива и открыть';
+          const t = document.createElement('span');
+          t.className = 'x1o-archive-title';
+          t.textContent = row.title;
+          const m = document.createElement('span');
+          m.className = 'x1o-archive-meta';
+          const dt = archiveDate(row.updatedAt);
+          m.textContent = row.workspace + (dt ? ' · ' + dt : '');
+          b.appendChild(t);
+          b.appendChild(m);
+          b.addEventListener('click', async () => {
+            // Ядро DSH очищает выбранный архивный чат (clearArchivedCurrent), поэтому
+            // сначала возвращаем из архива, затем открываем; группа сворачивается.
+            const ui = archiveService('uiWorkspace');
+            if (!ui) { console.warn('archive: uiWorkspace недоступен'); return; }
+            try {
+              if (typeof ui.unarchiveSession === 'function') await ui.unarchiveSession(row.id);
+              archiveOpen = false;
+              refreshArchiveGroup();
+              if (typeof ui.openSession === 'function') ui.openSession(row.id);
+            } catch (e) {
+              console.warn('archive: restore/open failed', e);
+            }
+          });
+          list.appendChild(b);
+        }
+      }
+      node.appendChild(list);
+    }
+    function ensureArchiveGroup() {
+      // Группа живёт НАД нижним футером сайдбара (всегда видна, не уезжает за пределы списка),
+      // но только в широком режиме: в рейле (свёрнутый сайдбар) её нет.
+      const area = document.querySelector('[data-sidebar-list-area]');
+      const foot = document.querySelector('[class*="footArea"]');
+      const host = area && foot ? foot.parentElement : null;
+      const old = document.querySelector('[data-x1o-archive-group]');
+      // В рейле (свёрнутый сайдбар) listArea остаётся в DOM шириной ~35px — группу там не показываем.
+      const wide = !!(area && area.getBoundingClientRect().width >= 120);
+      if (!wide || !host) {
+        if (old) old.remove();
+        return;
+      }
+      let node = old;
+      if (node && node.parentElement !== host) { node.remove(); node = null; }
+      if (!node) {
+        node = document.createElement('section');
+        node.className = 'x1o-archive-group';
+        node.setAttribute('data-x1o-archive-group', '');
+        node.setAttribute('aria-label', 'Архив');
+      }
+      if (node.nextElementSibling !== foot) host.insertBefore(node, foot);
+      renderArchiveGroup(node);
+    }
+    function initArchiveGroup() {
+      if (window.x1oArchiveGroupInit) return;
+      window.x1oArchiveGroupInit = true;
+      subscribeArchive();
+      ensureArchiveGroup();
+      setInterval(() => { subscribeArchive(); ensureArchiveGroup(); }, 2000);
+    }
+
     function boot() {
       if (!document.body) {
         document.addEventListener('DOMContentLoaded', boot, { once: true });
@@ -733,12 +938,14 @@ window.__ModuleLoader__.load({
       startSessionStateSync();
       installSidebarSwipe();
       installTooltipFilter();
+      initArchiveGroup();
       watch();
     }
 
     return {
       name: '@local/dsh-dashboard-link',
-      apply() {
+      apply(c) {
+        pluginCtx = c || null;
         boot();
       },
     };
