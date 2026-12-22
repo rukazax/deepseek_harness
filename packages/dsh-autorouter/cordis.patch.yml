@@ -1,0 +1,15 @@
+# Bundle layer for dsh-autorouter.
+#
+# Регистрирует виртуальный провайдер `autorouter` с моделью `auto`: он не ходит
+# в сеть сам, а под каждый запрос выбирает самый дешёвый совместимый по качеству
+# маршрут и делегирует ему через публичный ctx.llm.stream(). Ядро DSH не патчится.
+#
+# Настройки переопределяются в ~/.dsh/profiles/web/cordis.patch.yml:
+#   - id: dsh-autorouter
+#     config:
+#       log: /var/log/dsh-autorouter.log
+#       ...
+- insert:
+    - id: dsh-autorouter
+      name: dsh-autorouter
+      config: {}

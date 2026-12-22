@@ -1,0 +1,12 @@
+# Changelog
+
+## 1.0.0 — 2026-12-22
+
+- Новый экономичный AutoRouter вместо удалённых `autorouter` 0.3.3 и `autorouter-polza`:
+  - маршруты DeepSeek Flash @ Polza `relace/prime` (uncached/короткие/служебные) и official DeepSeek Flash (длинные cache-heavy), V4 Pro для hard, official Flash для image;
+  - оценка стоимости по `/etc/x1o/model-prices.json`, peak/offpeak, prompt-токенам, output и cache-share;
+  - sticky-маршрут сессии и hysteresis 15% для сохранения кэша; состояние `/var/lib/dsh-autorouter/state.json`;
+  - failover Flash Polza ↔ official Flash; hard: V4 Pro → official Flash → Polza Flash; cooldown 120 с;
+  - журнал `/var/log/dsh-autorouter.log` (ROUTE/USAGE/FAILOVER), ротация 4 МБ;
+  - `autorouter/auto` — модель по умолчанию для новых сессий; ручной выбор провайдеров/моделей сохранён.
+- Тесты: `node test-router.mjs` — 11 проверок.
