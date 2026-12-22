@@ -22,8 +22,14 @@
  * отдаётся dsh-llm-retry в обычном порядке.
  */
 
+import { randomUUID } from 'node:crypto'
+
 const DEFAULT_CODES = ['RATE_LIMIT', 'QUOTA', 'ACCOUNT_QUOTA']
 const LIMIT_TEXT = /usage limit|rate[- ]?limit|limit reached|quota/i
+// autorouter сам делает failover между своим провайдором/моделью (внутри адаптера, до
+// выдачи чанков); внешний переключатель не должен подменять autorouter/auto на конкретного
+// провайдера при транзиентном сбое — иначе выбор модели сессии и default уходят из-под AutoRouter.
+const OWN_FAILOVER_PROVIDERS = new Set(['autorouter'])
 const DEFAULT_CHAIN = [
   { provider: 'zai', model: 'glm-5.3-flash' },
   { provider: 'openai-codex', model: 'gpt-6-luna' },
@@ -55,6 +61,7 @@ export async function apply(ctx, config = {}) {
   ctx.on('agent/request-error', async (payload, next) => {
     const { agent, provider, failure } = payload
     if (!failure) return next()
+    if (OWN_FAILOVER_PROVIDERS.has(provider)) return next()
     const msg = String(failure.message ?? failure.error?.message ?? '')
     if (!codes.has(failure.code) && !LIMIT_TEXT.test(msg)) return next()
     // Транзиентный лимит с коротким retry-after: пусть штатный retry сам разберётся.
@@ -77,6 +84,7 @@ export async function apply(ctx, config = {}) {
     if (rescue) {
       try {
         agent.followup({
+          id: randomUUID(),
           role: 'user',
           content: [{ type: 'text', text: `[llm-failover] Сбой модели: ${failure.code} на ${provider}. Модель переключена на ${entry.provider}/${entry.model}. Продолжи выполнение последней задачи с места прерывания: повтори невыполненный шаг и доведи работу до конца.` }],
           source: { kind: 'user' },
@@ -89,5 +97,5 @@ export async function apply(ctx, config = {}) {
     return undefined
   }, { prepend: true })
 
-  ctx.logger.warn(`llm-failover: mounted, chain=${chain.map((e) => `${e.provider}/${e.model}`).join(' -> ')}`)
+  ctx.logger.warn(`llm-failover: mounted, chain=${chain.map((e) => `${e.provider}/${e.model}`).join(' -> ')}, bypass=${[...OWN_FAILOVER_PROVIDERS].join(',')}`)
 }
