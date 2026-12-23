@@ -1,6 +1,6 @@
 # dsh-autorouter — экономичный AutoRouter для DeepSeek Harness
 
-Виртуальный провайдер `autorouter` с моделью `auto` (в пикере — **«AutoRouter - бюджет»**): под каждый запрос выбирает **самый дешёвый маршрут среди совместимых по качеству**, сохраняет кэш сессии и автоматически уходит на резерв при отказе. Ручной выбор любого провайдера/модели в пикере сохраняется.
+Виртуальный провайдер `autorouter` с моделью `auto` (в пикере — **«AutoRouter⍟ бюджет»**): под каждый запрос выбирает **самый дешёвый маршрут среди совместимых по качеству**, сохраняет кэш сессии и автоматически уходит на резерв при отказе. Ручной выбор любого провайдера/модели в пикере сохраняется.
 
 ## Маршруты (22.12.2026)
 
@@ -10,7 +10,9 @@
 | large (длинная/параллельная сессия) | **DeepSeek V4.1 Flash @ official API** (`12,48 / 0,25 / 49,91 ₽` offpeak; peak ×2) | 98%+ cache-read: официальный cache-hit в 3–7× дешевле |
 | hard (докажи/выведи формулу/глубокий анализ/очень длинный) | **DeepSeek V4 Pro @ official API** | качество для тяжёлых задач; не для рутины |
 | image | **DeepSeek Flash @ official API** | vision; V4 Pro картинки не поддерживает |
-| purpose (заголовки/компакция/служебные) | **Flash @ Polza `relace/prime`**, low, без sticky-состояния | uncached-вызовы дешевле |
+| purpose (заголовки/компакция/служебные) | **Flash @ Polza `relace/prime`**, medium, без sticky-состояния | uncached-вызовы дешевле |
+
+**Рассуждение (23.12.2026):** все маршруты AutoRouter работают со **средним уровнем** — `medium`. У Polza `medium` есть напрямую; у official DeepSeek шкала `off/low/high/max` без `medium`, поэтому туда передаётся `high` (средний/default на этой шкале). В модели AutoRouter в пикере отображается один уровень **«Средний»** (`defaultEffort: medium`); в логе `ROUTE ... effort=medium routeEffort=medium|high` видно, что реально ушло провайдеру. Явный `reasoningEffort` снаружи игнорируется — AutoRouter всегда приводит уровень к среднему.
 
 Маршрут выбирается по оценке стоимости текущего запроса + горизонта сессии (prompt-токены, ожидаемый output, cache-share, peak/offpeak). Если сессия уже шла через Polza, смена провайдера допускается только при выигрыше больше `switchMargin` (по умолчанию 15%) — чтобы не терять кэш. При отказе (AUTH/QUOTA/POLZA_AUTH/POLZA_QUOTA/POLZA_PAYMENT_REQUIRED/429/5xx/сеть/таймаут/TRANSPORT/STREAM_CLOSED/PI_AI_ERROR/context/пустой ответ) — резервная цепочка: Flash Polza ↔ official Flash; для hard — V4 Pro → official Flash → Polza Flash. Провайдер, давший сбой, получает cooldown 120 с и исключается из следующих запросов до его истечения. Если сбой случился уже после начала ответа, частичный текст не дублируется, но провайдер также уходит в cooldown — следующий запрос сразу идёт на резерв (`FAIL-AFTER-CONTENT` в логе). После успешного перехода на резерв в подсказке модели (badge в пикере) показывается цепочка `сбойный → резервный`.
 
@@ -50,11 +52,11 @@
 ## Проверка
 
 ```bash
-cd /root/deepseek_harness/packages/dsh-autorouter && node test-router.mjs
+cd /root/deepseek_harness/packages/dsh-autorouter && node test-router.mjs && node test-failover.mjs && node test-reasoning.mjs
 tail -30 /var/log/dsh-autorouter.log     # ROUTE / USAGE / FAILOVER
 ```
 
-Пикер: поле ввода → «Модель» → **AutoRouter** → **AutoRouter - бюджет**; в каталоге `/models/catalog` default должен быть `autorouter/auto`, а группы DeepSeek/Polza/Z.ai/Web — на месте.
+Пикер: поле ввода → «Модель» → **AutoRouter** → **AutoRouter⍟ бюджет**; в каталоге `/models/catalog` default должен быть `autorouter/auto`, а группы DeepSeek/Polza/Z.ai/Web — на месте.
 
 ## Ограничения
 
@@ -67,4 +69,4 @@ tail -30 /var/log/dsh-autorouter.log     # ROUTE / USAGE / FAILOVER
 
 - `index.js` — адаптер провайдера, стрим, failover, состояние сессий, цены.
 - `lib/router.js` — чистая логика: классификация, оценка токенов, выбор маршрута, peak/offpeak.
-- `test-router.mjs` — 11 проверок (node:assert).
+- `test-router.mjs` — 12 проверок; `test-failover.mjs` — 4 сценария; `test-reasoning.mjs` — 4 сценария (medium для Polza, high для official, маппинг при failover).

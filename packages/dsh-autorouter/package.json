@@ -1,7 +1,7 @@
 {
   "name": "dsh-autorouter",
-  "version": "1.1.1",
-  "description": "Cost-aware AutoRouter provider for DeepSeek Harness: classifies the task, estimates prompt/cache tokens and chooses the cheapest quality-compatible route (DeepSeek Flash @ Polza relace/prime for uncached/short work, official DeepSeek Flash for long cache-heavy sessions, DeepSeek V4 Pro for hard tasks), with automatic provider failover (cooldown, STREAM_CLOSED/TRANSPORT/5xx/network/429/AUTH/QUOTA) and preserved manual model selection.",
+  "version": "1.2.0",
+  "description": "Cost-aware AutoRouter provider for DeepSeek Harness: classifies the task, estimates prompt/cache tokens and chooses the cheapest quality-compatible route (DeepSeek Flash @ Polza relace/prime for uncached/short work, official DeepSeek Flash for long cache-heavy sessions, DeepSeek V4 Pro for hard tasks), all routes with medium reasoning effort, with automatic provider failover (cooldown, STREAM_CLOSED/TRANSPORT/5xx/network/429/AUTH/QUOTA) and preserved manual model selection.",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -16,7 +16,8 @@
     "README.md",
     "CHANGELOG.md",
     "test-router.mjs",
-    "test-failover.mjs"
+    "test-failover.mjs",
+    "test-reasoning.mjs"
   ],
   "keywords": [
     "dsh",

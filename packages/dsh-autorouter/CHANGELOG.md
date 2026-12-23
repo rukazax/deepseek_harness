@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 — 2026-12-23
+
+- Все используемые модели AutoRouter переведены на **средний уровень рассуждения**: `DEFAULTS.efforts` = `medium` для simple/complex/large/hard/purpose; `effortFor` больше не зависит от tier.
+- Маппинг под провайдера: Polza (`deepseek/deepseek-v4.1-flash-1214`) получает `reasoningEffort: medium`; official DeepSeek (`deepseek-flash`, `deepseek-v4-pro`) — `high` (у official шкала `off/low/high/max`, `medium` отсутствует; `high` — средний/default). В логе `ROUTE` добавлено `routeEffort=...`.
+- Модель AutoRouter объявляет reasoning-метаданные: один уровень `medium` с именем **«Средний»**, `defaultEffort: medium`; в пикере видно «Средний».
+- Метка модели переименована: **«AutoRouter - бюджет» → «AutoRouter⍟ бюджет»** (символ ⍟ U+235F; в запросе между ⍟ и «бюджет» был перенос строки, в названии — пробел).
+- Тесты: добавлен `test-reasoning.mjs` (4 сценария: метаданные/лейбл, Polza medium, official hard→high, failover Polza→official); `test-failover.mjs` обновлён под новую метку.
+
 ## 1.1.1 — 2026-12-22
 
 - Сбой после начала ответа (`FAIL-AFTER-CONTENT`): частичный текст не дублируется, но провайдер получает cooldown 120 с — следующий запрос сразу уходит на резерв. Это закрывает случай, когда `TRANSPORT` пришёл на финальном чанке уже после выданного ответа.

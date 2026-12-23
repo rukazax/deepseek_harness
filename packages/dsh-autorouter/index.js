@@ -43,7 +43,7 @@ const VERSION = (() => {
 const USD_RUB_DEFAULT = 83.2114
 const LOG_MAX_BYTES = 4 * 1024 * 1024
 const ROUTE_SEP = ' → '
-const MODEL_LABEL = 'AutoRouter - бюджет'
+const MODEL_LABEL = 'AutoRouter⍟ бюджет'
 
 const DEFAULTS = {
   log: '/var/log/dsh-autorouter.log',
@@ -288,7 +288,7 @@ export function apply(ctx, config = {}) {
   const logDecision = (decision, options, effort, extra = '') => {
     const cand = decision.candidates.map((c) => `${c.id}:${c.projected.toFixed(4)}${c.current ? '*' : ''}`).join(' ')
     log(
-      `ROUTE tier=${decision.tier} chosen=${decision.chosen.id} effort=${effort}` +
+      `ROUTE tier=${decision.tier} chosen=${decision.chosen.id} effort=${effort} routeEffort=${effortForRoute(decision.chosen, effort)}` +
       ` prompt≈${decision.promptTokens} out≈${decision.outputTokens} costNow≈${decision.costNow.toFixed(4)}₽` +
       ` projected≈${decision.projected.toFixed(4)}₽ kept=${decision.kept}` +
       ` candidates=[${cand}]` +
@@ -361,7 +361,7 @@ export function apply(ctx, config = {}) {
         ...options,
         provider: route.provider,
         model: route.model,
-        reasoningEffort: effort,
+        reasoningEffort: effortForRoute(route, effort),
       })[Symbol.asyncIterator]()
     } catch (error) {
       return { failure: { code: String(error?.code || '') }, error }
@@ -406,10 +406,16 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  // 23.12.2026: все маршруты AutoRouter — со средним уровнем рассуждения.
+  // У deepseek-official шкала off/low/high/max (medium нет; high — средний/default),
+  // у Polza medium есть. Поэтому наружу AutoRouter отдаёт medium, а в attempt()
+  // уровень приводится к доступному провайдеру.
   function effortFor(decision, options) {
-    if (options.reasoningEffort) return options.reasoningEffort
-    if (options.purpose) return cfg.efforts.purpose || 'low'
-    return cfg.efforts[decision.tier] || 'high'
+    return cfg.efforts?.[options.purpose ? 'purpose' : decision.tier] || 'medium'
+  }
+  function effortForRoute(route, effort) {
+    if (effort === 'medium' && route.provider === 'deepseek-official') return 'high'
+    return effort
   }
 
   async function* run(options) {
@@ -440,13 +446,13 @@ export function apply(ctx, config = {}) {
       }
       const next = rest[0]
       if (!next) {
-        log(`FAIL ${route.provider}/${route.model}@${effort} code=${why} (запасного хода нет)`)
+        log(`FAIL ${route.provider}/${route.model}@${effortForRoute(route, effort)} code=${why} (запасного хода нет)`)
         for (const buffered of result.head || []) yield buffered
         if (result.finish) yield result.finish
         else throw result.error || new Error(code || 'llm stream failed')
         return
       }
-      log(`FAILOVER ${route.provider}/${route.model}@${effort} -> ${next.provider}/${next.model}@${effort} code=${why}`)
+      log(`FAILOVER ${route.provider}/${route.model}@${effortForRoute(route, effort)} -> ${next.provider}/${next.model}@${effortForRoute(next, effort)} code=${why}`)
       markCooldown(sessionKey(options), route.id, next.id)
       queue = rest
     }
@@ -476,7 +482,7 @@ export function apply(ctx, config = {}) {
           description:
             'Экономичный бюджет-маршрут под задачу: DeepSeek V4.1 Flash — Polza relace/prime для коротких/uncached ' +
             'или официальный DeepSeek Flash для длинных cache-heavy сессий; DeepSeek V4 Pro — для сложных задач; ' +
-            'vision — официальный Flash. При недоступности текущего провайдера — автоматический переход на следующего ' +
+            'vision — официальный Flash. Все маршруты — со средним уровнем рассуждения (Polza: medium, official DeepSeek: high). При недоступности текущего провайдера — автоматический переход на следующего ' +
             '(failover, cooldown провайдера 120 с). Ручной выбор любого провайдера/модели в пикере сохранён.',
         },
       ]
@@ -488,10 +494,18 @@ export function apply(ctx, config = {}) {
         id: model,
         name: MODEL_LABEL,
         ...(badge === undefined ? {} : { badge }),
-        description: 'Автоматический выбор самого дешёвого совместимого по качеству маршрута под задачу; автопереключение провайдера при сбое.',
+        description: 'Автоматический выбор самого дешёвого совместимого по качеству маршрута под задачу; автопереключение провайдера при сбое. Все маршруты — со средним уровнем рассуждения (Polza: medium; official DeepSeek: high как средний на шкале off/low/high/max).',
         context: { contextWindow: cfg.contextWindow },
         defaultMaxTokens: cfg.defaultMaxTokens,
         inputModalities: ['text', 'image'],
+        reasoning: {
+          efforts: [{
+            id: 'medium',
+            name: 'Средний',
+            description: 'Средний уровень рассуждения для всех маршрутов AutoRouter (Polza — medium; official DeepSeek — high).',
+          }],
+          defaultEffort: 'medium',
+        },
       }
     },
     async prepareCall(provider, model) {
