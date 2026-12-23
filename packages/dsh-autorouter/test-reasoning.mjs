@@ -20,14 +20,14 @@ const okStream = () => (async function* () {
   yield { type: 'finish', reason: { kind: 'stop' } }
 })()
 
-// 1) Название и метаданные: AutoRouter⍟ бюджет, reasoning = medium по умолчанию
+// 1) Название и метаданные: AutoRouter⍟, reasoning = medium по умолчанию
 {
   const { ctx, state } = makeCtx(okStream)
   apply(ctx, cfg('meta'))
   const models = await state.adapter.listModels('autorouter')
-  assert.equal(models[0].name, 'AutoRouter⍟ бюджет')
+  assert.equal(models[0].name, 'AutoRouter⍟')
   const resolved = await state.adapter.resolveModel('autorouter', 'auto')
-  assert.equal(resolved.name, 'AutoRouter⍟ бюджет')
+  assert.equal(resolved.name, 'AutoRouter⍟')
   assert.equal(resolved.reasoning.defaultEffort, 'medium')
   assert.deepEqual(resolved.reasoning.efforts.map((e) => e.id), ['medium'])
   console.log('1 ok: label + reasoning metadata (default medium)')
@@ -45,7 +45,7 @@ const okStream = () => (async function* () {
   console.log('2 ok: Polza simple -> medium')
 }
 
-// 3) Official hard (V4 Pro): medium→high (у official нет medium; high — средний)
+// 3) Official hard (V4 Pro): medium→low (у official нет medium; low — по указанию владельца)
 {
   const { ctx, state } = makeCtx(okStream)
   apply(ctx, cfg('pro'))
@@ -54,11 +54,11 @@ const okStream = () => (async function* () {
   assert.equal(state.calls.length, 1)
   assert.equal(state.calls[0].provider, 'deepseek-official')
   assert.equal(state.calls[0].model, 'deepseek-v4-pro')
-  assert.equal(state.calls[0].reasoningEffort, 'high')
-  console.log('3 ok: official hard V4 Pro -> high (mapped medium)')
+  assert.equal(state.calls[0].reasoningEffort, 'low')
+  console.log('3 ok: official hard V4 Pro -> low (mapped medium)')
 }
 
-// 4) Failover: Polza (medium) упал до контента -> official (high)
+// 4) Failover: Polza (medium) упал до контента -> official (low)
 {
   const { ctx, state } = makeCtx((opts, idx) => {
     if (idx === 1) return (async function* () {
@@ -74,9 +74,9 @@ const okStream = () => (async function* () {
   assert.equal(state.calls[0].provider, 'polza')
   assert.equal(state.calls[0].reasoningEffort, 'medium')
   assert.equal(state.calls[1].provider, 'deepseek-official')
-  assert.equal(state.calls[1].reasoningEffort, 'high')
+  assert.equal(state.calls[1].reasoningEffort, 'low')
   assert.ok(chunks.some((c) => c.text === 'ok'))
-  console.log('4 ok: failover Polza(medium) -> official(high)')
+  console.log('4 ok: failover Polza(medium) -> official(low)')
 }
 
 console.log('AUTOROUTER REASONING TESTS PASSED')

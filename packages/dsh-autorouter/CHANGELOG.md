@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 — 2026-12-23
+
+- Метка модели: **«AutoRouter⍟»** (убрано «бюджет»; было «AutoRouter⍟ бюджет»).
+- Official DeepSeek: маппинг `medium → low` (вместо `high`) — по указанию владельца; в `ROUTE`/`FAILOVER` теперь `routeEffort=low`. У самого official DeepSeek в профиле `llm-deepseek.reasoningEffort: low`.
+- Тесты `test-reasoning.mjs`/`test-failover.mjs`/README обновлены под метку и official `low`.
+- Исправлен `PI_AI_ERROR` на Polza: в `/root/.dsh/polza/settings.json` убран недействительный пиннинг `relace/prime`/`inferact-vllm/openrouter` (`modelProviders: {}`), плагин выбирает совместимых провайдеров под effort; это же устранило ошибку компакции «Уровень рассуждений off недоступен…».
+
 ## 1.2.0 — 2026-12-23
 
 - Все используемые модели AutoRouter переведены на **средний уровень рассуждения**: `DEFAULTS.efforts` = `medium` для simple/complex/large/hard/purpose; `effortFor` больше не зависит от tier.

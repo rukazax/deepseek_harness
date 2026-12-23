@@ -1,7 +1,7 @@
 import { apply } from '/root/deepseek_harness/packages/dsh-autorouter/index.js'
 import assert from 'node:assert/strict'
 
-// 1) Name/badge: listModels returns "AutoRouter⍟ бюджет"
+// 1) Name/badge: listModels returns "AutoRouter⍟"
 let adapter
 const registered = []
 class FakeFailure extends Error { constructor(code, message='x') { super(message); this.code = code } }
@@ -12,7 +12,7 @@ const ctx = {
 const cfg = { log: '/tmp/ar-failover-test.log', stateFile: '/tmp/ar-failover-test.state.json', priceFile: '/nonexistent-prices.json', cooldownMs: 120000 }
 apply(ctx, cfg)
 const models = await adapter.listModels('autorouter')
-assert.equal(models[0].name, 'AutoRouter⍟ бюджет')
+assert.equal(models[0].name, 'AutoRouter⍟')
 console.log('1 ok: model name =', models[0].name, 'badge =', models[0].badge)
 
 // 2) Failover: primary polza fails TRANSPORT -> fallback flash-official succeeds
