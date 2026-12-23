@@ -1,6 +1,6 @@
-// AutoRouter 1.2.3 — реальная стоимость Polza (reka) + reported cost support
+// AutoRouter 1.2.4 — метка «⍟AutoRouter» (⍟ перед названием)
 /**
- * dsh-autorouter 1.2.3 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
+ * dsh-autorouter 1.2.4 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
  *
  * Выбирает не «самую дешёвую модель вообще», а самый дешёвый маршрут среди
  * совместимых по качеству под задачу:
@@ -44,7 +44,7 @@ const VERSION = (() => {
 const USD_RUB_DEFAULT = 83.2114
 const LOG_MAX_BYTES = 4 * 1024 * 1024
 const ROUTE_SEP = ' → '
-const MODEL_LABEL = 'AutoRouter⍟'
+const MODEL_LABEL = '⍟AutoRouter'
 
 const DEFAULTS = {
   log: '/var/log/dsh-autorouter.log',

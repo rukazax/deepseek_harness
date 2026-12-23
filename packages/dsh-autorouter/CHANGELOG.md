@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4 — 2026-12-23
+
+- Метка модели `autorouter/auto` переименована: **«AutoRouter⍟» → «⍟AutoRouter»** (символ ⍟ U+235F перед названием; в пикере и `/models/catalog` — `⍟AutoRouter`). Логика маршрутов/цен не менялась; тесты и README обновлены; версия 1.2.4.
+
 ## 1.2.3 — 2026-12-23
 
 - **Реальная стоимость в расчёте маршрута.** Polza-прайс Flash в `/etc/x1o/model-prices.json` теперь берётся из живого каталога Polza (`/api/v1/models/...` → `providers[].pricing` в RUB/M), а не из устаревшего снимка каталога (`2,46 / 1,72 / 12,31 ₽`). Добавлен `scripts/sync-polza-price.mjs` (+ `test-prices.mjs`): выбирает совместимого с `low` и `off` провайдера, пишет `rub_models` и метаданные `polza{provider,top_provider,fetched_at,candidates}`; таймер `x1o-autorouter-prices.timer` обновляет файл каждые 30 мин без перезагрузки AutoRouter.

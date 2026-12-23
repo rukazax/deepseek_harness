@@ -22,14 +22,14 @@ const okStream = () => (async function* () {
   yield { type: 'finish', reason: { kind: 'stop' } }
 })()
 
-// 1) Название и метаданные: AutoRouter⍟, reasoning = low по умолчанию
+// 1) Название и метаданные: ⍟AutoRouter, reasoning = low по умолчанию
 {
   const { ctx, state } = makeCtx(okStream)
   apply(ctx, cfg('meta'))
   const models = await state.adapter.listModels('autorouter')
-  assert.equal(models[0].name, 'AutoRouter⍟')
+  assert.equal(models[0].name, '⍟AutoRouter')
   const resolved = await state.adapter.resolveModel('autorouter', 'auto')
-  assert.equal(resolved.name, 'AutoRouter⍟')
+  assert.equal(resolved.name, '⍟AutoRouter')
   assert.equal(resolved.reasoning.defaultEffort, 'low')
   assert.deepEqual(resolved.reasoning.efforts.map((e) => e.id), ['low'])
   console.log('1 ok: label + reasoning metadata (default low)')
