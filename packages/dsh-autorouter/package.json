@@ -1,7 +1,7 @@
 {
   "name": "dsh-autorouter",
-  "version": "1.2.1",
-  "description": "Cost-aware AutoRouter provider for DeepSeek Harness: classifies the task, estimates prompt/cache tokens and chooses the cheapest quality-compatible route (DeepSeek Flash @ Polza relace/prime for uncached/short work, official DeepSeek Flash for long cache-heavy sessions, DeepSeek V4 Pro for hard tasks), all routes with medium reasoning effort (official DeepSeek default low), with automatic provider failover (cooldown, STREAM_CLOSED/TRANSPORT/5xx/network/429/AUTH/QUOTA) and preserved manual model selection.",
+  "version": "1.2.3",
+  "description": "Cost-aware AutoRouter provider for DeepSeek Harness: classifies the task, estimates prompt/cache tokens and chooses the cheapest quality-compatible route using REAL current prices (Polza provider pricing synced from /api/v1/models; official DeepSeek API prices), all routes with low reasoning effort, automatic failover (cooldown, STREAM_CLOSED/TRANSPORT/5xx/network/429/AUTH/QUOTA) and preserved manual model selection.",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -15,9 +15,11 @@
     "cordis.patch.yml",
     "README.md",
     "CHANGELOG.md",
+    "scripts/sync-polza-price.mjs",
     "test-router.mjs",
     "test-failover.mjs",
-    "test-reasoning.mjs"
+    "test-reasoning.mjs",
+    "test-prices.mjs"
   ],
   "keywords": [
     "dsh",
@@ -37,5 +39,9 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "scripts": {
+    "test": "node test-router.mjs && node test-failover.mjs && node test-reasoning.mjs && node test-prices.mjs",
+    "sync-price": "node scripts/sync-polza-price.mjs --write"
   }
 }

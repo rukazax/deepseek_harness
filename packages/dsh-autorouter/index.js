@@ -1,5 +1,6 @@
+// AutoRouter 1.2.3 — реальная стоимость Polza (reka) + reported cost support
 /**
- * dsh-autorouter 1.1.0 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
+ * dsh-autorouter 1.2.3 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
  *
  * Выбирает не «самую дешёвую модель вообще», а самый дешёвый маршрут среди
  * совместимых по качеству под задачу:
@@ -79,7 +80,9 @@ const DEFAULTS = {
       flash: { peak: { input: 0.30, cache: 0.006, output: 1.20 }, offpeak: { input: 0.15, cache: 0.003, output: 0.60 } },
       pro: { peak: { input: 1.32, cache: 0.044, output: 3.96 }, offpeak: { input: 0.66, cache: 0.022, output: 1.98 } },
     },
-    polzaFlash: { prompt: 2.461536, cacheRead: 1.7230752, completion: 12.30768 },
+    // 23.12.2026: реальный прайс Polza-провайдера, совместимого с low+off (reka);
+    // синхронизируется scripts/sync-polza-price.mjs из /api/v1/models/<model>.
+    polzaFlash: { prompt: 18.30168, cacheRead: 0.3660336, completion: 73.20672 },
   },
 }
 
@@ -116,13 +119,14 @@ export function buildRoutes(cfg, raw) {
   const proOff = proUsd ? conv({ input_miss: num(proUsd.input_miss) / 2, input_hit: num(proUsd.input_hit) / 2, output: num(proUsd.output) / 2 }) : null
   const proPeak = proUsd ? conv(proUsd) : null
   const polza = polzaRub
-    ? { prompt: num(polzaRub.input_miss, 2.461536), cacheRead: num(polzaRub.input_hit, 1.7230752), completion: num(polzaRub.output, 12.30768) }
+    ? { prompt: num(polzaRub.input_miss, 18.30168), cacheRead: num(polzaRub.input_hit, 0.3660336), completion: num(polzaRub.output, 73.20672) }
     : cfg.priceDefaults.polzaFlash
+  const polzaProvider = typeof raw?.polza?.provider === 'string' ? raw.polza.provider : ''
 
   const routes = [
     {
       ...cfg.routes.flashPolza,
-      label: 'DeepSeek Flash @ Polza relace/prime',
+      label: `DeepSeek Flash @ Polza${polzaProvider ? ` (${polzaProvider})` : ''}`,
       contextWindow: 1048576,
       maxOutputTokens: 131072,
       pricing: { prompt: polza.prompt, cacheRead: polza.cacheRead, completion: polza.completion },
@@ -321,6 +325,12 @@ export function apply(ctx, config = {}) {
     const output = num(usage.outputTokens ?? usage.completion_tokens ?? 0)
     const totalPrompt = input + cacheRead + cacheWrite
     if (totalPrompt <= 0 && output <= 0) return
+    // Реальная стоимость: если провайдер вернул usage.cost_rub/cost — берём её;
+    // иначе считаем по реальному прайсу маршрута (Polza — reka, official — API).
+    const realCost = num(usage.costRub ?? usage.cost_rub ?? usage.cost, 0)
+    const price = priceFor(route, new Date(), cfg.peakWindowsUtc)
+    const estCost = (input * price.prompt + cacheRead * price.cacheRead + cacheWrite * price.prompt + output * price.completion) / 1e6
+    const cost = realCost > 0 ? realCost : estCost
     const id = sessionKey(options)
     const prev = sessions.get(id) || {}
     const next = {
@@ -332,13 +342,16 @@ export function apply(ctx, config = {}) {
       lastInputTokens: input,
       lastCacheReadTokens: cacheRead,
       lastOutputTokens: output,
+      lastCostRub: Number(cost.toFixed(6)),
+      lastCostSource: realCost > 0 ? 'reported' : 'price',
+      totalCostRub: Number((num(prev.totalCostRub, 0) + cost).toFixed(6)),
       calls: num(prev.calls, 0) + 1,
       tier: prev.tier,
       updatedAt: nowMs(),
     }
     sessions.set(id, next)
     saveState()
-    log(`USAGE route=${route.id} in=${input} cache=${cacheRead} out=${output} promptTotal=${totalPrompt} session=${id.slice(0, 28)}`)
+    log(`USAGE route=${route.id} in=${input} cache=${cacheRead} out=${output} promptTotal=${totalPrompt} cost≈${cost.toFixed(4)}₽${realCost > 0 ? ' (reported)' : ''} session=${id.slice(0, 28)}`)
   }
 
   // ---------- стрим и failover ----------
@@ -406,12 +419,12 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  // 23.12.2026: все маршруты AutoRouter — со средним уровнем рассуждения.
-  // У deepseek-official шкала off/low/high/max (medium нет) — для него по указанию
-  // владельца используется low; у Polza medium есть. Наружу AutoRouter отдаёт medium,
-  // а в attempt() уровень приводится к доступному провайдеру.
+  // 23.12.2026: все маршруты AutoRouter — с низким уровнем рассуждения.
+  // Официальный DeepSeek: low (владелец, 23.12.2026); Polza: low (владелец, 23.12.2026).
+  // Наружу AutoRouter отдаёт low; если в конфиге задан medium, для deepseek-official
+  // он приводится к low (у official шкала off/low/high/max, medium нет).
   function effortFor(decision, options) {
-    return cfg.efforts?.[options.purpose ? 'purpose' : decision.tier] || 'medium'
+    return cfg.efforts?.[options.purpose ? 'purpose' : decision.tier] || 'low'
   }
   function effortForRoute(route, effort) {
     if (effort === 'medium' && route.provider === 'deepseek-official') return 'low'
@@ -494,17 +507,17 @@ export function apply(ctx, config = {}) {
         id: model,
         name: MODEL_LABEL,
         ...(badge === undefined ? {} : { badge }),
-        description: 'Автоматический выбор самого дешёвого совместимого по качеству маршрута под задачу; автопереключение провайдера при сбое. Все маршруты — со средним уровнем рассуждения (Polza: medium; official DeepSeek: low — по умолчанию для official).',
+        description: 'Автоматический выбор самого дешёвого совместимого по качеству маршрута под задачу; автопереключение провайдера при сбое. Все маршруты — с низким уровнем рассуждения (Polza: low; official DeepSeek: low).',
         context: { contextWindow: cfg.contextWindow },
         defaultMaxTokens: cfg.defaultMaxTokens,
         inputModalities: ['text', 'image'],
         reasoning: {
           efforts: [{
-            id: 'medium',
-            name: 'Средний',
-            description: 'Средний уровень рассуждения для всех маршрутов AutoRouter (Polza — medium; official DeepSeek — low).',
+            id: 'low',
+            name: 'Низкий',
+            description: 'Низкий уровень рассуждения для всех маршрутов AutoRouter (Polza — low; official DeepSeek — low).',
           }],
-          defaultEffort: 'medium',
+          defaultEffort: 'low',
         },
       }
     },

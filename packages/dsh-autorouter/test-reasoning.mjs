@@ -14,13 +14,15 @@ function makeCtx(streamImpl) {
   }
   return { ctx, state }
 }
-const cfg = (name) => ({ log: `/tmp/ar-reasoning-${stamp}.log`, stateFile: `/tmp/ar-reasoning-${stamp}-${name}.state.json`, priceFile: '/nonexistent-prices.json', cooldownMs: 120000 })
+// priceDefaults: для тестов reasoning фиксируем дешёвую Polza, чтобы маршрут был Polza;
+// реальные цены и выбор cheapest проверяются в test-router/test-prices.
+const cfg = (name) => ({ log: `/tmp/ar-reasoning-${stamp}.log`, stateFile: `/tmp/ar-reasoning-${stamp}-${name}.state.json`, priceFile: '/nonexistent-prices.json', priceDefaults: { polzaFlash: { prompt: 2.46, cacheRead: 1.72, completion: 12.3 } }, cooldownMs: 120000 })
 const okStream = () => (async function* () {
   yield { type: 'content', text: 'ok' }
   yield { type: 'finish', reason: { kind: 'stop' } }
 })()
 
-// 1) Название и метаданные: AutoRouter⍟, reasoning = medium по умолчанию
+// 1) Название и метаданные: AutoRouter⍟, reasoning = low по умолчанию
 {
   const { ctx, state } = makeCtx(okStream)
   apply(ctx, cfg('meta'))
@@ -28,12 +30,12 @@ const okStream = () => (async function* () {
   assert.equal(models[0].name, 'AutoRouter⍟')
   const resolved = await state.adapter.resolveModel('autorouter', 'auto')
   assert.equal(resolved.name, 'AutoRouter⍟')
-  assert.equal(resolved.reasoning.defaultEffort, 'medium')
-  assert.deepEqual(resolved.reasoning.efforts.map((e) => e.id), ['medium'])
-  console.log('1 ok: label + reasoning metadata (default medium)')
+  assert.equal(resolved.reasoning.defaultEffort, 'low')
+  assert.deepEqual(resolved.reasoning.efforts.map((e) => e.id), ['low'])
+  console.log('1 ok: label + reasoning metadata (default low)')
 }
 
-// 2) Polza-маршрут (simple): medium как есть
+// 2) Polza-маршрут (simple): low как есть
 {
   const { ctx, state } = makeCtx(okStream)
   apply(ctx, cfg('polza'))
@@ -41,11 +43,11 @@ const okStream = () => (async function* () {
   for await (const _ of state.adapter.stream(options)) { /* consume */ }
   assert.equal(state.calls.length, 1)
   assert.equal(state.calls[0].provider, 'polza')
-  assert.equal(state.calls[0].reasoningEffort, 'medium')
-  console.log('2 ok: Polza simple -> medium')
+  assert.equal(state.calls[0].reasoningEffort, 'low')
+  console.log('2 ok: Polza simple -> low')
 }
 
-// 3) Official hard (V4 Pro): medium→low (у official нет medium; low — по указанию владельца)
+// 3) Official hard (V4 Pro): low (official low — по указанию владельца)
 {
   const { ctx, state } = makeCtx(okStream)
   apply(ctx, cfg('pro'))
@@ -55,10 +57,10 @@ const okStream = () => (async function* () {
   assert.equal(state.calls[0].provider, 'deepseek-official')
   assert.equal(state.calls[0].model, 'deepseek-v4-pro')
   assert.equal(state.calls[0].reasoningEffort, 'low')
-  console.log('3 ok: official hard V4 Pro -> low (mapped medium)')
+  console.log('3 ok: official hard V4 Pro -> low')
 }
 
-// 4) Failover: Polza (medium) упал до контента -> official (low)
+// 4) Failover: Polza (low) упал до контента -> official (low)
 {
   const { ctx, state } = makeCtx((opts, idx) => {
     if (idx === 1) return (async function* () {
@@ -72,11 +74,11 @@ const okStream = () => (async function* () {
   for await (const c of state.adapter.stream(options)) chunks.push(c)
   assert.equal(state.calls.length, 2)
   assert.equal(state.calls[0].provider, 'polza')
-  assert.equal(state.calls[0].reasoningEffort, 'medium')
+  assert.equal(state.calls[0].reasoningEffort, 'low')
   assert.equal(state.calls[1].provider, 'deepseek-official')
   assert.equal(state.calls[1].reasoningEffort, 'low')
   assert.ok(chunks.some((c) => c.text === 'ok'))
-  console.log('4 ok: failover Polza(medium) -> official(low)')
+  console.log('4 ok: failover Polza(low) -> official(low)')
 }
 
 console.log('AUTOROUTER REASONING TESTS PASSED')

@@ -9,7 +9,9 @@ const ctx = {
   llm: { registerAdapter: (ids, a) => { registered.push([ids, a]); adapter = a }, emitAdaptersUpdated: () => {} },
   logger: { info: () => {} },
 }
-const cfg = { log: '/tmp/ar-failover-test.log', stateFile: '/tmp/ar-failover-test.state.json', priceFile: '/nonexistent-prices.json', cooldownMs: 120000 }
+// priceDefaults: тестируем failover, поэтому фиксируем дешёвую Polza (реальные цены — в test-router/test-prices).
+const cheapPolza = { polzaFlash: { prompt: 2.46, cacheRead: 1.72, completion: 12.3 } }
+const cfg = { log: '/tmp/ar-failover-test.log', stateFile: '/tmp/ar-failover-test.state.json', priceFile: '/nonexistent-prices.json', priceDefaults: cheapPolza, cooldownMs: 120000 }
 apply(ctx, cfg)
 const models = await adapter.listModels('autorouter')
 assert.equal(models[0].name, 'AutoRouter⍟')
@@ -56,7 +58,7 @@ console.log('3 ok: cooldown skips polza ->', calls2[0])
     llm: { registerAdapter: (_ids, a) => { adapter2 = a }, emitAdaptersUpdated: () => {} },
     logger: { info: () => {} },
   }
-  apply(ctx2, { log: '/tmp/ar-late-fail.log', stateFile: '/tmp/ar-late-fail.state.json', priceFile: '/nonexistent-prices.json', cooldownMs: 120000 })
+  apply(ctx2, { log: '/tmp/ar-late-fail.log', stateFile: '/tmp/ar-late-fail.state.json', priceFile: '/nonexistent-prices.json', priceDefaults: cheapPolza, cooldownMs: 120000 })
   ctx2.llm.stream = (opts) => {
     calls.push(opts.provider + '/' + opts.model)
     if (calls.length === 1) {

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.3 — 2026-12-23
+
+- **Реальная стоимость в расчёте маршрута.** Polza-прайс Flash в `/etc/x1o/model-prices.json` теперь берётся из живого каталога Polza (`/api/v1/models/...` → `providers[].pricing` в RUB/M), а не из устаревшего снимка каталога (`2,46 / 1,72 / 12,31 ₽`). Добавлен `scripts/sync-polza-price.mjs` (+ `test-prices.mjs`): выбирает совместимого с `low` и `off` провайдера, пишет `rub_models` и метаданные `polza{provider,top_provider,fetched_at,candidates}`; таймер `x1o-autorouter-prices.timer` обновляет файл каждые 30 мин без перезагрузки AutoRouter.
+- **Провайдер Polza = `reka`** (`18,30 / 0,37 / 73,21 ₽`): единственный в каталоге, кто умеет и `low`, и `off` (`reasoning_toggle=supported`); `scx-ai-gp` (`12,20 / 0,31 / 48,80 ₽`) дешевле, но `reasoning_toggle=ignored` → polza-плагин считает reasoning обязательным и `off` (заголовки/компакция) с ним недоступен. В `/root/.dsh/polza/settings.json` закреплено `modelProviders["deepseek/deepseek-v4.1-flash-1214"]=["reka"]`; auto-выбор Polza для `low` и так давал reka (подтверждено `usage.cost_rub`). Заголовки/компакция с `off` снова работают (проверено: title provider polza).
+- **Маршрутизация по реальным ценам:** offpeak simple/complex теперь выбирают **official Flash** (`12,48 / 0,25 / 49,91 ₽`) вместо Polza (`18,30 / 0,37 / 73,21 ₽`); в peak (official ×2) — Polza; large — official cache-hit; hard — V4 Pro; image — official. Логика выбора не менялась — изменились только реальные цены; тесты `test-router.mjs` обновлены (offpeak official / peak Polza; sticky — в peak).
+- **`USAGE` логирует стоимость:** `cost≈…₽` по реальному прайсу маршрута/фактическим токенам; если провайдер вернёт `usage.cost_rub`/`usage.cost`, используется он (`(reported)`); в состояние сессии пишутся `lastCostRub`, `lastCostSource`, `totalCostRub`. (DSH-адаптер Polza пока прокидывает только токены; фактическая сверка — через Polza MCP `list_generations.costRub`.)
+- Метка Polza-маршрута — `DeepSeek Flash @ Polza (reka)`; `priceDefaults.polzaFlash` обновлены под реальный прайс; версия 1.2.3.
+- **LightRAG:** `/etc/lightrag.env` — `LIGHTRAG_LLM_PROVIDER=scx-ai-gp,inference-net`; после восстановления POLZA_API_KEY в `/run/x1o/secrets.env` (KeePass) primary снова работает: в `/var/log/lightrag-llm.log` `provider=primary ok=true`, HTTP 503 нет. Заголовки/компакция DSH — direct Polza с `off` через reka.
+
+## 1.2.2 — 2026-12-23
+
+- Все маршруты AutoRouter переведены на **низкий уровень рассуждения** (`low`): `DEFAULTS.efforts` = `low` для simple/complex/large/hard/purpose; `effortFor` по умолчанию возвращает `low`. Official DeepSeek и Polza получают `low`; в логе `ROUTE` — `effort=low routeEffort=low`.
+- Модель AutoRouter объявляет reasoning `{efforts:[low «Низкий»], defaultEffort: low}`; в пикере отображается «Низкий».
+- Тесты `test-reasoning.mjs`/README/CHANGELOG обновлены; версия 1.2.2.
+- В профиле модель по умолчанию — **`autorouter/auto`** (`agent-default-model`), в конфиге `dsh-autorouter` явно заданы `efforts: low`.
+- LightRAG (отдельный `/etc/lightrag.env`): устранены недействительные провайдеры `relace/prime`/`inferact-vllm/openrouter` → `scx-ai-gp,inference-net` (оба поддержаны каталогом Polza и умеют `reasoning: none`); primary 503 прекращён.
+
 ## 1.2.1 — 2026-12-23
 
 - Метка модели: **«AutoRouter⍟»** (убрано «бюджет»; было «AutoRouter⍟ бюджет»).

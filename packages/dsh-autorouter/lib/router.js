@@ -25,7 +25,7 @@ export const DEFAULTS = {
   switchMargin: 0.15,
   futureCalls: { simple: 1, complex: 3, large: 10, hard: 3 },
   outputTokens: { simple: 600, complex: 1200, large: 2000, hard: 2500 },
-  efforts: { simple: 'medium', complex: 'medium', large: 'medium', hard: 'medium', purpose: 'medium' },
+  efforts: { simple: 'low', complex: 'low', large: 'low', hard: 'low', purpose: 'low' },
   pools: {
     simple: ['flash-polza', 'flash-official'],
     complex: ['flash-polza', 'flash-official'],

@@ -11,7 +11,7 @@ import {
 
 const routes = [
   { id: 'flash-polza', provider: 'polza', model: 'deepseek/deepseek-v4.1-flash-1214', quality: 'flash', vision: false, contextWindow: 1048576, maxOutputTokens: 131072,
-    pricing: { prompt: 2.461536, cacheRead: 1.7230752, completion: 12.30768 } },
+    pricing: { prompt: 18.30168, cacheRead: 0.3660336, completion: 73.20672 } },
   { id: 'flash-official', provider: 'deepseek-official', model: 'deepseek-flash', quality: 'flash', vision: true, contextWindow: 1048576, maxOutputTokens: 384000,
     pricing: { prompt: 12.48, cacheRead: 0.25, completion: 49.9 }, peakPricing: { prompt: 24.96, cacheRead: 0.5, completion: 99.85 } },
   { id: 'pro-official', provider: 'deepseek-official', model: 'deepseek-v4-pro', quality: 'pro', vision: false, contextWindow: 1048576, maxOutputTokens: 384000,
@@ -35,17 +35,24 @@ assert.equal(classify(userMsg('Докажи теорему и выведи фо�
 assert.equal(classify([{ role: 'user', content: 'x'.repeat(70000) }]).tier, 'hard')
 assert.equal(hasImageInput([{ role: 'user', content: [{ type: 'image', mimeType: 'image/png' }] }]), true)
 
-// 2. Короткая простая задача — Polza relace/prime, не官方 (uncached дешевле)
+// 2. Короткая простая задача offpeak: по реальным ценам official дешевле Polza (reka)
 {
   const d = choose(userMsg('Как дела?'))
-  assert.equal(d.chosen.id, 'flash-polza')
+  assert.equal(d.chosen.id, 'flash-official')
   assert.equal(d.tier, 'simple')
   assert.equal(d.kept, false)
 }
 
-// 3. Сложная, но короткая — тоже Polza
+// 2b. Та же задача в peak: official ×2, поэтому дешевле Polza (reka)
 {
-  const d = choose(userMsg('Отрефактори этот модуль и исправь баг'))
+  const d = choose(userMsg('Как дела?'), { now: peak })
+  assert.equal(d.chosen.id, 'flash-polza')
+  assert.equal(d.tier, 'simple')
+}
+
+// 3. Сложная, но короткая в peak — Polza
+{
+  const d = choose(userMsg('Отрефактори этот модуль и исправь баг'), { now: peak })
   assert.equal(d.chosen.id, 'flash-polza')
   assert.equal(d.tier, 'complex')
 }
@@ -71,10 +78,10 @@ assert.equal(hasImageInput([{ role: 'user', content: [{ type: 'image', mimeType:
   assert.equal(d.needImage, true)
 }
 
-// 7. Sticky: Polza уже использовалась с большим prompt, официальный холодный — остаёмся на Polza
+// 7. Sticky: Polza уже использовалась с большим prompt; в peak официальный дорог — остаёмся на Polza
 {
   const opts = { messages: [{ role: 'system', content: 's'.repeat(70000) }, { role: 'user', content: 'продолжай' }] }
-  const d = choose(opts, { state: { routeId: 'flash-polza', lastPromptTokens: 80000 } })
+  const d = choose(opts, { state: { routeId: 'flash-polza', lastPromptTokens: 80000 }, now: peak })
   assert.equal(d.chosen.id, 'flash-polza')
   assert.equal(d.kept, true)
   assert.ok(d.candidates.find((c) => c.id === 'flash-polza').cachedNow > 0)
@@ -88,7 +95,7 @@ assert.equal(hasImageInput([{ role: 'user', content: [{ type: 'image', mimeType:
 
 // 9. Failover chain
 {
-  const d = choose(userMsg('Отрефактори модуль'))
+  const d = choose(userMsg('Отрефактори модуль'), { now: peak })
   const chain = fallbackChain(d, routes)
   assert.deepEqual(chain.map((r) => r.id), ['flash-polza', 'flash-official'])
   const hard = fallbackChain(choose(userMsg('Докажи теорему')), routes)
@@ -118,7 +125,10 @@ assert.equal(isPeak(new Date('2026-12-26T02:00:00Z'), [[1, 4], [6, 10]]), false)
     assert.ok(Number.isFinite(r.pricing.cacheRead) && r.pricing.cacheRead > 0, `${r.id} cache`)
     assert.ok(Number.isFinite(r.pricing.completion) && r.pricing.completion > 0, `${r.id} completion`)
   }
-  assert.ok(Math.abs(byId['flash-polza'].pricing.prompt - 2.461536) < 0.001)
+  assert.ok(Math.abs(byId['flash-polza'].pricing.prompt - 18.30168) < 0.001, 'Polza real prompt price (reka)')
+  assert.ok(Math.abs(byId['flash-polza'].pricing.cacheRead - 0.3660336) < 0.0001, 'Polza real cache price (reka)')
+  assert.ok(Math.abs(byId['flash-polza'].pricing.completion - 73.20672) < 0.001, 'Polza real completion price (reka)')
+  if (raw?.polza?.provider) assert.ok(byId['flash-polza'].label.includes(raw.polza.provider), `label: ${byId['flash-polza'].label}`)
   assert.ok(Math.abs(byId['flash-official'].pricing.prompt - 12.48171) < 0.01)
   assert.ok(Math.abs(byId['flash-official'].peakPricing.prompt - 24.96342) < 0.01)
   const large = {

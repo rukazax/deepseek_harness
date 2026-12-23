@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import { providerOffers, selectPolzaOffer, buildPriceMeta, mergePriceData, providerLevels } from './scripts/sync-polza-price.mjs'
+
+// Реальные данные Polza на 23.12.2026 (снимок /api/v1/models/deepseek/deepseek-v4.1-flash-1214)
+const modelInfo = {
+  id: 'deepseek/deepseek-v4.1-flash-1214',
+  top_provider: { name: 'scx-ai-gp' },
+  providers: [
+    { name: 'deepseek', pricing: { prompt_per_million: '18.30168000', completion_per_million: '73.20672000', input_cache_read_per_million: '0.36603360' }, reasoning: { supported_efforts: ['low', 'medium', 'high'] }, capabilities: { reasoning_toggle: { status: 'ignored' } } },
+    { name: 'inference-net', pricing: { prompt_per_million: '10.73698560', completion_per_million: '85.16381760', input_cache_read_per_million: '0.85407840' }, capabilities: { reasoning_effort: { status: 'supported', values: ['none', 'low', 'high', 'xhigh', 'max'] }, reasoning_toggle: { status: 'ignored' } } },
+    { name: 'reka', pricing: { prompt_per_million: '18.30168000', completion_per_million: '73.20672000', input_cache_read_per_million: '0.36603360' }, reasoning: { supported_efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] }, capabilities: { reasoning_toggle: { status: 'supported' } } },
+    { name: 'scx-ai-gp', pricing: { prompt_per_million: '12.20112000', completion_per_million: '48.80448000', input_cache_read_per_million: '0.30502800' }, capabilities: { reasoning_effort: { status: 'supported', values: ['none', 'low', 'medium', 'high'] }, reasoning_toggle: { status: 'ignored' } } },
+    { name: 'runware', pricing: { prompt_per_million: '18.30168000', completion_per_million: '73.20672000', input_cache_read_per_million: '0.36603360' }, reasoning: { supported_efforts: [] }, capabilities: { reasoning_toggle: { status: 'ignored' } } },
+  ],
+}
+
+// 1. none → off только при reasoning_toggle=supported: scx/inference (ignored) несовместимы с off,
+//    остаётся reka; deepseek без none и runware без уровней отсеиваются
+{
+  const offers = providerOffers(modelInfo)
+  assert.ok(providerLevels({ reasoning: { supported_efforts: ['none', 'low'] } }).includes('off'))
+  assert.ok(providerLevels({ capabilities: { reasoning_effort: { values: ['none', 'low'] } } }).includes('off'))
+  assert.equal(offers[0].name, 'scx-ai-gp', 'scx самый дешёвый по цене')
+  assert.equal(offers[0].top, true)
+  const sel = selectPolzaOffer(offers)
+  assert.equal(sel.provider, 'reka', 'единственный, кто умеет и low, и off')
+  assert.equal(sel.top_provider, 'scx-ai-gp')
+  assert.deepEqual(sel.candidates.map((c) => c.provider), ['reka'])
+  assert.ok(!providerLevels(modelInfo.providers.find((p) => p.name === 'scx-ai-gp')).includes('off'), 'scx off несовместим')
+  assert.ok(providerLevels(modelInfo.providers.find((p) => p.name === 'reka')).includes('off'))
+}
+
+// 2. pinned modelProviders ограничивает выбор; несовместимый pinned → понятная ошибка
+{
+  const offers = providerOffers(modelInfo)
+  assert.equal(selectPolzaOffer(offers, { pinned: ['reka'] }).provider, 'reka')
+  assert.throws(() => selectPolzaOffer(offers, { pinned: ['scx-ai-gp'] }), /не поддерживает low\+none/)
+  assert.throws(() => selectPolzaOffer(offers, { pinned: ['deepseek'] }), /не поддерживает low\+none/)
+}
+
+// 3. Метаданные и цены: реальный прайс scx-ai-gp в RUB/M
+{
+  const { rub, meta } = buildPriceMeta(modelInfo, { pinned: ['reka'], fetchedAt: '2026-12-23T10:45:00Z', source: 'test' })
+  assert.equal(rub.input_miss, 18.30168)
+  assert.equal(rub.input_hit, 0.3660336)
+  assert.equal(rub.output, 73.20672)
+  assert.equal(meta.provider, 'reka')
+  assert.equal(meta.top_provider, 'scx-ai-gp')
+  assert.equal(meta.effort, 'low')
+  assert.equal(meta.fetched_at, '2026-12-23T10:45:00Z')
+  assert.deepEqual(meta.pinned, ['reka'])
+}
+
+// 4. mergePriceData сохраняет остальные модели и дописывает meta
+{
+  const raw = { rub_models: { 'polza/other': { input_miss: 1, input_hit: 0.5, output: 2 } }, models: { 'deepseek-official/deepseek-flash': { input_miss: 0.3 } } }
+  const { rub, meta } = buildPriceMeta(modelInfo, { fetchedAt: '2026-12-23T10:45:00Z' })
+  const next = mergePriceData(raw, { rub, meta })
+  assert.equal(next.rub_models['polza/other'].input_miss, 1)
+  assert.equal(next.models['deepseek-official/deepseek-flash'].input_miss, 0.3)
+  assert.deepEqual(next.rub_models['polza/deepseek/deepseek-v4.1-flash-1214'], rub)
+  assert.equal(next.polza.provider, 'reka')
+  assert.equal(raw.rub_models['polza/deepseek/deepseek-v4.1-flash-1214'], undefined, 'исходный объект не мутируется')
+}
+
+console.log('AUTOROUTER PRICE SYNC TESTS PASSED')
