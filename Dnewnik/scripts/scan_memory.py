@@ -38,9 +38,11 @@ CLAIMS = Path("/var/lib/dsh-knowledge/claims.jsonl")
 KNOWLEDGE = Path("/var/lib/dsh-knowledge")
 LIGHTRAG_URL = "http://127.0.0.1:9621/stats"
 EXPORT_ROOT = Path("/var/lib/deepseek-export")
+_EXPORT_FALLBACK = Path("/root/ka_baza/knowledge")
 DS_EXPORT = Path("/var/lib/deepseek-export/md-2026-12-09")
 RESEARCH = Path("/var/www/drupal/research")
 SKILLS = Path("/root/.dsh/skills")
+CAUSAL = ROOT / "analysis" / "causal"
 
 
 def ts_to_dt(ms: float | None) -> str:
@@ -299,6 +301,61 @@ def scan_contour() -> dict:
     }
 
 
+# ---------------------------------------------------------------- причинный контур
+def scan_causal() -> dict:
+    """Сводка Causal Ledger и его «долгов»: что не проверено, не обосновано, просрочено."""
+    today = time.strftime("%Y-%m-%d")
+    try:
+        hyp = json.loads((CAUSAL / "hypotheses.json").read_text("utf-8")).get("hypotheses", [])
+        events = scan_jsonl(CAUSAL / "events.jsonl")
+        evidence = scan_jsonl(CAUSAL / "evidence.jsonl")
+        edges = scan_jsonl(CAUSAL / "edges.jsonl")
+        recs = scan_jsonl(CAUSAL / "recommendations.jsonl")
+        forecasts = scan_jsonl(CAUSAL / "forecasts.jsonl")
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+    def missing_edge(e: dict) -> list[str]:
+        out = []
+        if e.get("type") in {"CAUSES", "PREVENTS", "ENABLES"}:
+            if not e.get("mechanism"):
+                out.append("механизм")
+            if not e.get("alternatives"):
+                out.append("альтернативы")
+            if not e.get("evidence_ids"):
+                out.append("улики")
+            if not e.get("falsifier"):
+                out.append("фальсификатор")
+        return out
+
+    resolved = [f for f in forecasts if f.get("status") == "resolved" and f.get("brier") is not None]
+    brier = round(sum(float(f["brier"]) for f in resolved) / len(resolved), 4) if resolved else None
+    return {
+        "ok": True,
+        "stats": {
+            "entities": len(json.loads((CAUSAL / "entities.json").read_text("utf-8")).get("entities", [])),
+            "events": len(events), "evidence": len(evidence), "edges": len(edges), "hypotheses": len(hyp),
+            "recommendations": len(recs), "forecasts": len(forecasts),
+            "open_recs": sum(1 for r in recs if r.get("status") in {"proposed", "accepted", "in_progress"}),
+            "blocked_recs": sum(1 for r in recs if r.get("status") == "blocked"),
+            "overdue_recs": sum(1 for r in recs if (r.get("deadline") or "") < today and r.get("status") in {"proposed", "accepted", "in_progress"}),
+            "stale_edges": sum(1 for e in edges if (e.get("review_due") or "") < today and e.get("status") in {"proposed", "plausible", "supported", "contested"}),
+            "stale_hyps": sum(1 for h in hyp if (h.get("review_due") or "") < today and h.get("status") in {"open", "contested", "weakening"}),
+            "brier": brier, "brier_n": len(resolved),
+        },
+        "debt": {
+            "edges": [{"id": e.get("id"), "missing": missing_edge(e)} for e in edges if missing_edge(e)],
+            "hyps": [h.get("id") for h in hyp if not h.get("falsifier") or not h.get("test")],
+            "recs": [r.get("id") for r in recs if not r.get("metric") or not r.get("deadline") or r.get("probability") is None],
+            "blocked_recs": [{"id": r.get("id"), "action": r.get("action"), "outcome": r.get("outcome")} for r in recs if r.get("status") == "blocked"],
+            "overdue_recs": [{"id": r.get("id"), "action": r.get("action"), "deadline": r.get("deadline")} for r in recs if (r.get("deadline") or "") < today and r.get("status") in {"proposed", "accepted", "in_progress"}],
+        },
+        "open_hyps": [{"id": h.get("id"), "question": h.get("question"), "posterior": h.get("posterior"), "review_due": h.get("review_due")} for h in hyp if h.get("status") in {"open", "contested", "weakening"}],
+        "open_recs": [r for r in recs if r.get("status") in {"proposed", "accepted", "in_progress"}],
+        "open_forecasts": [f for f in forecasts if f.get("status") == "open"],
+    }
+
+
 # ---------------------------------------------------------------- знания
 def scan_claims() -> dict:
     rows = scan_jsonl(CLAIMS)
@@ -362,6 +419,10 @@ def scan_ds_export() -> dict:
     items = []
     dirs = sorted(DS_EXPORT.parent.glob("md-*"))
     export_dir = dirs[-1] if dirs else DS_EXPORT
+    if not export_dir.exists() and _EXPORT_FALLBACK.exists():
+        fb = sorted(_EXPORT_FALLBACK.glob("deepseek-export-*"))
+        if fb:
+            export_dir = fb[-1]
     if export_dir.exists():
         for f in sorted(export_dir.glob("*.md")):
             head = f.read_text("utf-8", "replace")[:1500]
@@ -573,8 +634,11 @@ def check_sources() -> list[tuple[str, bool, str]]:
         ("открытые пункты почты", OPEN_ITEMS.exists(), str(OPEN_ITEMS)),
         ("каталог записей", (ROOT / "entries").exists(), str(ROOT / "entries")),
         ("паспорт ECONA", (ROOT / "analysis" / "econa-status.md").exists(), "analysis/econa-status.md"),
+        ("причинная тетрадь", (CAUSAL / "edges.jsonl").exists(), "analysis/causal/edges.jsonl"),
     ]
     exports = sorted(EXPORT_ROOT.glob("md-*"))
+    if not exports and _EXPORT_FALLBACK.exists():
+        exports = sorted(_EXPORT_FALLBACK.glob("deepseek-export-*"))
     checks.append(("экспорт DeepSeek", bool(exports), str(exports[-1]) if exports else "нет каталогов md-*"))
     imports = sorted(list((KNOWLEDGE / "imports" / "chatgpt").glob("*-chatgpt.json"))
                      + list((KNOWLEDGE / "imports" / "chatgpt").glob("*-sync.json")))
@@ -1050,6 +1114,41 @@ def render_md(data: dict) -> str:
         L.append(f"| Решений принято | {wk.get('decisions')} |")
         L.append("")
 
+    ca = data.get("causal") or {}
+    L.append("## 16. Причинный контур (Causal Ledger)")
+    L.append("")
+    if not ca.get("ok"):
+        L.append(f"Не прочитан: {ca.get('error', 'нет данных')}")
+    else:
+        st = ca.get("stats", {})
+        L.append(f"Сущностей {st.get('entities')}, событий {st.get('events')}, улик {st.get('evidence')}, "
+                 f"рёбер {st.get('edges')}, гипотез {st.get('hypotheses')}, рекомендаций {st.get('recommendations')}, "
+                 f"прогнозов {st.get('forecasts')}.")
+        L.append("")
+        L.append(f"Открытых рекомендаций: {st.get('open_recs')}, заблокированных: {st.get('blocked_recs')}, "
+                 f"просроченных: {st.get('overdue_recs')}; просрочено рёбер: {st.get('stale_edges')}, "
+                 f"гипотез: {st.get('stale_hyps')}; Brier: {st.get('brier')} (n={st.get('brier_n')}).")
+        L.append("")
+        debt = ca.get("debt", {})
+        if debt.get("edges"):
+            L.append("Рёбра с пробелами: " + "; ".join(f"{d['id']} — {', '.join(d['missing'])}" for d in debt["edges"]))
+            L.append("")
+        if debt.get("blocked_recs"):
+            L.append("Заблокировано:")
+            for r in debt["blocked_recs"]:
+                L.append(f"- `{r['id']}` {r['action']} — {r.get('outcome') or 'ждёт решения'}")
+            L.append("")
+        if debt.get("overdue_recs"):
+            L.append("Просрочено:")
+            for r in debt["overdue_recs"]:
+                L.append(f"- `{r['id']}` {r['action']} — срок {r['deadline']}")
+            L.append("")
+        if ca.get("open_forecasts"):
+            L.append("Открытые прогнозы:")
+            for f in ca["open_forecasts"]:
+                L.append(f"- `{f['id']}` {f['question']} — {f.get('probability')} к {f.get('resolve_by')}")
+            L.append("")
+
 
     return "\n".join(L)
 
@@ -1082,6 +1181,7 @@ def main() -> int:
         "expectations": scan_expectations(),
         "debts": scan_debts(),
         "signals": scan_signals(),
+        "causal": scan_causal(),
     }
     data["week"] = week_numbers(data["ctxdb"], data["sessions"], data["contour"])
     OUT_DIR.mkdir(parents=True, exist_ok=True)

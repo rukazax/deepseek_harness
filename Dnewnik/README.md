@@ -12,16 +12,21 @@
 | Путь | Назначение |
 |---|---|
 | [`RULES.md`](RULES.md) | устав проекта: роль, что делаем, чего не делаем, структура анализа |
-| [`scripts/scan_memory.py`](scripts/scan_memory.py) | сканер памяти: 16 разделов дайджеста, проверка источников `--check`, дельта между сканами |
+| [`scripts/scan_memory.py`](scripts/scan_memory.py) | сканер памяти: 17 разделов дайджеста (включая «Причинный контур»), проверка источников `--check`, дельта между сканами |
+| [`scripts/causal.py`](scripts/causal.py) | причинная тетрадь: события, улики, рёбра, гипотезы, рекомендации, прогнозы; `validate/stats/rebuild/weekly` |
+| [`analysis/causal/README.md`](analysis/causal/README.md) | схема и правила Causal Ledger; источник правды по причинным связям |
 | [`scripts/retro.py`](scripts/retro.py) | компактная выжимка истории проекта из экспорта чатов |
 | [`entries/README.md`](entries/README.md) | шаблон дневной записи (личный слой) |
-| [`analysis/_template-weekly.md`](analysis/_template-weekly.md) | шаблон недельного разбора |
+| [`analysis/_template-weekly.md`](analysis/_template-weekly.md) | шаблон полного недельного разбора |
+| [`analysis/_template-weekly-telegram.md`](analysis/_template-weekly-telegram.md) | шаблон короткого отчёта в Telegram (6 пунктов) |
 
 ## Запуск
 
 ```bash
 python3 scripts/scan_memory.py --check   # проверка источников, exit 0 при успехе
 python3 scripts/scan_memory.py           # дайджест в analysis/data/<дата>.md и .json
+python3 scripts/causal.py validate       # причинная тетрадь: схема и ссылки
+python3 scripts/causal.py rebuild        # graph.json + weekly-causal.md
 python3 scripts/retro.py --match <имя> --out analysis/data/retro-<имя>.md
 ```
 
@@ -37,3 +42,12 @@ python3 scripts/retro.py --match <имя> --out analysis/data/retro-<имя>.md
 - `analysis/*.md` — недельные разборы, ретроспективы, гипотезы, аудит;
 - `analysis/data/` — сырые данные сканов;
 - `PLAN.md`, `SOURCES.md` — рабочая карта проекта.
+
+## Telegram и ритм (с 24.12.2026)
+
+- Ежедневно в **18:18** — напоминание в личной теме «Дневник» (Telegram);
+  владелец пишет запись ответом, агент сохраняет её в `entries/YYYY-MM-DD.md`.
+- По субботам в **09:09** — короткий разбор ровно по 6 пунктам: прошлые рекомендации → события →
+  ACH → до 3 рекомендаций → 1–3 прогноза → что изменилось и невыполнимые/заблокированные задачи.
+- Причинная тетрадь — `analysis/causal/`; `hypotheses.md` и `recommendations.md` на время пилота
+  остаются историческим слоем.
