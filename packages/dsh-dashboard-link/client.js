@@ -48,6 +48,8 @@ window.__ModuleLoader__.load({
          чипа плагина Polza (его вывод в sidebar.footer.action скрыт, меню открывается кликом
          по скрытой штатной кнопке — оно живёт в React-портале плагина). */
       [data-slot="sidebar.footer.action"] [data-plugin="@polza-ai/dsh-plugin-polza"]{display:none!important}
+      /* 24.12.2026: информер Polza «≈ N ₽» в строке под полем ввода (между кэшем и контекстом). */
+      [data-slot="conversation.composer.dock"] [data-plugin="@polza-ai/dsh-plugin-polza"]{display:none!important}
       .x1o-polza-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;height:26px;
         padding:0 2px;border:0;border-radius:8px;background:transparent;cursor:pointer;
         font-family:inherit;font-size:12px;font-weight:400;line-height:1;letter-spacing:normal;

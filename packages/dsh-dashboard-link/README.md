@@ -1,5 +1,15 @@
 # @local/dsh-dashboard-link
 
+## 0.5.31 (24.12.2026): скрыт информер Polza в композере
+
+- В строке под полем ввода (`data-slot="conversation.composer.dock"`) скрыт вывод плагина
+  `@polza-ai/dsh-plugin-polza` — чип «≈ 60,4 ₽» (расход сессии), который стоял между
+  «Попадание в кэш: 99%» и индикатором используемого контекста (кружок «27%»).
+- CSS: `[data-slot="conversation.composer.dock"] [data-plugin="@polza-ai/dsh-plugin-polza"]{display:none!important}`;
+  остальные элементы dock (ходы/шаги, кэш, контекст) не затронуты. Проверено в VPS Chrome
+  24.12.2026: в composer остались только показатели DSH, Polza-чип скрыт.
+
+
 ## 0.5.28–0.5.30 (22.12.2026): баланс Polza.ai в строке футера
 
 - Штатный вывод плагина `@polza-ai/dsh-plugin-polza` в `sidebar.footer.action` (чип
