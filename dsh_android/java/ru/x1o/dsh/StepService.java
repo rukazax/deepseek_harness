@@ -25,7 +25,10 @@ public class StepService extends Service {
     public static final String ACTION_STOP = "ru.x1o.dsh.STEPS_STOP";
     public static final String ACTION_SEND = "ru.x1o.dsh.STEPS_SEND";
 
-    private static final String CHANNEL = "dsh_steps";
+    // Новый id канала: у старого dsh_steps бейдж был включён, а поведение
+    // существующего канала после создания приложением не меняется.
+    private static final String CHANNEL = "dsh_steps_quiet";
+    private static final String LEGACY_CHANNEL = "dsh_steps";
     private static final int NOTIFICATION_ID = 7302;
 
     private SensorManager sensors;
@@ -185,9 +188,11 @@ public class StepService extends Service {
             NotificationManager nm =
                     (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null || Build.VERSION.SDK_INT < 26) return;
+            nm.deleteNotificationChannel(LEGACY_CHANNEL);
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Шаги (Health Connect)",
                     NotificationManager.IMPORTANCE_MIN);
             ch.setDescription("Счётчик шагов для дневника здоровья");
+            ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         } catch (Throwable ignored) {
         }

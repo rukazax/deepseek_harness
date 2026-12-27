@@ -68,6 +68,9 @@ public class LinkActivity extends Activity {
     private ProgressBar progress;
     private String lastUrl = "";
     private boolean bare = false;
+    private boolean vnc = false;
+    /** JS-мосты включены только для доверенной страницы (x1o.ru / chat.deepseek.com). */
+    private boolean bridgesOn = false;
     /** Режим окна: "chat" (chat.deepseek.com), "pi" (x1o.ru/pi) или "" (обычная ссылка). */
     private String mode = "";
     private ValueCallback<Uri[]> fileCallback;
@@ -93,7 +96,7 @@ public class LinkActivity extends Activity {
         }
 
         final String target = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_URL);
-        final boolean vnc = target != null && target.contains("/browser/");
+        vnc = target != null && target.contains("/browser/");
         bare = getIntent() != null && getIntent().getBooleanExtra(EXTRA_BARE, false);
         mode = detectMode(target);
         // Ссылки на Pi/chat, пришедшие из popup/обычного openLinkWindow (без EXTRA_BARE),
@@ -171,10 +174,6 @@ public class LinkActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
 
-        web.addJavascriptInterface(new ClipboardBridge(), "DshClipboard");
-        web.addJavascriptInterface(new InsetBridge(vnc), "DshTopInset");
-        web.addJavascriptInterface(new WindowBridge(), "DshWindow");
-
         if (vnc || bare) {
             // у viewer.html своя строка с ☰ и ✕ — нативная полоса была бы второй;
             // для окна DeepSeek полосу убираем, оставляя только плавающую «✕»
@@ -186,9 +185,17 @@ public class LinkActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
-                if ("http".equals(scheme) || "https".equals(scheme)) return false;
+                if ("http".equals(scheme) || "https".equals(scheme)) {
+                    applyPageBridges(uri.toString());
+                    return false;
+                }
                 openExternal(uri);
                 return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                applyPageBridges(url);
             }
 
             @Override
@@ -260,6 +267,7 @@ public class LinkActivity extends Activity {
                         String scheme = uri.getScheme() == null ? ""
                                 : uri.getScheme().toLowerCase(Locale.ROOT);
                         if ("http".equals(scheme) || "https".equals(scheme)) {
+                            applyPageBridges(uri.toString());
                             if (web != null) web.loadUrl(uri.toString());
                         } else {
                             openExternal(uri);
@@ -381,6 +389,7 @@ public class LinkActivity extends Activity {
             title.setText(String.valueOf(Uri.parse(url).getHost()));
         } catch (Throwable ignored) {
         }
+        applyPageBridges(url);
         AppLog.i("vnc", "open " + url);
         web.loadUrl(url);
     }
@@ -496,7 +505,7 @@ public class LinkActivity extends Activity {
 
     /** Подмена navigator.clipboard для чата и Pi: в WebView API буфера часто запрещён. */
     private void injectAppClipboard() {
-        if (!isAppMode() || web == null) return;
+        if (!isAppMode() || web == null || !isTrustedPage(lastUrl)) return;
         final String js = "(function(){"
                 + "if(!window.DshClipboard||window.__dshClipboardMode)return;"
                 + "window.__dshClipboardMode=1;"
@@ -508,6 +517,46 @@ public class LinkActivity extends Activity {
                 + "catch(e){try{navigator.clipboard=impl;}catch(e2){}}"
                 + "})();";
         web.evaluateJavascript(js, null);
+    }
+
+    /** Доверенные страницы: только им доступны JS-мосты приложения. */
+    private boolean isTrustedPage(String url) {
+        if (url == null) return false;
+        try {
+            Uri u = Uri.parse(url);
+            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+            if (!"https".equals(scheme)) return false;
+            String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+            return "x1o.ru".equals(host) || "chat.deepseek.com".equals(host);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Регистрирует мосты только для доверенной страницы и снимает их при уходе
+     * на чужой сайт: внешняя ссылка в окне «Открывать ссылки в приложении»
+     * не должна получать доступ к буферу обмена, окну и отступам DSH.
+     */
+    private void applyPageBridges(String url) {
+        if (web == null) return;
+        boolean trusted = isTrustedPage(url);
+        if (trusted != bridgesOn) {
+            try {
+                if (trusted) {
+                    web.addJavascriptInterface(new ClipboardBridge(), "DshClipboard");
+                    web.addJavascriptInterface(new InsetBridge(vnc), "DshTopInset");
+                    web.addJavascriptInterface(new WindowBridge(), "DshWindow");
+                } else {
+                    web.removeJavascriptInterface("DshClipboard");
+                    web.removeJavascriptInterface("DshTopInset");
+                    web.removeJavascriptInterface("DshWindow");
+                }
+                bridgesOn = trusted;
+            } catch (Throwable ignored) {
+            }
+        }
+        AppLog.i("link", "bridges " + (trusted ? "on " : "off ") + Uri.parse(url == null ? "" : url).getHost());
     }
 
     @Override
@@ -546,6 +595,8 @@ public class LinkActivity extends Activity {
         if (web != null) {
             web.removeJavascriptInterface("DshClipboard");
             web.removeJavascriptInterface("DshTopInset");
+            web.removeJavascriptInterface("DshWindow");
+            bridgesOn = false;
             web.destroy();
             web = null;
         }

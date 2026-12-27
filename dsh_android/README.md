@@ -10,7 +10,7 @@
 
 | Готовый файл | Скачать |
 |---|---|
-| `dist/dsh-1.7.2.apk` (239 КБ, подписан) | <https://x1o.ru/android/dsh-1.7.2.apk> |
+| `dist/dsh-1.9.51.apk` (283 КБ, подписан) | <https://x1o.ru/android/dsh-1.9.51.apk> |
 | Страница установки | <https://x1o.ru/dsh-app.html> |
 
 ![Внешний экран](docs/screens/outer.png)
@@ -21,7 +21,7 @@
 ## 1. Что внутри
 
 Ничего лишнего: одно активити, `WebView`, никаких сторонних библиотек
-(ни AndroidX, ни Gradle-зависимостей) — APK весит 218 КБ.
+(ни AndroidX, ни Gradle-зависимостей) — APK весит 283 КБ.
 
 ```
 dsh_android/
@@ -481,3 +481,18 @@ Android 14+ разрешает ровно один `MediaProjection.createVirtua
 «0 из 9» без экрана, поэтому следом открывается экран Health Connect намерением
 (`MANAGE_HEALTH_PERMISSIONS`, затем `androidx.health.ACTION_REQUEST_PERMISSIONS`, затем
 `HEALTH_CONNECT_SETTINGS`); какой экран сработал — видно в журнале (`tag=health`).
+
+### 8.16 Безопасность JS-мостов и бейдж уведомлений (1.9.51)
+
+**JS-мосты только для доверенных страниц.** В `LinkActivity` мосты `DshClipboard`
+(буфер обмена), `DshTopInset` (отступ тулбара) и `DshWindow` (закрытие окна VNC)
+теперь регистрируются только для `https://x1o.ru` и `https://chat.deepseek.com`.
+При переходе на любой другой сайт WebView их снимает, а `injectAppClipboard()`
+не подменяет `navigator.clipboard`. Внешние ссылки в режиме «Открывать ссылки
+в приложении» больше не получают доступ к буферу обмена и управлению окном.
+
+**Бейдж уведомления о шагах.** Канал «Шаги (Health Connect)» переименован в
+`dsh_steps_quiet` и получил `setShowBadge(false)`; старый канал `dsh_steps`
+удаляется. Это убирает цифру «1» на иконке приложения, не отключая фоновый
+счётчик шагов. Уведомление «DSH: управление включено» и «DSH: шаги» остаются
+обязательными foreground-уведомлениями.
