@@ -23,11 +23,14 @@ def main():
     ap.add_argument("--links-per-doc", type=int, default=5)
     ap.add_argument("--depth", type=int, default=1, help="0 = без ограничения")
     ap.add_argument("--id", default="")
+    ap.add_argument("--force", action="store_true", help="перечитать уже обработанные документы")
     a = ap.parse_args()
     rows = read_jsonl(SOURCES)
     have_id = {r["id"] for r in rows}
     have_url = {r["url"] for r in rows}
     docs = [r for r in rows if r.get("links")]
+    if not a.force:
+        docs = [r for r in docs if not (BASE / "deepread" / r["id"] / "meta.json").exists()]
     if a.id: docs = [r for r in docs if r["id"] == a.id]
     out = BASE / "deepread"
     out.mkdir(exist_ok=True)

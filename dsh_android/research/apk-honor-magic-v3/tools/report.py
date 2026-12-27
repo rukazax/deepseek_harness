@@ -25,6 +25,9 @@ def main():
     gaps = [t["id"] for t in topics if not t.get("sources")]
     covered = len(topics) - len(gaps)
     unique_base = len({r.get("url","").split("?")[0] for r in src})
+    org_count = len({r.get("org","") for r in src if r.get("org")})
+    vendor_orgs = len({r.get("org","") for r in src if r.get("id","").startswith(("ven-","vn-")) and r.get("org")})
+    covered110 = sum(1 for t in topics if t.get("sources",0) >= 110)
     deep = len([p for p in (BASE / "deepread").glob("*/text.txt")])
     recall = None
     rp = BASE / "bench" / "recall.json"
@@ -32,7 +35,8 @@ def main():
     runs = sorted((BASE / "runs").glob("*/summary.json"))
     lines = [f"# DASHBOARD · исследование Android/DSH APK · {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}", "",
              f"- Реестр организаций/проектов: **{len(reg)}** (цель ≥100)",
-             f"- Темы: **{len(topics)}** (цель ≥20), с источниками: **{covered}**; стандарты/официальные доки в списке: **{len(std)}**",
+             f"- Организаций/вендоров с источниками: **{org_count}** (из них вендорских: **{vendor_orgs}**; цель ≥100)",
+             f"- Темы: **{len(topics)}** (цель ≥20), с источниками: **{covered}**; со ≥110 источниками: **{covered110}/{len(topics)}**; стандарты/официальные доки в списке: **{len(std)}**",
              f"- Источников собрано: **{len(src)}** (уникальных базовых URL: **{unique_base}**); проиндексировано: **{idx}**; глубоко прочитано: **{deep}**",
              f"- recall@k: **{recall if recall is not None else '—'}**",
              f"- Предсказания: открытых **{sum(1 for p in preds if p.get('status')=='open')}**, закрытых **{sum(1 for p in preds if p.get('status')!='open')}**",
@@ -53,7 +57,7 @@ def main():
              "## Инфраструктура", "",
              "- `registry.jsonl` — фонд организаций/вендоров/проектов",
              "- `topics.jsonl` — матрица тем (26)",
-             "- `standards.jsonl` — официальные документы (72)",
+             "- `standards.jsonl` — официальные документы",
              "- `sources.jsonl` — собранные источники; `index/index.sqlite` — FTS5",
              "- `docs/` — тексты; `deepread/` — глубокое чтение; `bench/` — recall@k",
              "- `predictions.jsonl` — проверяемые предсказания; `runs/` — протоколы прогонов с мониторингом",

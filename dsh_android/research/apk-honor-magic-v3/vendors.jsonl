@@ -1,13 +1,131 @@
-{"id": "honor", "name": "Honor", "url": "https://www.honor.com/global/support/", "host": "honor.com"}
-{"id": "honor-dev", "name": "Honor Developer", "url": "https://developer.honor.com/", "host": "developer.honor.com"}
-{"id": "huawei-dev", "name": "Huawei Developer", "url": "https://developer.huawei.com/", "host": "developer.huawei.com"}
-{"id": "samsung-dev", "name": "Samsung Developer", "url": "https://developer.samsung.com/", "host": "developer.samsung.com"}
-{"id": "xiaomi-dev", "name": "Xiaomi Developer", "url": "https://dev.mi.com/", "host": "dev.mi.com"}
-{"id": "oppo-dev", "name": "OPPO Developer", "url": "https://developer.oppo.com/", "host": "developer.oppo.com"}
-{"id": "vivo-dev", "name": "vivo Developer", "url": "https://developer.vivo.com/", "host": "developer.vivo.com"}
+{"id": "google", "name": "Google", "url": "https://developer.android.com/", "host": "developer.android.com"}
+{"id": "honor", "name": "Honor", "url": "https://www.honor.com/global/support/", "host": "www.honor.com"}
+{"id": "honor-dev", "name": "honor-dev", "url": "https://developer.honor.com/", "host": "developer.honor.com"}
+{"id": "huawei-dev", "name": "huawei-dev", "url": "https://developer.huawei.com/", "host": "developer.huawei.com"}
+{"id": "samsung-dev", "name": "samsung-dev", "url": "https://developer.samsung.com/", "host": "developer.samsung.com"}
+{"id": "xiaomi-dev", "name": "xiaomi-dev", "url": "https://dev.mi.com/", "host": "dev.mi.com"}
+{"id": "oppo-dev", "name": "oppo-dev", "url": "https://developer.oppo.com/", "host": "developer.oppo.com"}
+{"id": "vivo-dev", "name": "vivo-dev", "url": "https://developer.vivo.com/", "host": "developer.vivo.com"}
 {"id": "aosp", "name": "AOSP", "url": "https://source.android.com/", "host": "source.android.com"}
-{"id": "chromium", "name": "Chromium", "url": "https://www.chromium.org/", "host": "chromium.org"}
+{"id": "chromium", "name": "Chromium", "url": "https://www.chromium.org/", "host": "www.chromium.org"}
 {"id": "lineageos", "name": "LineageOS", "url": "https://lineageos.org/", "host": "lineageos.org"}
 {"id": "grapheneos", "name": "GrapheneOS", "url": "https://grapheneos.org/", "host": "grapheneos.org"}
 {"id": "calyxos", "name": "CalyxOS", "url": "https://calyxos.org/", "host": "calyxos.org"}
 {"id": "f-droid", "name": "F-Droid", "url": "https://f-droid.org/", "host": "f-droid.org"}
+{"id": "hmd-global", "name": "HMD Global", "url": "https://www.hmdglobal.com/", "host": "www.hmdglobal.com"}
+{"id": "sharp", "name": "Sharp", "url": "https://global.sharp/", "host": "global.sharp"}
+{"id": "asus", "name": "Asus", "url": "https://www.asus.com/", "host": "www.asus.com"}
+{"id": "lg", "name": "LG", "url": "https://www.lg.com/global", "host": "www.lg.com"}
+{"id": "tcl", "name": "TCL", "url": "https://www.tcl.com/global/en", "host": "www.tcl.com"}
+{"id": "zte", "name": "ZTE", "url": "https://www.zte.com.cn/global", "host": "www.zte.com.cn"}
+{"id": "meizu", "name": "Meizu", "url": "https://www.meizu.com/global", "host": "www.meizu.com"}
+{"id": "nubia", "name": "Nubia", "url": "https://www.nubia.com/", "host": "www.nubia.com"}
+{"id": "nothing", "name": "Nothing", "url": "https://nothing.tech/", "host": "nothing.tech"}
+{"id": "fairphone", "name": "Fairphone", "url": "https://fairphone.com/", "host": "fairphone.com"}
+{"id": "htc", "name": "HTC", "url": "https://www.htc.com/", "host": "www.htc.com"}
+{"id": "lenovo", "name": "Lenovo", "url": "https://www.lenovo.com/", "host": "www.lenovo.com"}
+{"id": "tecno", "name": "Tecno", "url": "https://www.tecno-mobile.com/", "host": "www.tecno-mobile.com"}
+{"id": "oukitel", "name": "Oukitel", "url": "https://www.oukitel.com/", "host": "www.oukitel.com"}
+{"id": "ulefone", "name": "Ulefone", "url": "https://www.ulefone.com/", "host": "www.ulefone.com"}
+{"id": "doogee", "name": "Doogee", "url": "https://www.doogee.cc/", "host": "www.doogee.cc"}
+{"id": "cubot", "name": "Cubot", "url": "https://www.cubot.net/", "host": "www.cubot.net"}
+{"id": "umidigi", "name": "Umidigi", "url": "https://www.umidigi.com/", "host": "www.umidigi.com"}
+{"id": "wiko", "name": "Wiko", "url": "https://www.wiko.com/", "host": "www.wiko.com"}
+{"id": "kyocera", "name": "Kyocera", "url": "https://www.kyocera.com/", "host": "www.kyocera.com"}
+{"id": "energizer", "name": "Energizer", "url": "https://www.energizer.com/", "host": "www.energizer.com"}
+{"id": "micromax", "name": "Micromax", "url": "https://www.micromaxinfo.com/", "host": "www.micromaxinfo.com"}
+{"id": "redmagic", "name": "RedMagic", "url": "https://www.redmagic.gg/", "host": "www.redmagic.gg"}
+{"id": "motorola", "name": "Motorola", "url": "https://www.motorola.com/us/", "host": "www.motorola.com"}
+{"id": "oneplus", "name": "OnePlus", "url": "https://www.oneplus.com/global", "host": "www.oneplus.com"}
+{"id": "realme", "name": "Realme", "url": "https://www.realme.com/global", "host": "www.realme.com"}
+{"id": "qualcomm", "name": "Qualcomm", "url": "https://developer.qualcomm.com/", "host": "developer.qualcomm.com"}
+{"id": "mediatek", "name": "MediaTek", "url": "https://developer.mediatek.com/", "host": "developer.mediatek.com"}
+{"id": "samsung-lsi", "name": "Samsung LSI", "url": "https://semiconductor.samsung.com/", "host": "semiconductor.samsung.com"}
+{"id": "hisilicon", "name": "HiSilicon", "url": "https://www.hisilicon.com/", "host": "www.hisilicon.com"}
+{"id": "unisoc", "name": "UNISOC", "url": "https://www.unisoc.com/", "host": "www.unisoc.com"}
+{"id": "nvidia", "name": "Nvidia", "url": "https://developer.nvidia.com/", "host": "developer.nvidia.com"}
+{"id": "amazon", "name": "Amazon", "url": "https://developer.amazon.com/apps-and-games", "host": "developer.amazon.com"}
+{"id": "pixel-experience", "name": "Pixel Experience", "url": "https://pixelexperience.org/", "host": "pixelexperience.org"}
+{"id": "paranoid-android", "name": "Paranoid Android", "url": "https://paranoidandroid.co/", "host": "paranoidandroid.co"}
+{"id": "e-os", "name": "/e/OS", "url": "https://e.foundation/", "host": "e.foundation"}
+{"id": "postmarketos", "name": "postmarketOS", "url": "https://postmarketos.org/", "host": "postmarketos.org"}
+{"id": "ubports", "name": "ubports", "url": "https://ubports.com/", "host": "ubports.com"}
+{"id": "kaios", "name": "KaiOS", "url": "https://www.kaiostech.com/", "host": "www.kaiostech.com"}
+{"id": "plasma-mobile", "name": "Plasma Mobile", "url": "https://plasma-mobile.org/", "host": "plasma-mobile.org"}
+{"id": "tizen", "name": "Tizen", "url": "https://www.tizen.org/", "host": "www.tizen.org"}
+{"id": "sailfish-os", "name": "Sailfish OS", "url": "https://sailfishos.org/", "host": "sailfishos.org"}
+{"id": "openharmony", "name": "OpenHarmony", "url": "https://www.openharmony.cn/", "host": "www.openharmony.cn"}
+{"id": "harmonyos", "name": "HarmonyOS", "url": "https://developer.harmonyos.com/", "host": "developer.harmonyos.com"}
+{"id": "webkit", "name": "WebKit", "url": "https://webkit.org/", "host": "webkit.org"}
+{"id": "mozilla", "name": "mozilla", "url": "https://www.mozilla.org/", "host": "www.mozilla.org"}
+{"id": "flutter", "name": "Flutter", "url": "https://docs.flutter.dev/", "host": "docs.flutter.dev"}
+{"id": "react-native", "name": "React Native", "url": "https://reactnative.dev/", "host": "reactnative.dev"}
+{"id": "kotlin", "name": "Kotlin", "url": "https://kotlinlang.org/", "host": "kotlinlang.org"}
+{"id": "jetbrains", "name": "jetbrains", "url": "https://www.jetbrains.com/", "host": "www.jetbrains.com"}
+{"id": "gradle", "name": "Gradle", "url": "https://docs.gradle.org/", "host": "docs.gradle.org"}
+{"id": "llvm", "name": "llvm", "url": "https://llvm.org/", "host": "llvm.org"}
+{"id": "oracle", "name": "oracle", "url": "https://www.oracle.com/java/", "host": "www.oracle.com"}
+{"id": "owasp-masvs", "name": "OWASP MASVS", "url": "https://mas.owasp.org/", "host": "mas.owasp.org"}
+{"id": "owasp-mastg", "name": "OWASP MASTG", "url": "https://mas.owasp.org/MASTG/", "host": "mas.owasp.org"}
+{"id": "mitre-att-ck-mobile", "name": "MITRE ATT&CK Mobile", "url": "https://attack.mitre.org/", "host": "attack.mitre.org"}
+{"id": "nist", "name": "NIST", "url": "https://csrc.nist.gov/", "host": "csrc.nist.gov"}
+{"id": "cve-nvd", "name": "CVE/NVD", "url": "https://nvd.nist.gov/", "host": "nvd.nist.gov"}
+{"id": "whatwg", "name": "WHATWG", "url": "https://whatwg.org/", "host": "whatwg.org"}
+{"id": "ietf", "name": "IETF", "url": "https://www.ietf.org/", "host": "www.ietf.org"}
+{"id": "ieee", "name": "IEEE", "url": "https://www.ieee.org/", "host": "www.ieee.org"}
+{"id": "etsi", "name": "ETSI", "url": "https://www.etsi.org/", "host": "www.etsi.org"}
+{"id": "usb-if", "name": "USB-IF", "url": "https://www.usb.org/", "host": "www.usb.org"}
+{"id": "pci-dss", "name": "PCI DSS", "url": "https://www.pcisecuritystandards.org/", "host": "www.pcisecuritystandards.org"}
+{"id": "3gpp", "name": "3GPP", "url": "https://www.3gpp.org/", "host": "www.3gpp.org"}
+{"id": "microsoft-intune", "name": "Microsoft Intune", "url": "https://learn.microsoft.com/en-us/mem/intune/", "host": "learn.microsoft.com"}
+{"id": "workspace-one", "name": "Workspace ONE", "url": "https://www.omnissa.com/", "host": "www.omnissa.com"}
+{"id": "samsung-knox", "name": "Samsung Knox", "url": "https://www.samsungknox.com/", "host": "www.samsungknox.com"}
+{"id": "galaxy-store", "name": "Galaxy Store", "url": "https://galaxystore.samsung.com/", "host": "galaxystore.samsung.com"}
+{"id": "huawei-appgallery", "name": "Huawei AppGallery", "url": "https://appgallery.huawei.com/", "host": "appgallery.huawei.com"}
+{"id": "android-enterprise", "name": "Android Enterprise", "url": "https://www.android.com/enterprise/", "host": "www.android.com"}
+{"id": "project-zero", "name": "Project Zero", "url": "https://googleprojectzero.blogspot.com/", "host": "googleprojectzero.blogspot.com"}
+{"id": "google-bug-hunters", "name": "Google Bug Hunters", "url": "https://bughunters.google.com/", "host": "bughunters.google.com"}
+{"id": "google-research", "name": "Google Research", "url": "https://research.google/", "host": "research.google"}
+{"id": "android-developers-blog", "name": "Android Developers Blog", "url": "https://android-developers.googleblog.com/", "host": "android-developers.googleblog.com"}
+{"id": "android-one", "name": "Android One", "url": "https://www.android.com/one/", "host": "www.android.com"}
+{"id": "android-go", "name": "Android Go", "url": "https://www.android.com/versions/go-edition/", "host": "www.android.com"}
+{"id": "wear-os", "name": "Wear OS", "url": "https://wearos.google.com/", "host": "wearos.google.com"}
+{"id": "android-tv", "name": "Android TV", "url": "https://www.android.com/tv/", "host": "www.android.com"}
+{"id": "android-auto", "name": "Android Auto", "url": "https://www.android.com/auto/", "host": "www.android.com"}
+{"id": "coloros", "name": "ColorOS", "url": "https://www.coloros.com/", "host": "www.coloros.com"}
+{"id": "oxygenos", "name": "OxygenOS", "url": "https://www.oneplus.com/global/oxygenos", "host": "www.oneplus.com"}
+{"id": "originos", "name": "OriginOS", "url": "https://www.vivo.com/en/originos", "host": "www.vivo.com"}
+{"id": "funtouch-os", "name": "Funtouch OS", "url": "https://www.vivo.com/en/funtouchos", "host": "www.vivo.com"}
+{"id": "magicos", "name": "MagicOS", "url": "https://www.honor.com/global/magic-os/", "host": "www.honor.com"}
+{"id": "emui", "name": "EMUI", "url": "https://consumer.huawei.com/en/emui/", "host": "consumer.huawei.com"}
+{"id": "hyperos", "name": "HyperOS", "url": "https://www.mi.com/global/hyperos/", "host": "www.mi.com"}
+{"id": "gitlab", "name": "GitLab", "url": "https://about.gitlab.com/", "host": "about.gitlab.com"}
+{"id": "github", "name": "GitHub", "url": "https://github.com/", "host": "github.com"}
+{"id": "reddit-r-androiddev", "name": "Reddit r/androiddev", "url": "https://www.reddit.com/r/androiddev/", "host": "www.reddit.com"}
+{"id": "scrcpy", "name": "scrcpy", "url": "https://github.com/Genymobile/scrcpy", "host": "github.com"}
+{"id": "ncc-group", "name": "NCC Group", "url": "https://www.nccgroup.com/", "host": "www.nccgroup.com"}
+{"id": "trail-of-bits", "name": "Trail of Bits", "url": "https://blog.trailofbits.com/", "host": "blog.trailofbits.com"}
+{"id": "khronos", "name": "khronos", "url": "https://www.khronos.org/", "host": "www.khronos.org"}
+{"id": "tu-dresden", "name": "TU Dresden", "url": "https://tu-dresden.de/", "host": "tu-dresden.de"}
+{"id": "mit", "name": "MIT", "url": "https://www.mit.edu/", "host": "www.mit.edu"}
+{"id": "cmu", "name": "CMU", "url": "https://www.cmu.edu/", "host": "www.cmu.edu"}
+{"id": "eth-zurich", "name": "ETH Zurich", "url": "https://ethz.ch/", "host": "ethz.ch"}
+{"id": "tu-munich", "name": "TU Munich", "url": "https://www.tum.de/", "host": "www.tum.de"}
+{"id": "kaist", "name": "KAIST", "url": "https://www.kaist.ac.kr/", "host": "www.kaist.ac.kr"}
+{"id": "tsinghua-university", "name": "Tsinghua University", "url": "https://www.tsinghua.edu.cn/", "host": "www.tsinghua.edu.cn"}
+{"id": "xda-developers", "name": "XDA Developers", "url": "https://www.xda-developers.com/", "host": "www.xda-developers.com"}
+{"id": "9to5google", "name": "9to5Google", "url": "https://9to5google.com/", "host": "9to5google.com"}
+{"id": "gsmarena", "name": "GSMArena", "url": "https://www.gsmarena.com/", "host": "www.gsmarena.com"}
+{"id": "dxomark", "name": "DXOMARK", "url": "https://www.dxomark.com/", "host": "www.dxomark.com"}
+{"id": "antutu", "name": "AnTuTu", "url": "https://www.antutu.com/", "host": "www.antutu.com"}
+{"id": "the-verge", "name": "The Verge", "url": "https://www.theverge.com/", "host": "www.theverge.com"}
+{"id": "ars-technica", "name": "Ars Technica", "url": "https://arstechnica.com/", "host": "arstechnica.com"}
+{"id": "android-police", "name": "Android Police", "url": "https://www.androidpolice.com/", "host": "www.androidpolice.com"}
+{"id": "android-central", "name": "Android Central", "url": "https://www.androidcentral.com/", "host": "www.androidcentral.com"}
+{"id": "sammobile", "name": "SamMobile", "url": "https://www.sammobile.com/", "host": "www.sammobile.com"}
+{"id": "fonearena", "name": "FoneArena", "url": "https://www.fonearena.com/", "host": "www.fonearena.com"}
+{"id": "ixbt", "name": "IXBT", "url": "https://www.ixbt.com/", "host": "www.ixbt.com"}
+{"id": "cnews", "name": "CNews", "url": "https://www.cnews.ru/", "host": "www.cnews.ru"}
+{"id": "rustore", "name": "RuStore", "url": "https://www.rustore.ru/", "host": "www.rustore.ru"}
+{"id": "aurora-store", "name": "Aurora Store", "url": "https://auroraoss.com/", "host": "auroraoss.com"}
+{"id": "habr", "name": "Habr", "url": "https://habr.com/", "host": "habr.com"}

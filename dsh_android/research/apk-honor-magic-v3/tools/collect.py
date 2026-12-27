@@ -9,7 +9,7 @@
 Каждая страница: docs/<id>.json (мета) + docs/<id>.txt (текст); запись в sources.jsonl.
 Дедупликация по URL (id — из standards.jsonl; для ссылок deepread — link-<slug>).
 """
-import argparse, json, pathlib, re, sys, time, urllib.request, datetime as dt
+import argparse, json, pathlib, re, sys, time, urllib.error, urllib.request, datetime as dt
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from common import BASE, STD, SOURCES, DOCS, read_jsonl, append_jsonl, strip_html, title_of
 from evidence import classify
@@ -17,10 +17,31 @@ from evidence import classify
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 
 def fetch(url, timeout=30):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en,ru;q=0.8"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read().decode("utf-8", "replace")
-        return r.geturl(), raw
+    # 429/5xx и обрывы связи — временные: до трёх попыток с паузой
+    # (Retry-After соблюдаем, если сервер его прислал). 403/404 не ретраим.
+    last = None
+    for attempt in range(1, 4):
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en,ru;q=0.8"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read().decode("utf-8", "replace")
+                return r.geturl(), raw
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise
+            delay = 3 * attempt
+            try:
+                delay = max(delay, min(30, int(float(e.headers.get("Retry-After", "0")))))
+            except Exception:
+                pass
+            time.sleep(delay)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            last = e
+            if attempt == 3:
+                raise
+            time.sleep(2 * attempt)
+    raise last
 
 def save(page, sid, kind_hint="", extra=None):
     url = page["url"]

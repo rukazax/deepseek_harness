@@ -14,29 +14,29 @@
    "hit": true,
    "top": [
     {
+     "id": "tp-3afca1f839",
+     "title": "Foreground service types are required Android Developers",
+     "url": "https://developer.android.com/about/versions/14/changes/fgs-types-required?location&hl=en"
+    },
+    {
+     "id": "tp-3f8d802da7",
+     "title": "Changes to foreground services Background work Android Developers",
+     "url": "https://developer.android.com/develop/background-work/services/fgs/changes"
+    },
+    {
+     "id": "tp-ec8183035e",
+     "title": "Restrictions on starting a foreground service from the background Background work Android Developers",
+     "url": "https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start"
+    },
+    {
+     "id": "tp-3ce54ea80d",
+     "title": "ServiceInfo API reference Android Developers - HealthPermissions",
+     "url": "https://developer.android.com/reference/android/content/pm/ServiceInfo"
+    },
+    {
      "id": "std-000",
      "title": "Foreground services overview",
      "url": "https://developer.android.com/guide/components/foreground-services"
-    },
-    {
-     "id": "std-001",
-     "title": "Foreground services (background work)",
-     "url": "https://developer.android.com/develop/background-work/services/fgs"
-    },
-    {
-     "id": "std-008",
-     "title": "Android 15 behavior changes: all apps",
-     "url": "https://developer.android.com/about/versions/15/behavior-changes-15"
-    },
-    {
-     "id": "std-002",
-     "title": "Services overview",
-     "url": "https://developer.android.com/guide/components/services"
-    },
-    {
-     "id": "link-116e03d52a",
-     "title": "Services overview  |  Background work",
-     "url": "https://developer.android.com/develop/background-work/services"
     }
    ]
   },
@@ -48,6 +48,16 @@
    "hit": true,
    "top": [
     {
+     "id": "link-4e2a4b2efb",
+     "title": "",
+     "url": "https://developer.android.com/media/grow/media-projection.md.txt"
+    },
+    {
+     "id": "link-beebe9bef8",
+     "title": "",
+     "url": "https://developer.android.com/reference/android/media/projection/MediaProjection.md.txt"
+    },
+    {
      "id": "std-042",
      "title": "Media projection",
      "url": "https://developer.android.com/media/grow/media-projection"
@@ -58,19 +68,9 @@
      "url": "https://developer.android.com/about/versions/14/behavior-changes-14.md.txt"
     },
     {
-     "id": "std-007",
-     "title": "Android 14 behavior changes: all apps",
-     "url": "https://developer.android.com/about/versions/14/behavior-changes-14"
-    },
-    {
-     "id": "std-040",
-     "title": "MediaProjection API",
-     "url": "https://developer.android.com/reference/android/media/projection/MediaProjection"
-    },
-    {
-     "id": "std-041",
-     "title": "MediaProjectionManager API",
-     "url": "https://developer.android.com/reference/android/media/projection/MediaProjectionManager"
+     "id": "link-f275d0c195",
+     "title": "",
+     "url": "https://developer.android.com/reference/android/media/projection/MediaProjectionManager.md.txt"
     }
    ]
   },
@@ -82,6 +82,11 @@
    "hit": true,
    "top": [
     {
+     "id": "link-0fb3c11b9f",
+     "title": "",
+     "url": "https://developer.android.com/reference/android/hardware/Sensor.md.txt"
+    },
+    {
      "id": "std-020",
      "title": "Sensor API",
      "url": "https://developer.android.com/reference/android/hardware/Sensor"
@@ -92,14 +97,14 @@
      "url": "https://developer.android.com/guide/topics/sensors/sensors_motion"
     },
     {
-     "id": "std-021",
-     "title": "SensorEvent API",
-     "url": "https://developer.android.com/reference/android/hardware/SensorEvent"
+     "id": "link-aa2f1b4ad8",
+     "title": "Motion sensors  |  Sensors and location",
+     "url": "https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion"
     },
     {
-     "id": "local-readme",
-     "title": "README приложения DSH Android",
-     "url": "file:///root/deepseek_harness/dsh_android/README.md"
+     "id": "tp-b295efdec2",
+     "title": "APIs unter Android 4.4 Android Developers - Sync Adapter",
+     "url": "https://developer.android.com/about/versions/kitkat/android-4.4?hl=de"
     }
    ]
   },
@@ -116,24 +121,24 @@
      "url": "https://developer.android.com/reference/android/health/connect/HealthConnectManager"
     },
     {
-     "id": "std-039",
-     "title": "HealthPermissions API",
-     "url": "https://developer.android.com/reference/android/health/connect/HealthPermissions"
+     "id": "tp-2fca176b16",
+     "title": "HealthConnectManager API reference Android Developers - HealthConnectManager Stay organized with collections Save and categorize content based on your preferences.",
+     "url": "https://developer.android.com/reference/kotlin/android/health/connect/HealthConnectManager?authuser=0"
     },
     {
-     "id": "std-019",
-     "title": "Context API",
-     "url": "https://developer.android.com/reference/android/content/Context"
+     "id": "link-b790b7a359",
+     "title": "",
+     "url": "https://developer.android.com/reference/android/health/connect/HealthConnectManager.md.txt"
     },
     {
-     "id": "std-037",
-     "title": "NotificationListenerService API",
-     "url": "https://developer.android.com/reference/android/service/notification/NotificationListenerService"
+     "id": "tp-e55876336d",
+     "title": "android.health.connect | API reference | Android Developers",
+     "url": "https://developer.android.com/reference/android/health/connect/package-summary"
     },
     {
-     "id": "std-034",
-     "title": "AccessibilityService API",
-     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService"
+     "id": "tp-e3a9c4f380",
+     "title": "Class Index | API reference | Android Developers - WebSettings",
+     "url": "https://developer.android.com/reference/classes?from_column=20423&from=20423"
     }
    ]
   },
@@ -145,29 +150,29 @@
    "hit": true,
    "top": [
     {
+     "id": "tp-8ebd70a149",
+     "title": "AccessibilityService.TakeScreenshotCallback API reference Android Developers",
+     "url": "https://developer.android.com/reference/kotlin/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback"
+    },
+    {
+     "id": "link-0714671026",
+     "title": "",
+     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback.md.txt"
+    },
+    {
+     "id": "tp-caf66f249b",
+     "title": "android-35/android/accessibilityservice/AccessibilityService.java - platform/prebuilts/fullsdk/sources - if (status",
+     "url": "https://android.googlesource.com/platform/prebuilts/fullsdk/sources/+/refs/heads/androidx-autofill-release/android-35/android/accessibilityservice/AccessibilityService.java"
+    },
+    {
+     "id": "link-e617ac9dcb",
+     "title": "",
+     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.md.txt"
+    },
+    {
      "id": "std-035",
      "title": "TakeScreenshotCallback",
      "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback"
-    },
-    {
-     "id": "std-034",
-     "title": "AccessibilityService API",
-     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService"
-    },
-    {
-     "id": "std-072",
-     "title": "AccessibilityService.ScreenshotResult API",
-     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.ScreenshotResult"
-    },
-    {
-     "id": "std-029",
-     "title": "JavascriptInterface annotation",
-     "url": "https://developer.android.com/reference/android/webkit/JavascriptInterface"
-    },
-    {
-     "id": "std-050",
-     "title": "ClipboardManager API",
-     "url": "https://developer.android.com/reference/android/content/ClipboardManager"
     }
    ]
   },
@@ -179,29 +184,29 @@
    "hit": true,
    "top": [
     {
+     "id": "tp-6f55a37bae",
+     "title": "Policy questions about NotificationListenerService,requesting battery optimizations and body sensors",
+     "url": "https://support.google.com/googleplay/android-developer/thread/286379219/policy-questions-about-notificationlistenerservice-requesting-battery-optimizations-and-body-sensors"
+    },
+    {
      "id": "std-037",
      "title": "NotificationListenerService API",
      "url": "https://developer.android.com/reference/android/service/notification/NotificationListenerService"
     },
     {
-     "id": "link-3c4746b387",
+     "id": "tp-c3bddc571e",
+     "title": "NotificationListenerService | API reference | Android Developers - boolean |",
+     "url": "https://developer.android.com/reference/android/service/notification/NotificationListenerService.html"
+    },
+    {
+     "id": "link-02c352dbed",
      "title": "",
-     "url": "https://developer.android.com/about/versions/15/behavior-changes-all.md.txt"
+     "url": "https://developer.android.com/reference/android/service/notification/NotificationListenerService.md.txt"
     },
     {
-     "id": "std-029",
-     "title": "JavascriptInterface annotation",
-     "url": "https://developer.android.com/reference/android/webkit/JavascriptInterface"
-    },
-    {
-     "id": "std-035",
-     "title": "TakeScreenshotCallback",
-     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback"
-    },
-    {
-     "id": "std-019",
-     "title": "Context API",
-     "url": "https://developer.android.com/reference/android/content/Context"
+     "id": "tp-b6b3522409",
+     "title": "NotificationListenerService básico + permisos · Issue #63 · javikin/umbral",
+     "url": "https://github.com/javikin/umbral/issues/63"
     }
    ]
   },
@@ -219,24 +224,24 @@
      "url": "https://support.google.com/googleplay/android-developer/answer/9859152"
     },
     {
+     "id": "tp-e3f8a67047",
+     "title": "Preview: Permissions and APIs that Access Sensitive Information - Send feedback on",
+     "url": "https://support.google.com/googleplay/android-developer/answer/16909972"
+    },
+    {
+     "id": "tp-c41f299716",
+     "title": "Permissions and APIs that Access Sensitive Information - Send feedback on",
+     "url": "https://support.google.com/googleplay/android-developer/answer/16558241"
+    },
+    {
+     "id": "tp-b7dbcb6b43",
+     "title": "Health Connect policy requirement FAQs",
+     "url": "https://support.google.com/googleplay/android-developer/answer/12991134?authuser=4&%3Bhl=fa&hl=fa"
+    },
+    {
      "id": "std-060",
      "title": "Photo and video permissions policy",
      "url": "https://support.google.com/googleplay/android-developer/answer/11926878"
-    },
-    {
-     "id": "std-062",
-     "title": "Data safety section",
-     "url": "https://support.google.com/googleplay/android-developer/answer/10158779"
-    },
-    {
-     "id": "std-063",
-     "title": "All files access permission policy",
-     "url": "https://support.google.com/googleplay/android-developer/answer/10467955"
-    },
-    {
-     "id": "std-054",
-     "title": "<uses-feature> element",
-     "url": "https://developer.android.com/guide/topics/manifest/uses-feature-element"
     }
    ]
   },
@@ -253,24 +258,24 @@
      "url": "https://developer.android.com/reference/android/content/pm/PackageInstaller.Session"
     },
     {
+     "id": "tp-0bc2ec7f72",
+     "title": "PackageInstaller.Session API reference Android Developers",
+     "url": "https://developer.android.com/reference/kotlin/android/content/pm/PackageInstaller.Session"
+    },
+    {
      "id": "std-044",
      "title": "PackageInstaller API",
      "url": "https://developer.android.com/reference/android/content/pm/PackageInstaller"
     },
     {
-     "id": "std-029",
-     "title": "JavascriptInterface annotation",
-     "url": "https://developer.android.com/reference/android/webkit/JavascriptInterface"
+     "id": "tp-7e5133e2e8",
+     "title": "PackageInstaller.SessionCallback | API reference | Android Developers",
+     "url": "https://developer.android.com/reference/kotlin/android/content/pm/PackageInstaller.SessionCallback.html"
     },
     {
-     "id": "std-035",
-     "title": "TakeScreenshotCallback",
-     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.TakeScreenshotCallback"
-    },
-    {
-     "id": "std-072",
-     "title": "AccessibilityService.ScreenshotResult API",
-     "url": "https://developer.android.com/reference/android/accessibilityservice/AccessibilityService.ScreenshotResult"
+     "id": "link-caa334b98e",
+     "title": "",
+     "url": "https://developer.android.com/reference/android/content/pm/PackageInstaller.md.txt"
     }
    ]
   },
@@ -288,19 +293,24 @@
      "url": "https://developer.android.com/develop/ui/views/layout/edge-to-edge"
     },
     {
+     "id": "tp-fdbf29cb5d",
+     "title": "> Documentation index: https://developer",
+     "url": "https://developer.android.com/develop/ui/views/layout/edge-to-edge.md.txt"
+    },
+    {
+     "id": "tp-1ddccd7d5e",
+     "title": "> Documentation index: https://developer",
+     "url": "https://developer.android.com/develop/ui/compose/system/insets.md.txt"
+    },
+    {
      "id": "link-cbea87b9d5",
      "title": "",
      "url": "https://developer.android.com/about/versions/15/behavior-changes-15.md.txt"
     },
     {
-     "id": "std-008",
-     "title": "Android 15 behavior changes: all apps",
-     "url": "https://developer.android.com/about/versions/15/behavior-changes-15"
-    },
-    {
-     "id": "local-main",
-     "title": "MainActivity.java",
-     "url": "file:///root/deepseek_harness/dsh_android/java/ru/x1o/dsh/MainActivity.java"
+     "id": "tp-7b20fa6b5e",
+     "title": "[Bug]: Android Edge-to-edge handling on devices < API 35 broken · Issue #7951 · ionic-team/capacitor - } else {",
+     "url": "https://github.com/ionic-team/capacitor/issues/7951"
     }
    ]
   },
@@ -312,29 +322,29 @@
    "hit": true,
    "top": [
     {
-     "id": "std-028",
-     "title": "WebSettings API",
-     "url": "https://developer.android.com/reference/android/webkit/WebSettings"
+     "id": "tp-adc440c908",
+     "title": "WebView stop using device font setting and use style specified in the HTML",
+     "url": "https://stackoverflow.com/feeds/question/49749440"
     },
     {
-     "id": "std-078",
-     "title": "Dark theme WebView",
-     "url": "https://developer.android.com/develop/ui/views/layout/webapps/dark-theme"
+     "id": "tp-1597956d2d",
+     "title": "feat(toolbar): per-app page zoom preset · Pull Request #460 · shiaho777/web-to-app",
+     "url": "https://github.com/shiaho777/web-to-app/pull/460"
     },
     {
-     "id": "std-031",
-     "title": "WebView for Android",
-     "url": "https://developer.android.com/develop/ui/views/layout/webapps/webview"
+     "id": "link-819f21b0a2",
+     "title": "",
+     "url": "https://developer.android.com/reference/android/webkit/WebSettings.md.txt"
     },
     {
-     "id": "std-030",
-     "title": "CookieManager API",
-     "url": "https://developer.android.com/reference/android/webkit/CookieManager"
+     "id": "tp-02546cec78",
+     "title": "Zoom only works for the first time on open, on subsequent open zoom doesnt work · Issue #339 · KevinnZou/compose-webview-multiplatform",
+     "url": "https://github.com/KevinnZou/compose-webview-multiplatform/issues/339"
     },
     {
-     "id": "std-029",
-     "title": "JavascriptInterface annotation",
-     "url": "https://developer.android.com/reference/android/webkit/JavascriptInterface"
+     "id": "tp-15df0ac088",
+     "title": "core/java/android/webkit/WebSettings.java - platform/frameworks/base.git - }",
+     "url": "https://android.googlesource.com/platform/frameworks/base.git/+/809820e28bdeb13a7625e0ce80e0dc2e2d76929f/core/java/android/webkit/WebSettings.java"
     }
    ]
   },
@@ -347,29 +357,29 @@
    "hit": true,
    "top": [
     {
+     "id": "tp-ec8183035e",
+     "title": "Restrictions on starting a foreground service from the background Background work Android Developers",
+     "url": "https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start"
+    },
+    {
+     "id": "tp-76f1c71b11",
+     "title": "Crash on Android 15 when starting service from BOOT_COMPLETED · Issue #517 · ekasetiawans/flutter_background_service",
+     "url": "https://github.com/ekasetiawans/flutter_background_service/issues/517"
+    },
+    {
+     "id": "tp-af31ef6426",
+     "title": "> Documentation index: https://developer - > [",
+     "url": "https://developer.android.com/develop/background-work/services/fgs/service-types.md.txt"
+    },
+    {
      "id": "std-008",
      "title": "Android 15 behavior changes: all apps",
      "url": "https://developer.android.com/about/versions/15/behavior-changes-15"
     },
     {
-     "id": "link-cbea87b9d5",
-     "title": "",
-     "url": "https://developer.android.com/about/versions/15/behavior-changes-15.md.txt"
-    },
-    {
-     "id": "std-025",
-     "title": "Alarms (background work)",
-     "url": "https://developer.android.com/develop/background-work/services/alarms"
-    },
-    {
-     "id": "link-3c4746b387",
-     "title": "",
-     "url": "https://developer.android.com/about/versions/15/behavior-changes-all.md.txt"
-    },
-    {
-     "id": "std-010",
-     "title": "Android 15 behavior changes: all apps (legacy)",
-     "url": "https://developer.android.com/about/versions/15/behavior-changes-all"
+     "id": "tp-3f8d802da7",
+     "title": "Changes to foreground services Background work Android Developers",
+     "url": "https://developer.android.com/develop/background-work/services/fgs/changes"
     }
    ]
   },
@@ -382,29 +392,29 @@
    "hit": true,
    "top": [
     {
+     "id": "tp-5882391307",
+     "title": "Background jobs stall in a session with no window: JobScheduler leaves a ready job waiting · Issue #54 · sargunv/innkeeper",
+     "url": "https://github.com/sargunv/innkeeper/issues/54"
+    },
+    {
+     "id": "tp-9b1043e11b",
+     "title": "JobScheduler not repeating job",
+     "url": "https://stackoverflow.com/feeds/question/48248172"
+    },
+    {
+     "id": "tp-d6d9c15e2e",
+     "title": "JobScheduler issues android",
+     "url": "https://stackoverflow.com/feeds/question/46293368"
+    },
+    {
+     "id": "link-5028eb3ced",
+     "title": "",
+     "url": "https://developer.android.com/reference/android/app/job/JobInfo.md.txt"
+    },
+    {
      "id": "std-016",
      "title": "JobScheduler API",
      "url": "https://developer.android.com/reference/android/app/job/JobScheduler"
-    },
-    {
-     "id": "std-017",
-     "title": "JobInfo API",
-     "url": "https://developer.android.com/reference/android/app/job/JobInfo"
-    },
-    {
-     "id": "std-065",
-     "title": "AndroidX WorkManager release notes",
-     "url": "https://developer.android.com/jetpack/androidx/releases/work"
-    },
-    {
-     "id": "link-7b62f7ce80",
-     "title": "",
-     "url": "https://developer.android.com/develop/background-work/background-tasks/broadcasts.md.txt"
-    },
-    {
-     "id": "std-003",
-     "title": "Broadcasts overview",
-     "url": "https://developer.android.com/guide/components/broadcasts"
     }
    ]
   }
