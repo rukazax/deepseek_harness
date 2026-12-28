@@ -49,7 +49,7 @@ Hence the invariant the doctor maintains:
 | Rule | Why |
 |---|---|
 | No `@deepseek-ai/*` packages in profile `dependencies` | the installation already ships them; a profile copy overrides updates |
-| Nothing under `profile/node_modules/@deepseek-ai/` | a shadow copy wins the resolution race against the core |
+| No copies under `profile/node_modules/@deepseek-ai/` | a shadow copy wins the resolution race against the core; symlinks to the current core's peer packages (`schemastery`, `cosmokit` for Polza) are allowed |
 | No `compatibility.json` | one-off exemptions re-enable incompatible versions |
 | No retired bundles in `dsh.profile.bundles` | the installer removes them itself; leftovers only confuse loading |
 | Third-party plugins declare `engines.dsh` | an incompatible core disables the plugin instead of crashing DSH |
@@ -125,6 +125,8 @@ When the app already fails to start and you need an agent to walk the whole path
 ## 🧩 What stays in a profile
 
 Only what the installation does not ship: local bundles (`link:`/`file:`), third-party npm packages and the user `cordis.patch.yml`. Everything official comes from the core.
+
+Peer dependencies of third-party plugins are the exception: for example, the Polza plugin needs `@deepseek-ai/schemastery` and `@deepseek-ai/cosmokit`. Keep them in `profile/node_modules/@deepseek-ai/` only as symlinks into the current core installation. The `x1o-profile-doctor.sh` wrapper passes `X1O_DSH_CORE_DIR` to the doctor, so such symlinks are not treated as shadows; a real copy is still `[!!]`.
 
 The "did something come back" check is part of the same run: if the plugin manager installs a copy into the profile again when a bundle is toggled, the doctor reports it and removes it.
 

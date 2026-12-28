@@ -23,11 +23,12 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 const OFFICIAL_SCOPE = "@deepseek-ai/";
+const CORE_DIR = process.env.X1O_DSH_CORE_DIR ? resolve(process.env.X1O_DSH_CORE_DIR) : undefined;
 const COMPATIBILITY_FILE = "compatibility.json";
 const RETIRED_BUNDLES = new Set([
 	"@deepseek-ai/dsh-experimental-schedule-bundle",
@@ -232,7 +233,26 @@ function readCoreVersion(installDir) {
 function listShadowCopies() {
 	const scopeDir = join(profileDir, "node_modules", "@deepseek-ai");
 	if (!existsSync(scopeDir)) return [];
-	return readdirSync(scopeDir, { withFileTypes: true }).map((entry) => join(scopeDir, entry.name));
+	return readdirSync(scopeDir, { withFileTypes: true })
+		.map((entry) => join(scopeDir, entry.name))
+		.filter((path) => !isCoreSymlink(path));
+}
+
+/**
+ * Плагин может держать в profile/node_modules/@deepseek-ai симлинк на
+ * peer-пакет ядра (например, Polza — на schemastery/cosmokit). Это не тень:
+ * путь указывает в текущую установку DSH и обновляется вместе с ядром.
+ * Обычную копию в профиле по-прежнему считаем проблемой.
+ */
+function isCoreSymlink(path) {
+	if (CORE_DIR === undefined) return false;
+	try {
+		if (!lstatSync(path).isSymbolicLink()) return false;
+		const target = realpathSync(path);
+		return target === CORE_DIR || target.startsWith(CORE_DIR + sep);
+	} catch {
+		return false;
+	}
 }
 
 function readCompatibility() {
