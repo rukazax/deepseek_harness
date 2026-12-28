@@ -125,12 +125,28 @@ assert.equal(isPeak(new Date('2026-12-26T02:00:00Z'), [[1, 4], [6, 10]]), false)
     assert.ok(Number.isFinite(r.pricing.cacheRead) && r.pricing.cacheRead > 0, `${r.id} cache`)
     assert.ok(Number.isFinite(r.pricing.completion) && r.pricing.completion > 0, `${r.id} completion`)
   }
-  assert.ok(Math.abs(byId['flash-polza'].pricing.prompt - 18.30168) < 0.001, 'Polza real prompt price (reka)')
-  assert.ok(Math.abs(byId['flash-polza'].pricing.cacheRead - 0.3660336) < 0.0001, 'Polza real cache price (reka)')
-  assert.ok(Math.abs(byId['flash-polza'].pricing.completion - 73.20672) < 0.001, 'Polza real completion price (reka)')
+  // 28.12.2026: цены Polza синхронизируются таймером (x1o-autorouter-prices), поэтому сверяем
+  // маршрут с тем же источником, что и buildRoutes (rub_models), а не с зашитым снимком 23.12.
+  const polzaRub = raw?.rub_models?.['polza/deepseek/deepseek-v4.1-flash-1214']
+  if (polzaRub) {
+    assert.ok(Math.abs(byId['flash-polza'].pricing.prompt - polzaRub.input_miss) < 0.0001, 'Polza prompt price = rub_models')
+    assert.ok(Math.abs(byId['flash-polza'].pricing.cacheRead - polzaRub.input_hit) < 0.0001, 'Polza cache price = rub_models')
+    assert.ok(Math.abs(byId['flash-polza'].pricing.completion - polzaRub.output) < 0.0001, 'Polza completion price = rub_models')
+  } else {
+    assert.ok(Math.abs(byId['flash-polza'].pricing.prompt - 18.30168) < 0.001, 'Polza real prompt price (reka)')
+    assert.ok(Math.abs(byId['flash-polza'].pricing.cacheRead - 0.3660336) < 0.0001, 'Polza real cache price (reka)')
+    assert.ok(Math.abs(byId['flash-polza'].pricing.completion - 73.20672) < 0.001, 'Polza real completion price (reka)')
+  }
   if (raw?.polza?.provider) assert.ok(byId['flash-polza'].label.includes(raw.polza.provider), `label: ${byId['flash-polza'].label}`)
-  assert.ok(Math.abs(byId['flash-official'].pricing.prompt - 12.48171) < 0.01)
-  assert.ok(Math.abs(byId['flash-official'].peakPricing.prompt - 24.96342) < 0.01)
+  const flashUsd = raw?.models?.['deepseek-official/deepseek-flash']
+  if (flashUsd) {
+    const usdRub = Number(raw?.usd_rub || AUTOROUTER_DEFAULTS.usdRub)
+    assert.ok(Math.abs(byId['flash-official'].pricing.prompt - (Number(flashUsd.input_miss) / 2) * usdRub) < 0.01, 'official offpeak prompt = models/2')
+    assert.ok(Math.abs(byId['flash-official'].peakPricing.prompt - Number(flashUsd.input_miss) * usdRub) < 0.01, 'official peak prompt = models')
+  } else {
+    assert.ok(Math.abs(byId['flash-official'].pricing.prompt - 12.48171) < 0.01)
+    assert.ok(Math.abs(byId['flash-official'].peakPricing.prompt - 24.96342) < 0.01)
+  }
   const large = {
     messages: [{ role: 'system', content: 's'.repeat(1500000) }, { role: 'user', content: 'параллельно по всем файлам' }],
   }

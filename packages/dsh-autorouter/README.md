@@ -55,6 +55,8 @@
 
 Можно переопределить `pools`, `hardMarkers`, `complexMarkers`, `parallelMarkers`, `routes`, `failoverCodes`, `cooldownMs`. Пулы — только проверенные маршруты DeepSeek; дешёвые модели (Qwen4, GPT-6 Luna, GLM-5.3-Flash) остаются доступны вручную и могут быть добавлены в пулы после A/B по качеству.
 
+**Failover (1.2.5, 28.12.2026).** `INVALID_REQUEST` добавлен в `failoverCodes`: если Polza отвечает `400` на крупном prompt, запрос уходит на резервный `flash-official`, а Polza получает cooldown 120 с. Проверка — `test-failover.mjs`, сценарий 5.
+
 ## Проверка
 
 ```bash
@@ -79,4 +81,4 @@ tail -30 /var/log/dsh-autorouter.log                             # ROUTE / USAGE
 - `index.js` — адаптер провайдера, стрим, failover, состояние сессий, цены.
 - `scripts/sync-polza-price.mjs` — синхронизация реального прайса Polza (`providers[].pricing`, low+off совместимость, pinned).
 - `lib/router.js` — чистая логика: классификация, оценка токенов, выбор маршрута, peak/offpeak.
-- `test-router.mjs` — 12 проверок; `test-failover.mjs` — 4 сценария; `test-reasoning.mjs` — 4 сценария (low для Polza и official, метаданные «Низкий», failover low→low).
+- `test-router.mjs` — 12 проверок; `test-failover.mjs` — 5 сценариев (включая `INVALID_REQUEST`); `test-reasoning.mjs` — 4 сценария (low для Polza и official, метаданные «Низкий», failover low→low).

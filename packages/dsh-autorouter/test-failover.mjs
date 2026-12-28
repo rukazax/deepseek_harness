@@ -88,4 +88,35 @@ console.log('3 ok: cooldown skips polza ->', calls2[0])
   console.log('4 ok: post-content failure cooldown -> next request went to', calls[1])
 }
 
+// 5) INVALID_REQUEST от Polza (28.12.2026) — должен уйти на резерв, а не «запасного хода нет».
+{
+  let adapter3
+  const calls = []
+  const ctx3 = {
+    llm: { registerAdapter: (_ids, a) => { adapter3 = a }, emitAdaptersUpdated: () => {} },
+    logger: { info: () => {} },
+  }
+  apply(ctx3, { log: '/tmp/ar-invalid-request.log', stateFile: '/tmp/ar-invalid-request.state.json', priceFile: '/nonexistent-prices.json', priceDefaults: cheapPolza, cooldownMs: 120000 })
+  ctx3.llm.stream = (opts) => {
+    calls.push(opts.provider + '/' + opts.model)
+    if (opts.provider === 'polza') {
+      return (async function* () {
+        yield { type: 'finish', reason: { kind: 'error', failure: { code: 'INVALID_REQUEST', message: 'Запрос отклонён. Проверьте параметры модели и попробуйте снова.' } } }
+      })()
+    }
+    return (async function* () {
+      yield { type: 'content', text: 'official fallback' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    })()
+  }
+  const options3 = { sessionId: 'session-test-invalid-1', messages: [{ role: 'system', content: 'sys'.repeat(100) }, { role: 'user', content: 'Как дела?' }] }
+  const got = []
+  for await (const c of adapter3.stream(options3)) got.push(c)
+  assert.equal(calls.length, 2, 'INVALID_REQUEST should try fallback')
+  assert.equal(calls[0].split('/')[0], 'polza')
+  assert.notEqual(calls[1].split('/')[0], 'polza', 'fallback should be another provider')
+  assert.ok(got.some((c) => c.text === 'official fallback'), 'fallback content delivered')
+  console.log('5 ok: INVALID_REQUEST fell back to', calls[1])
+}
+
 console.log('ALL FAILOVER TESTS PASSED')

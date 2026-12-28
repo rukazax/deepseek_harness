@@ -1,6 +1,6 @@
-// AutoRouter 1.2.4 — метка «⍟AutoRouter» (⍟ перед названием)
+// AutoRouter 1.2.5 — метка «⍟AutoRouter» (⍟ перед названием)
 /**
- * dsh-autorouter 1.2.4 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
+ * dsh-autorouter 1.2.5 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
  *
  * Выбирает не «самую дешёвую модель вообще», а самый дешёвый маршрут среди
  * совместимых по качеству под задачу:
@@ -63,6 +63,9 @@ const DEFAULTS = {
     'STREAM_CLOSED', 'DISCOVERY_FAILED', 'DISCOVERY_UNSUPPORTED', 'INVALID_RESPONSE',
     'EMPTY_RESPONSE', 'HTTP_402', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504', 'PROVIDER_ERROR',
     'CONTEXT_WINDOW_EXCEEDED',
+    // 28.12.2026: Polza вернула 400 INVALID_REQUEST на крупном prompt (официальный Flash тот же запрос
+    // принимает). Без этого кода AutoRouter писал «запасного хода нет» и не пробовал резерв.
+    'INVALID_REQUEST',
     // Polza оборачивает коды провайдера в POLZA_* (AUTH/QUOTA/ACCOUNT_QUOTA/ACCOUNT_SIGN_IN_REQUIRED,
     // PAYMENT_REQUIRED при 402) — без них сбой Polza не считался switchable.
     'POLZA_AUTH', 'POLZA_QUOTA', 'POLZA_ACCOUNT_QUOTA', 'POLZA_ACCOUNT_SIGN_IN_REQUIRED',
