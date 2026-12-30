@@ -791,6 +791,12 @@ public class MainActivity extends Activity {
             openDeepSeekChat();
             return true;
         }
+        // Hermes (иконка в боковой панели DSH) — полноэкранное окно без полосы
+        // с доменом и «✕», как Pi-agent и DeepSeek chat.
+        if ("hermes.x1o.ru".equals(host)) {
+            openLinkWindow(uri.toString(), true);
+            return true;
+        }
         if (HOST.equals(host)) return false;
         if (linksInApp) {
             openLinkWindow(uri.toString());

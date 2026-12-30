@@ -60,6 +60,7 @@ public class LinkActivity extends Activity {
     private static final String PREFS = "dsh";
     private static final String MODE_CHAT = "chat";
     private static final String MODE_PI = "pi";
+    private static final String MODE_HERMES = "hermes";
 
     private WebView web;
     private LinearLayout root;
@@ -71,7 +72,7 @@ public class LinkActivity extends Activity {
     private boolean vnc = false;
     /** JS-мосты включены только для доверенной страницы (x1o.ru / chat.deepseek.com). */
     private boolean bridgesOn = false;
-    /** Режим окна: "chat" (chat.deepseek.com), "pi" (x1o.ru/pi) или "" (обычная ссылка). */
+    /** Режим окна: "chat" (chat.deepseek.com), "pi" (x1o.ru/pi), "hermes" (hermes.x1o.ru) или "" (обычная ссылка). */
     private String mode = "";
     private ValueCallback<Uri[]> fileCallback;
     private int zoomMode = -1;
@@ -426,7 +427,7 @@ public class LinkActivity extends Activity {
         fileCallback = null;
     }
 
-    /** Режим по адресу: chat.deepseek.com → chat, x1o.ru/pi/ → pi. */
+    /** Режим по адресу: chat.deepseek.com → chat, x1o.ru/pi/ → pi, hermes.x1o.ru → hermes. */
     private String detectMode(String url) {
         if (url == null || url.isEmpty()) return "";
         try {
@@ -434,6 +435,7 @@ public class LinkActivity extends Activity {
             String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
             String path = u.getPath() == null ? "" : u.getPath();
             if ("chat.deepseek.com".equals(host)) return MODE_CHAT;
+            if ("hermes.x1o.ru".equals(host)) return MODE_HERMES;
             if ("x1o.ru".equals(host)
                     && ("/pi".equals(path) || path.startsWith("/pi/"))) {
                 return MODE_PI;
@@ -444,7 +446,7 @@ public class LinkActivity extends Activity {
     }
 
     private boolean isAppMode() {
-        return MODE_CHAT.equals(mode) || MODE_PI.equals(mode);
+        return MODE_CHAT.equals(mode) || MODE_PI.equals(mode) || MODE_HERMES.equals(mode);
     }
 
     private boolean isNight() {

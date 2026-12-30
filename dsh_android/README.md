@@ -10,7 +10,7 @@
 
 | Готовый файл | Скачать |
 |---|---|
-| `dist/dsh-1.9.51.apk` (283 КБ, подписан) | <https://x1o.ru/android/dsh-1.9.51.apk> |
+| `dist/dsh-1.9.52.apk` (283 КБ, подписан) | <https://x1o.ru/android/dsh-1.9.52.apk> |
 | Страница установки | <https://x1o.ru/dsh-app.html> |
 
 ![Внешний экран](docs/screens/outer.png)
@@ -496,3 +496,12 @@ Android 14+ разрешает ровно один `MediaProjection.createVirtua
 удаляется. Это убирает цифру «1» на иконке приложения, не отключая фоновый
 счётчик шагов. Уведомление «DSH: управление включено» и «DSH: шаги» остаются
 обязательными foreground-уведомлениями.
+
+### 8.17 Hermes на весь экран (1.9.52)
+
+Ссылка `https://hermes.x1o.ru/` (иконка Hermes в боковой панели DSH) теперь
+открывается в `LinkActivity` в полноэкранном режиме: без верхней полосы с
+доменом и «✕», страница под строкой состояния, «назад» закрывает окно — как у
+Pi-agent и DeepSeek chat. В `LinkActivity` добавлен режим `hermes`
+(`detectMode`/`isAppMode`), в `MainActivity.route()` хост `hermes.x1o.ru`
+открывается через `openLinkWindow(url, true)`.
