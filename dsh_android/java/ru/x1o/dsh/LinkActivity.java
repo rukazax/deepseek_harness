@@ -355,10 +355,17 @@ public class LinkActivity extends Activity {
                 if (bare) {
                     // Полноэкранные режимы (DeepSeek chat и Pi-agent): страница под строкой
                     // состояния, снизу только отступ под клавиатуру — как одобрено для чата.
+                    // Для Hermes дополнительно учитываем системную навигационную панель:
+                    // его сайдбар с «Настройками» упирается в нижний край экрана.
                     int ib = 0;
                     try {
                         if (Build.VERSION.SDK_INT >= 30) {
                             ib = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                            if (MODE_HERMES.equals(mode)) {
+                                int nav = insets.getInsets(WindowInsets.Type.systemBars()
+                                        | WindowInsets.Type.displayCutout()).bottom;
+                                if (nav > ib) ib = nav;
+                            }
                         } else {
                             ib = bottom;
                         }

@@ -10,7 +10,7 @@
 
 | Готовый файл | Скачать |
 |---|---|
-| `dist/dsh-1.9.52.apk` (283 КБ, подписан) | <https://x1o.ru/android/dsh-1.9.52.apk> |
+| `dist/dsh-1.9.53.apk` (283 КБ, подписан) | <https://x1o.ru/android/dsh-1.9.53.apk> |
 | Страница установки | <https://x1o.ru/dsh-app.html> |
 
 ![Внешний экран](docs/screens/outer.png)
@@ -505,3 +505,10 @@ Android 14+ разрешает ровно один `MediaProjection.createVirtua
 Pi-agent и DeepSeek chat. В `LinkActivity` добавлен режим `hermes`
 (`detectMode`/`isAppMode`), в `MainActivity.route()` хост `hermes.x1o.ru`
 открывается через `openLinkWindow(url, true)`.
+
+### 8.18 Hermes: нижний отступ под навигационную панель (1.9.53)
+
+В полноэкранном режиме Hermes нижний отступ окна теперь равен
+`max(IME, systemBars bottom)` — пункт «Настройки» внизу сайдбара Hermes виден и
+нажимается над системной навигационной панелью. Для Pi-agent и DeepSeek chat
+поведение прежнее (только отступ под клавиатуру).
