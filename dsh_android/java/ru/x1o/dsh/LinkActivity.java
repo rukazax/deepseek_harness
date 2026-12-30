@@ -207,6 +207,7 @@ public class LinkActivity extends Activity {
                 } catch (Throwable ignored) {
                 }
                 injectAppClipboard();
+                injectHermesBottomPad();
                 CookieManager.getInstance().flush();
             }
         });
@@ -524,6 +525,22 @@ public class LinkActivity extends Activity {
                 + "try{x=window.DshClipboard.get()||'';}catch(e){}r(x);});}};"
                 + "try{Object.defineProperty(navigator,'clipboard',{value:impl,configurable:true,writable:true,enumerable:true});}"
                 + "catch(e){try{navigator.clipboard=impl;}catch(e2){}}"
+                + "})();";
+        web.evaluateJavascript(js, null);
+    }
+
+    /**
+     * Hermes: нижний пункт сайдбара («Настройки») упирается в нижний край экрана,
+     * когда системная навигационная панель скрыта (nav inset = 0). Добавляем
+     * фиксированный нижний отступ странице — 48dp, чтобы пункт был виден и нажимался.
+     */
+    private void injectHermesBottomPad() {
+        if (!MODE_HERMES.equals(mode) || web == null) return;
+        final String js = "(function(){"
+                + "if(window.__dshHermesPad)return;window.__dshHermesPad=1;"
+                + "var s=document.createElement('style');s.id='dsh-hermes-pad';"
+                + "s.textContent='body{padding-bottom:48px !important;box-sizing:border-box !important;}';"
+                + "(document.head||document.documentElement).appendChild(s);"
                 + "})();";
         web.evaluateJavascript(js, null);
     }
