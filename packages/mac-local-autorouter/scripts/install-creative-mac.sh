@@ -22,8 +22,10 @@ if [ -d "$SRC" ]; then
 fi
 ls -la "$STAGE"
 
-echo "== 3. ComfyUI Desktop (manual download) =="
-echo "Download macOS Apple Silicon: https://www.comfy.org/download"
+echo "== 3. ComfyUI =="
+echo "Source clone (staged on AI-NAS): /srv/tank/Software/Mac-AppleSilicon/ComfyUI (66 MB, commit 507b583)"
+echo "  scp -r ComfyUI ai-nas@mac:~/LLM/engines/ ; cd ~/LLM/engines/ComfyUI && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python main.py"
+echo "Desktop app: https://www.comfy.org/download (macOS Apple Silicon)"
 echo "Models dirs: ComfyUI/models/{diffusion_models,text_encoders,vae,checkpoints,loras,audio_encoders}"
 echo "Copy: z-image-turbo -> diffusion_models+text_encoders+vae; sdxl-base -> checkpoints; ltx-video-2b -> diffusion_models+upscalers; t5xxl -> text_encoders; musicgen/ace-step -> audio"
 
@@ -31,6 +33,8 @@ echo "== 4. Draw Things (manual download) =="
 echo "Install: https://drawthings.ai/ (App Store or dmg); models: SDXL, FLUX.1-schnell, Z-Image"
 
 echo "== 5. ACE-Step 1.5 =="
-echo "git clone https://github.com/ACE-Music/ACE-Step-1.5 (or ComfyUI ACE-Step nodes); weights: ACE-Music/Ace-Step1.5"
+echo "macOS portable package (staged on AI-NAS): /srv/tank/Software/Mac-AppleSilicon/ACE-Step-1.5-mac.zip (533 MB)"
+echo "  scp ACE-Step-1.5-mac.zip ai-nas@mac:~/LLM/engines/ && unzip ACE-Step-1.5-mac.zip"
+echo "Source clone: /srv/tank/Software/Mac-AppleSilicon/ACE-Step-1.5 (commit 2e59c9d, MPS supported)"
 
 echo "DONE (manual steps above)"
