@@ -1,0 +1,23 @@
+{
+  "name": "dsh-tool-sanitize",
+  "version": "0.1.0",
+  "description": "Чистка NUL-байтов в результатах инструментов до записи в журнал сессии: Polza отвечает 400 INVALID_REQUEST на tool-сообщение с NUL (даже одним), и сессия застревает навсегда.",
+  "type": "module",
+  "main": "./mount.js",
+  "exports": {
+    ".": "./mount.js"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "sanitize",
+    "nul",
+    "tool-result"
+  ],
+  "author": "rukazax",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19",
+    "dsh": "^0.3.0-rc.2"
+  }
+}
