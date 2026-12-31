@@ -1,0 +1,79 @@
+# mac-local-autorouter — локальный AutoRouter для MacBook Air M5 (Blood)
+
+OpenAI-совместимый агрегатор локальных LLM на MacBook Air M5 32 ГБ: `llama-swap` (:8800, 10 моделей) + `Fermion` (:8000, neutrino-2) + будущие движки. Написан на **Blood 0.0.28** (anomalyco/blood, MIT, pre-alpha), встраивается в **Hermes** без правки ядра (провайдер `local-autorouter` в `config.yaml`; опционально — model-provider plugin).
+
+## Возможности
+
+- `GET /v1/models` — `auto` + все локальные модели (`owned_by` = upstream).
+- `POST /v1/chat/completions` — стрим и non-stream (SSE проходит через `Outcome.Pipe`).
+- **Ручной выбор**: `model` = id модели → её upstream, `reasoning_effort` клиента сохраняется.
+- **Auto**: `model` = `auto` → классификация tier → `routes[tier]` → первый известный → `reasoning_effort = efforts[tier]`.
+- `GET /health` → `ok`, `GET /api/status` → счётчики.
+- Конфиг: `~/LLM/configs/autorouter.json` (upstreams, 11 моделей, 11 tier'ов, efforts, markers, large_chars).
+
+## Классификация (tier)
+
+`vision` (image part) → `creative_uncensored` (маркер uncensored) → `hard` → `math` → `creative` → `code` → `agent` (маркер или `tools`) → `large` (>20000 символов) → `complex` → `simple`.
+
+| Tier | Маршрут | Effort |
+|---|---|---|
+| simple | 01-qwen4-35b-base → 07-lfm2.5-24b → neutrino-2 | low |
+| complex | 01-qwen4-35b-base → 02-agent-venus-35b → 04-qwen3.8-27b-base | medium |
+| large | 03-inkling-2-mini → 01-qwen4-35b-base | low |
+| hard | 04-qwen3.8-27b-base → 02-agent-venus-35b → neutrino-2 | high |
+| creative | 05-muse-glimmer-30b-uncensored → 06-qwen4-35b-uncensored → 08-qwen3.8-27b-uncensored | medium |
+| creative_uncensored | 06-qwen4-35b-uncensored → 05-muse-glimmer-30b-uncensored → 08-qwen3.8-27b-uncensored | medium |
+| code | 01-qwen4-35b-base → 03-inkling-2-mini → 02-agent-venus-35b | medium |
+| agent | 02-agent-venus-35b → 01-qwen4-35b-base | medium |
+| math | neutrino-2 → 04-qwen3.8-27b-base → 01-qwen4-35b-base | high |
+| vision | 03-inkling-2-mini → 01-qwen4-35b-base | low |
+| long | 03-inkling-2-mini | low |
+
+## Установка на Mac
+
+```bash
+# 1. Blood (macOS 15+, Apple Silicon, Xcode CLT)
+curl -fsSL https://blood-lang.org/install.sh | sh
+
+# 2. Пакет на Mac (с AI-NAS)
+scp -r autorouter-src ai-nas@192.168.131.207:~/LLM/engines/
+scp config/autorouter.json ai-nas@192.168.131.207:~/LLM/engines/autorouter-src/
+
+# 3. Сборка + LaunchDaemon + Hermes-провайдер
+ssh ai-nas@192.168.131.207 'bash -s' < scripts/deploy-autorouter-mac.sh
+```
+
+`deploy-autorouter-mac.sh`: `blood pkg lock && blood check && blood test && blood build` → `~/LLM/engines/autorouter/autorouter`, конфиг `~/LLM/configs/autorouter.json`, LaunchDaemon `ru.x1o.autorouter.plist` (:8801, UserName ai-nas, KeepAlive), провайдер Hermes `local-autorouter`, smoke-тест.
+
+## Hermes (без правки ядра, §61)
+
+```yaml
+providers:
+  local-autorouter:
+    api: http://127.0.0.1:8801/v1
+    name: Local AutoRouter
+    api_key: null
+```
+
+Опционально — нативный plugin: `hermes-plugin/` → `$HERMES_HOME/plugins/model-providers/local-autorouter/` (`LOCAL_AUTOROUTER_API_KEY=local` в env Hermes).
+
+## Проверка
+
+```bash
+curl -s http://127.0.0.1:8801/health
+curl -s http://127.0.0.1:8801/v1/models
+curl -s http://127.0.0.1:8801/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model":"auto","messages":[{"role":"user","content":"напиши рассказ про кота"}]}'
+```
+
+Проверено на AI-NAS (31.12.2026): `blood check` ok, 8/8 тестов (classify/choose/rewrite), mock upstream: auto creative → m2 + effort medium; manual → m1; streaming SSE → чанки + `[DONE]`.
+
+## English
+
+Local AutoRouter for MacBook Air M5 32 GB: an OpenAI-compatible aggregator of local LLMs (`llama-swap` :8800 + `Fermion` :8000) written in Blood 0.0.28, integrated into Hermes without core changes (config provider `local-autorouter`; optional model-provider plugin). Manual model selection or `auto` mode (task tier → route → reasoning effort). See `autorouter-src/main.blood`, `config/autorouter.json`, `scripts/deploy-autorouter-mac.sh`.
+
+## Ограничения
+
+- MVP: health-check/cooldown/failover не реализованы (выбор первого известного кандидата); `sticky`/`switch_margin`/`cooldown_sec` в конфиге зарезервированы.
+- Blood pre-alpha (0.0.28) — без обратной совместимости до 1.0; версия зафиксирована.
+- Деплой на Mac не выполнен в момент публикации (Mac был недоступен по SSH/ping).

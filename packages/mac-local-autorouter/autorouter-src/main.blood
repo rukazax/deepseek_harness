@@ -1,0 +1,566 @@
+/// Local AutoRouter for MacBook Air M5: an OpenAI-compatible aggregator of local LLM engines.
+///
+/// Serves `/v1/models`, `/v1/chat/completions` (streaming proxy), `/health` and `/api/status`.
+/// Manual selection: `model` is a local model id and the request goes to its upstream.
+/// Auto: `model` is `auto` — the task is classified, a model is picked from `routes[tier]` and
+/// `reasoning_effort` is set from `efforts[tier]`.
+namespace autorouter
+
+priv const ROUTE_CHAT: u32 = 1
+priv const ROUTE_MODELS: u32 = 2
+priv const ROUTE_HEALTH: u32 = 3
+priv const ROUTE_STATUS: u32 = 4
+
+priv const DEFAULT_WORKERS: u64 = 4
+priv const MAX_STREAMS: u64 = 512
+priv const HOST_TTL_NS: u64 = 300_000_000_000
+priv const SPARE_DESCRIPTORS: u64 = 64
+
+@derive(std.Json)
+priv struct Upstream {
+    base_url: str,
+    health: str,
+    api_key: Option<str>,
+}
+
+@derive(std.Json)
+priv struct ModelInfo {
+    upstream: str,
+    context: u64,
+    reasoning: bool,
+    tags: Vec<str>,
+}
+
+@derive(std.Json)
+priv struct Config {
+    upstreams: std.Map<str, Upstream>,
+    models: std.Map<str, ModelInfo>,
+    routes: std.Map<str, Vec<str>>,
+    efforts: std.Map<str, str>,
+    markers: std.Map<str, Vec<str>>,
+    large_chars: u64,
+    switch_margin: f64,
+    cooldown_sec: u64,
+    sticky: bool,
+}
+
+@derive(std.Json)
+priv struct ModelEntry {
+    id: str,
+    object: str,
+    owned_by: str,
+    context_window: u64,
+}
+
+@derive(std.Json)
+priv struct ModelList {
+    object: str,
+    data: Vec<ModelEntry>,
+}
+
+@derive(cli.Command)
+priv struct Cli {
+    @cli.Command(last_wins: true, default: "8801", value_name: "PORT", help: "loopback port") port: u16,
+    @cli.Command(last_wins: true, value_name: "PATH", help: "config JSON path (default config.json)") config: Option<str>,
+    @cli.Command(last_wins: true, default: "0", value_name: "W", help: "worker tasks (0 = auto)") workers: u64,
+}
+
+/// Why the program could not start or keep serving. Reported on stderr with exit code `2`.
+priv struct Stop {
+    message: str,
+}
+
+priv fn explain(e: std.sys.IoError) -> str {
+    let code = http.errno_of(e)
+    if code == std.os.EMFILE || code == std.os.ENFILE {
+        "$e, so raise the limit, for example with `ulimit -n 8192`"
+    } else {
+        "$e"
+    }
+}
+
+priv fn load_config(path: str) -> Config needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let text = std.sys.Fs.read_text(path)?
+    std.json.decode<Config>(text)?
+}
+
+// --- classification -------------------------------------------------------
+
+/// Length of a message content: a string, or a list of parts (text parts count).
+priv fn content_len(v: std.json.Value) -> u64 {
+    match v {
+        .Str { value } => value.len(),
+        .List { items } => {
+            let total: u64 = 0
+            for i in 0..items.len() {
+                let item = items.get(i)
+                total += content_len(item)
+            }
+            total
+        },
+        .Object { .. } => {
+            let t = v.get("text") ?? .Null
+            match t {
+                .Str { value } => value.len(),
+                _ => 0,
+            }
+        },
+        _ => 0,
+    }
+}
+
+/// Whether a content value carries an image part.
+priv fn content_has_image(v: std.json.Value) -> bool {
+    match v {
+        .List { items } => {
+            let found = false
+            for i in 0..items.len() {
+                let item = items.get(i)
+                match item {
+                    .Object { .. } => {
+                        let t = item.get("type") ?? .Null
+                        match t {
+                            .Str { value } => {
+                                if value == "image_url" || value == "image" { found = true }
+                            },
+                            _ => {},
+                        }
+                    },
+                    _ => {},
+                }
+            }
+            found
+        },
+        _ => false,
+    }
+}
+
+/// Total characters of all messages and whether any message has an image.
+priv fn analyze_messages(body: std.json.Value) -> (u64, bool) {
+    let chars: u64 = 0
+    let image = false
+    let msgs = body.get("messages") ?? .Null
+    match msgs {
+        .List { items } => {
+            for i in 0..items.len() {
+                let m = items.get(i)
+                let c = m.get("content") ?? .Null
+                chars += content_len(c)
+                if content_has_image(c) { image = true }
+            }
+        },
+        _ => {},
+    }
+    (chars, image)
+}
+
+priv fn append_content(mut out: str, v: std.json.Value) {
+    match v {
+        .Str { value } => { out.push(value) },
+        .List { items } => {
+            for i in 0..items.len() {
+                let item = items.get(i)
+                match item {
+                    .Object { .. } => {
+                        let t = item.get("text") ?? .Null
+                        match t { .Str { value } => { out.push(value) }, _ => {} }
+                    },
+                    .Str { value } => { out.push(value) },
+                    _ => {},
+                }
+            }
+        },
+        _ => {},
+    }
+}
+
+/// Lowercased text of all messages, for marker matching.
+priv fn collect_text(body: std.json.Value) -> str {
+    let out = ""
+    let msgs = body.get("messages") ?? .Null
+    match msgs {
+        .List { items } => {
+            for i in 0..items.len() {
+                let m = items.get(i)
+                let c = m.get("content") ?? .Null
+                append_content(mut out, c)
+            }
+        },
+        _ => {},
+    }
+    std.text.lower(out)
+}
+
+priv fn marker_hit(cfg: Config, tier: str, text: str) -> bool {
+    match cfg.markers.lookup_str(tier) {
+        .Some(list) => {
+            let found = false
+            for m in list {
+                if std.text.contains(text, m) { found = true }
+            }
+            found
+        },
+        .None => false,
+    }
+}
+
+/// Task tier: vision, creative_uncensored, hard, math, creative, code, agent, large, complex, simple.
+priv fn classify(cfg: Config, body: std.json.Value) -> str {
+    let (chars, image) = analyze_messages(body)
+    if image { return "vision" }
+    let text = collect_text(body)
+    if marker_hit(cfg, "uncensored", text) { return "creative_uncensored" }
+    if marker_hit(cfg, "hard", text) { return "hard" }
+    if marker_hit(cfg, "math", text) { return "math" }
+    if marker_hit(cfg, "creative", text) { return "creative" }
+    if marker_hit(cfg, "code", text) { return "code" }
+    let tools = body.get("tools") ?? .Null
+    if marker_hit(cfg, "agent", text) || tools is .List { return "agent" }
+    if chars > cfg.large_chars { return "large" }
+    if marker_hit(cfg, "complex", text) { return "complex" }
+    "simple"
+}
+
+/// First known model in the tier's route list; the first known model overall as a fallback.
+priv fn choose(cfg: Config, tier: str) -> str {
+    match cfg.routes.lookup_str(tier) {
+        .Some(list) => {
+            for m in list {
+                if cfg.models.contains_str(m) { return m.clone() }
+            }
+        },
+        .None => {},
+    }
+    let ks = cfg.models.keys_view()
+    if ks.len() > 0 { return ks[0].clone() }
+    ""
+}
+
+/// Copy of `body` with `model` set to `model` and `reasoning_effort` set to `effort` when given.
+priv fn rewrite_body(body: std.json.Value, model: str, effort: Option<str>) -> std.json.Value {
+    match body {
+        .Object { keys, values } => {
+            let out = std.json.object()
+            let has_effort = false
+            for i in 0..keys.len() {
+                let k = keys.get(i)
+                let v = values.get(i)
+                if k == "model" {
+                    out.push("model", .Str { value: model.clone() })
+                } else if k == "reasoning_effort" {
+                    has_effort = true
+                    if effort is .Some(e) {
+                        out.push("reasoning_effort", .Str { value: e.clone() })
+                    } else {
+                        out.push(k.clone(), v)
+                    }
+                } else {
+                    out.push(k.clone(), v)
+                }
+            }
+            if !has_effort {
+                if effort is .Some(e) {
+                    out.push("reasoning_effort", .Str { value: e.clone() })
+                }
+            }
+            out.finish()
+        },
+        _ => body,
+    }
+}
+
+/// The upstream call for a chat request: rewritten body, chosen upstream, streaming timeout.
+priv fn route_chat(cfg: Config, req: http.Request) -> http.ClientRequest
+    fails { http.InvalidHeader, std.Malformed, std.json.Bad, std.NotFound }
+{
+    let body_text = std.bytes.to_str(req.body_bytes())?
+    let body = std.json.decode<std.json.Value>(body_text)?
+    let model = body.get("model") ?? .Null
+    let requested = model.as_str() ?? "auto"
+    let (chosen, effort): (str, Option<str>) = if requested == "auto" || requested == "autorouter/auto" || requested == "local-autorouter/auto" {
+        let tier = classify(cfg, body)
+        let m = choose(cfg, tier)
+        let e: Option<str> = .Some(cfg.efforts.lookup_str(tier) ?? "low")
+        (m, e)
+    } else {
+        (requested, .None)
+    }
+    let info = match (try cfg.models.get_str(chosen)) {
+        .Ok(info) => info,
+        .Err(_) => fail std.NotFound {},
+    }
+    let upstream = match (try cfg.upstreams.get_str(info.upstream)) {
+        .Ok(u) => u,
+        .Err(_) => fail std.NotFound {},
+    }
+    let new_body = rewrite_body(body, chosen, effort)
+    let out = http.ClientRequest.post("${upstream.base_url}/chat/completions").with_json_body(std.json.encode<std.json.Value>(new_body))
+    if upstream.api_key is .Some(k) {
+        out = out.with_header("Authorization", "Bearer $k")?
+    }
+    out.with_timeout(http.ClientTimeout.streaming())
+}
+
+// --- views ----------------------------------------------------------------
+
+priv fn models_list(cfg: Config) -> ModelList {
+    let entries = Vec.new<ModelEntry>()
+    entries.push(ModelEntry { id: "auto", object: "model", owned_by: "local-autorouter", context_window: 65536 })
+    let ks = cfg.models.keys_view()
+    for k in ks {
+        if cfg.models.lookup_str(k) is .Some(info) {
+            entries.push(ModelEntry {
+                id: k.clone(),
+                object: "model",
+                owned_by: info.upstream.clone(),
+                context_window: info.context,
+            })
+        }
+    }
+    ModelList { object: "list", data: entries }
+}
+
+priv fn status_value(cfg: Config) -> std.json.Value {
+    let ob = std.json.object()
+    ob.push("service", .Str { value: "local-autorouter" })
+    ob.push("models", std.json.Value.from_u64(cfg.models.len()))
+    ob.push("routes", std.json.Value.from_u64(cfg.routes.len()))
+    ob.push("upstreams", std.json.Value.from_u64(cfg.upstreams.len()))
+    ob.finish()
+}
+
+// --- HTTP layers ----------------------------------------------------------
+
+priv layer Exchange.Router(cfg: Config): http.Exchange {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add_with_plan(http.Method.Post, "/v1/chat/completions", ROUTE_CHAT, http.BodyPlan.Worker {})?
+        b.add_with_plan(http.Method.Get, "/v1/models", ROUTE_MODELS, http.BodyPlan.Discard)?
+        b.add_with_plan(http.Method.Get, "/health", ROUTE_HEALTH, http.BodyPlan.Discard)?
+        b.add_with_plan(http.Method.Get, "/api/status", ROUTE_STATUS, http.BodyPlan.Discard)?
+    }
+
+    fn handle(meta: http.RequestMeta, mut _req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        if meta.route_id == ROUTE_HEALTH {
+            http.Outcome.Reply(http.Response.text(200u16, "ok"))
+        } else if meta.route_id == ROUTE_MODELS {
+            http.Outcome.Reply(http.Response.json(200u16, models_list(cfg)))
+        } else if meta.route_id == ROUTE_STATUS {
+            http.Outcome.Reply(http.Response.json(200u16, status_value(cfg)))
+        } else {
+            http.Outcome.Reply(http.Response.status(meta.match_status))
+        }
+    }
+}
+
+priv layer WorkerHandler.Router(cfg: Config): http.WorkerHandler {
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        try {
+            let request = route_chat(cfg, req)?
+            http.Outcome.Pipe { upstream: move request }
+        } catch {
+            _ => http.Outcome.Reply(http.Response.status(400u16)),
+        }
+    }
+}
+
+// --- server ---------------------------------------------------------------
+
+priv fn check_descriptors(need: u64) needs { std.sys.Net } fails { Stop } {
+    let probes = Vec.new_linear<std.os.Fd>()
+    defer {
+        Vec.drain_with<std.os.Fd>(move probes) { move fd => std.sys.Net.close_quiet(move fd) }
+    }
+    for opened in 0..need {
+        match (try std.sys.Net.socket(std.sys.IpFamily.V4, std.sys.SockKind.Stream)) {
+            .Ok(fd) => probes.push_linear(move fd),
+            .Err(e) => fail Stop { message: "this run needs $need sockets but only $opened could be opened: ${explain(e)}" },
+        }
+    }
+}
+
+priv fn resolve_workers(wanted: u64, blocking: u64) -> u64 needs { std.tasks.Tasks } fails { Stop } {
+    let limit = http.WorkerPool.max_workers()
+    if wanted > limit {
+        fail Stop { message: "--workers $wanted is above this host's limit of $limit" }
+    }
+    let threads = std.tasks.Tasks.carrier_limit()
+    let workers = if wanted > 0 {
+        wanted
+    } else {
+        let free = if threads > blocking { threads - blocking } else { 1 }
+        std.num.min(DEFAULT_WORKERS, std.num.min(limit, free))
+    }
+    if workers + blocking > threads {
+        fail Stop { message: "$workers workers and $blocking other tasks need more than this host's $threads threads" }
+    }
+    workers
+}
+
+priv fn open_pool(streams: u64, workers: u64) -> http.WorkerPool needs { std.tasks.Tasks } fails { Stop } {
+    let config = http.WorkerConfig {
+        offload: http.OffloadOptions { max_in_flight: streams + 64 },
+        workers,
+    }
+    http.WorkerPool.new(config) catch {
+        http.WorkerLimitExceeded { requested, limit } => fail Stop { message: "$requested workers is above this host's limit of $limit" },
+    }
+}
+
+priv fn bind_gateway(port: u16, streams: u64) -> (http.BoundServer, http.ServerHandle)
+    needs { std.sys.Net } fails { Stop }
+{
+    http.BoundServer.bind(http.ServerConfig { addr: http.LOOPBACK, port, max_conns: streams + 128 }) catch {
+        e => fail Stop { message: "could not listen on 127.0.0.1:$port: ${explain(e)}" },
+    }
+}
+
+priv fn run_gateway(move srv: http.BoundServer, pool: http.WorkerPool, cfg: Config, streams: u64)
+    needs { http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.tasks.Tasks }
+    fails { Stop }
+{
+    let pipe = http.PipeConfig {
+        client: http.ClientReactorConfig.default().with_allow_http(true).with_allow_private_ips(true),
+        max_in_flight: streams + 64,
+    }
+    let fault: str = provide { http.SseHub.None, WorkerHandler.Router(cfg.clone()) } {
+        scope {
+            let workers = fork { pool.run() }
+            defer pool.close()
+            let ended: str = provide { http.WorkerLane.FromPool(pool) } {
+                provide { tls.Disabled, Exchange.Router(cfg.clone()), http.Ticker.None, http.PipeLane.Live(pipe) } {
+                    try {
+                        srv.run()?
+                        ""
+                    } catch {
+                        std.sys.IoError { kind, .. } => "$kind",
+                        _ => "two routes conflict",
+                    }
+                }
+            }
+            pool.close()
+            workers.join_ok()
+            ended
+        }
+    }
+    if fault.len() > 0 { fail Stop { message: "the gateway stopped: $fault" } }
+}
+
+priv fn run(args: Cli) -> u8
+    needs { http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Stdio, std.tasks.Tasks, std.sys.Fs }
+    fails { Stop }
+{
+    let path = args.config ?? "config.json"
+    let cfg = load_config(path) catch {
+        _ => fail Stop { message: "could not load config $path" },
+    }
+    let streams = MAX_STREAMS
+    let workers = resolve_workers(args.workers, 2)?
+    check_descriptors(streams * 2 + SPARE_DESCRIPTORS)?
+    let pool = open_pool(streams, workers)?
+    defer pool.release()
+    let (srv, handle) = bind_gateway(args.port, streams)?
+    defer handle.release()
+    std.sys.Stdio.eprintln("autorouter: serving http://127.0.0.1:${srv.port()} with $workers workers, ${cfg.models.len()} models")
+    run_gateway(move srv, pool, cfg, streams)?
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    provide { http.DnsLookup, std.tasks.PoolTasks } {
+        let args: Cli = try { cli.try_parse_env_as<Cli>("autorouter", "")? } catch { u => return cli.report(u) }
+        try { run(args)? } catch {
+            Stop { message } => {
+                std.sys.Stdio.eprintln("autorouter: $message")
+                2
+            },
+        }
+    }
+}
+
+// --- tests ----------------------------------------------------------------
+
+priv fn test_cfg() -> Config {
+    let ups = std.Map.new<str, Upstream>()
+    ups.insert("llama-swap", Upstream { base_url: "http://127.0.0.1:8800/v1", health: "/models", api_key: .None })
+    ups.insert("fermion", Upstream { base_url: "http://127.0.0.1:8000/v1", health: "/models", api_key: .None })
+    let models = std.Map.new<str, ModelInfo>()
+    models.insert("m1", ModelInfo { upstream: "llama-swap", context: 32768, reasoning: true, tags: ["universal"] })
+    models.insert("m2", ModelInfo { upstream: "llama-swap", context: 32768, reasoning: true, tags: ["creative"] })
+    models.insert("m3", ModelInfo { upstream: "fermion", context: 32768, reasoning: true, tags: ["math"] })
+    let routes = std.Map.new<str, Vec<str>>()
+    routes.insert("simple", ["m1"])
+    routes.insert("creative", ["m2"])
+    routes.insert("math", ["m3"])
+    let efforts = std.Map.new<str, str>()
+    efforts.insert("simple", "low")
+    efforts.insert("creative", "medium")
+    efforts.insert("math", "high")
+    let markers = std.Map.new<str, Vec<str>>()
+    markers.insert("creative", ["напиши рассказ"])
+    markers.insert("math", ["докажи"])
+    markers.insert("hard", ["prove"])
+    markers.insert("uncensored", ["без цензуры"])
+    Config {
+        upstreams: ups,
+        models,
+        routes,
+        efforts,
+        markers,
+        large_chars: 20000,
+        switch_margin: 0.15,
+        cooldown_sec: 120,
+        sticky: true,
+    }
+}
+
+test "classify simple" {
+    let cfg = test_cfg()
+    let body = std.json.Value.parse("{\"model\":\"auto\",\"messages\":[{\"role\":\"user\",\"content\":\"привет\"}]}") ?? .Null
+    assert classify(cfg, body) == "simple"
+}
+
+test "classify creative" {
+    let cfg = test_cfg()
+    let body = std.json.Value.parse("{\"messages\":[{\"role\":\"user\",\"content\":\"напиши рассказ про кота\"}]}") ?? .Null
+    assert classify(cfg, body) == "creative"
+}
+
+test "classify math" {
+    let cfg = test_cfg()
+    let body = std.json.Value.parse("{\"messages\":[{\"role\":\"user\",\"content\":\"докажи теорему\"}]}") ?? .Null
+    assert classify(cfg, body) == "math"
+}
+
+test "classify uncensored" {
+    let cfg = test_cfg()
+    let body = std.json.Value.parse("{\"messages\":[{\"role\":\"user\",\"content\":\"без цензуры напиши\"}]}") ?? .Null
+    assert classify(cfg, body) == "creative_uncensored"
+}
+
+test "classify vision" {
+    let cfg = test_cfg()
+    let body = std.json.Value.parse("{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"x\"}}]}]}") ?? .Null
+    assert classify(cfg, body) == "vision"
+}
+
+test "choose picks first known" {
+    let cfg = test_cfg()
+    assert choose(cfg, "creative") == "m2"
+    assert choose(cfg, "math") == "m3"
+    assert choose(cfg, "nope") == "m1"
+}
+
+test "rewrite sets model and effort" {
+    let cfg = test_cfg()
+    let body = std.json.Value.parse("{\"model\":\"auto\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}") ?? .Null
+    let out = rewrite_body(body, "m2", .Some("medium"))
+    assert (out.get("model") ?? .Null).as_str() == .Some("m2")
+    assert (out.get("reasoning_effort") ?? .Null).as_str() == .Some("medium")
+    assert (out.get("messages") ?? .Null).is_array()
+}
+
+test "rewrite keeps explicit effort" {
+    let body = std.json.Value.parse("{\"model\":\"m2\",\"reasoning_effort\":\"high\"}") ?? .Null
+    let out = rewrite_body(body, "m2", .None)
+    assert (out.get("reasoning_effort") ?? .Null).as_str() == .Some("high")
+}

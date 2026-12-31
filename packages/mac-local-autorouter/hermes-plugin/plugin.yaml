@@ -1,0 +1,5 @@
+name: local-autorouter-provider
+kind: model-provider
+version: 1.0.0
+description: Local AutoRouter (loopback OpenAI-compatible aggregator on the Mac)
+author: x1o
