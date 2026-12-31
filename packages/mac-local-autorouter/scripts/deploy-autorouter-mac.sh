@@ -2,10 +2,10 @@
 # Deploy Local AutoRouter (Blood) on MacBook Air M5 (ai-nas user).
 #
 # Step 1 (from AI-NAS): copy the package to the Mac:
-#   scp -r /srv/tank/Software/Mac-AppleSilicon/autorouter-src ai-nas@192.168.131.207:~/LLM/engines/
-#   scp /srv/tank/Software/Mac-AppleSilicon/autorouter.json ai-nas@192.168.131.207:~/LLM/engines/autorouter-src/
+#   scp -r /srv/tank/Software/Mac-AppleSilicon/autorouter-src ai-nas@192.168.131.140:~/LLM/engines/
+#   scp /srv/tank/Software/Mac-AppleSilicon/autorouter.json ai-nas@192.168.131.140:~/LLM/engines/autorouter-src/
 # Step 2 (from AI-NAS): run this script on the Mac:
-#   ssh ai-nas@192.168.131.207 'bash -s' < deploy-autorouter-mac.sh
+#   ssh ai-nas@192.168.131.140 'bash -s' < deploy-autorouter-mac.sh
 set -euo pipefail
 
 BLOOD="$HOME/.blood/bin/blood"
@@ -15,7 +15,14 @@ CFG="$HOME/LLM/configs/autorouter.json"
 
 echo "== 1. Blood toolchain =="
 if [ ! -x "$BLOOD" ]; then
-  curl -fsSL https://blood-lang.org/install.sh | sh
+  # GitHub releases are slow from the Mac (~20 KB/s). Prefer a locally staged archive:
+  #   scp blood-0.0.28-macos-arm64.tar.gz blood-SHA256SUMS.txt blood-install.sh ai-nas@mac:~/LLM/engines/
+  A="$HOME/LLM/engines"
+  if [ -f "$A/blood-0.0.28-macos-arm64.tar.gz" ] && [ -f "$A/blood-SHA256SUMS.txt" ] && [ -f "$A/blood-install.sh" ]; then
+    sh "$A/blood-install.sh" --version 0.0.28 --archive "$A/blood-0.0.28-macos-arm64.tar.gz" --checksums "$A/blood-SHA256SUMS.txt"
+  else
+    curl -fsSL https://blood-lang.org/install.sh | sh
+  fi
 fi
 export PATH="$HOME/.blood/bin:$PATH"
 blood --version
@@ -56,6 +63,9 @@ cat > /tmp/ru.x1o.autorouter.plist <<'PL'
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
+  <!-- autorouter needs ~1088 sockets; default macOS soft limit 256 -> "Too many open files" -->
+  <key>SoftResourceLimits</key><dict><key>NumberOfFiles</key><integer>8192</integer></dict>
+  <key>HardResourceLimits</key><dict><key>NumberOfFiles</key><integer>8192</integer></dict>
   <key>StandardOutPath</key><string>/Users/ai-nas/LLM/logs/autorouter.log</string>
   <key>StandardErrorPath</key><string>/Users/ai-nas/LLM/logs/autorouter.err.log</string>
 </dict>

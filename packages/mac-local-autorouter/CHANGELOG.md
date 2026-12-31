@@ -1,3 +1,9 @@
+## 2026-12-31 — деплой на MacBook Air M5 + творческий стек
+
+- `deploy-autorouter-mac.sh`: Blood ставится из локального архива (`--archive/--checksums`), если он есть (GitHub с Mac ~20 КБ/с); в plist добавлены `SoftResourceLimits`/`HardResourceLimits` `NumberOfFiles 8192` (без лимита autorouter падает с `Too many open files`); IP обновлён на 192.168.131.140.
+- Новый `scripts/setup-creative-mac.sh`: распаковка ACE-Step 1.5, venv ComfyUI на `python_embeded` 3.11, симлинки моделей, LaunchDaemons `ru.x1o.comfyui` (:8188) и `ru.x1o.acestep` (:8001, `PYTHONPATH`, `--lm-model-path acestep-5Hz-lm-1.7B`).
+- Проверено на MacBook: AutoRouter (auto/ручной/streaming), ComfyUI SDXL txt2img, ACE-Step mp3-генерация; 5 LaunchDaemons `ru.x1o.*`.
+
 # Changelog
 
 ## 1.0.0 — 2026-12-31

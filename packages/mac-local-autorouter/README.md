@@ -33,17 +33,34 @@ OpenAI-совместимый агрегатор локальных LLM на Mac
 
 ```bash
 # 1. Blood (macOS 15+, Apple Silicon, Xcode CLT)
-curl -fsSL https://blood-lang.org/install.sh | sh
+#    GitHub с Mac отдаёт ~20 КБ/с (144 МБ -> ~2 ч), поэтому архив ставится локально:
+scp blood-0.0.28-macos-arm64.tar.gz blood-SHA256SUMS.txt blood-install.sh ai-nas@192.168.131.140:~/LLM/engines/
+#    (или curl -fsSL https://blood-lang.org/install.sh | sh, если сеть быстрая)
 
 # 2. Пакет на Mac (с AI-NAS)
-scp -r autorouter-src ai-nas@192.168.131.207:~/LLM/engines/
-scp config/autorouter.json ai-nas@192.168.131.207:~/LLM/engines/autorouter-src/
+scp -r autorouter-src ai-nas@192.168.131.140:~/LLM/engines/
+scp config/autorouter.json ai-nas@192.168.131.140:~/LLM/engines/autorouter-src/
 
 # 3. Сборка + LaunchDaemon + Hermes-провайдер
-ssh ai-nas@192.168.131.207 'bash -s' < scripts/deploy-autorouter-mac.sh
+ssh ai-nas@192.168.131.140 'bash -s' < scripts/deploy-autorouter-mac.sh
 ```
 
-`deploy-autorouter-mac.sh`: `blood pkg lock && blood check && blood test && blood build` → `~/LLM/engines/autorouter/autorouter`, конфиг `~/LLM/configs/autorouter.json`, LaunchDaemon `ru.x1o.autorouter.plist` (:8801, UserName ai-nas, KeepAlive), провайдер Hermes `local-autorouter`, smoke-тест.
+`deploy-autorouter-mac.sh`: Blood из локального архива (`--archive/--checksums`) или curl, `blood pkg lock && blood check && blood test && blood build` → `~/LLM/engines/autorouter/autorouter`, конфиг `~/LLM/configs/autorouter.json`, LaunchDaemon `ru.x1o.autorouter.plist` (:8801, UserName ai-nas, KeepAlive, **NumberOfFiles 8192** — без лимита падает с `Too many open files`), провайдер Hermes `local-autorouter`, smoke-тест.
+
+## Творческие движки (ComfyUI + ACE-Step)
+
+```bash
+# модели и движки на Mac (с AI-NAS)
+rsync -av /srv/tank/LLM/MacBook-Air-M5-32GB/creative/ ai-nas@192.168.131.140:~/LLM/models/creative/
+scp -r ComfyUI ai-nas@192.168.131.140:~/LLM/engines/
+scp ACE-Step-1.5-mac.zip ai-nas@192.168.131.140:~/LLM/engines/
+# установка + LaunchDaemons
+ssh ai-nas@192.168.131.140 'bash -s' < scripts/setup-creative-mac.sh
+```
+
+`setup-creative-mac.sh`: распаковка ACE-Step, venv ComfyUI на `python_embeded` 3.11 (torch 2.10 MPS; `comfyui-workflow-templates` исключён — тянет ~1 ГБ media-колёс и необязателен), симлинки моделей в `ComfyUI/models/*` и `ACE-Step-1.5/checkpoints`, LaunchDaemons `ru.x1o.comfyui` (:8188) и `ru.x1o.acestep` (:8001, `PYTHONPATH` = корень проекта, `--lm-model-path acestep-5Hz-lm-1.7B` — иначе тянет 4B с HF на 44 КБ/с).
+
+Проверено на MacBook (31.12.2026): ComfyUI 0.50.0 MPS — SDXL txt2img 1024×1024 за ~60 с; ACE-Step API (MLX, acestep-v15-turbo + 5Hz-lm-1.7B) — mp3 10 с, 200 OK.
 
 ## Hermes (без правки ядра, §61)
 
@@ -67,6 +84,7 @@ curl -s http://127.0.0.1:8801/v1/chat/completions -H 'Content-Type: application/
 ```
 
 Проверено на AI-NAS (31.12.2026): `blood check` ok, 8/8 тестов (classify/choose/rewrite), mock upstream: auto creative → m2 + effort medium; manual → m1; streaming SSE → чанки + `[DONE]`.
+Проверено на MacBook (31.12.2026): `/v1/models` = auto + 11 моделей; auto-чат → Qwen4-35B base; ручной выбор и streaming SSE работают; LaunchDaemon `ru.x1o.autorouter` :8801; провайдер `local-autorouter` в `config.yaml` Hermes.
 
 ## English
 
@@ -76,4 +94,4 @@ Local AutoRouter for MacBook Air M5 32 GB: an OpenAI-compatible aggregator of lo
 
 - MVP: health-check/cooldown/failover не реализованы (выбор первого известного кандидата); `sticky`/`switch_margin`/`cooldown_sec` в конфиге зарезервированы.
 - Blood pre-alpha (0.0.28) — без обратной совместимости до 1.0; версия зафиксирована.
-- Деплой на Mac не выполнен в момент публикации (Mac был недоступен по SSH/ping).
+- Деплой на Mac выполнен 31.12.2026 (192.168.131.140); Draw Things не ставился (ручная установка из App Store/dmg).
