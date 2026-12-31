@@ -6,6 +6,13 @@
 
 # Changelog
 
+## 2027-01-01 — удалённый доступ и нативная интеграция в Hermes
+
+- AutoRouter: опция `--host` (IPv4, по умолчанию `127.0.0.1`; `0.0.0.0` — доступ с LAN для удалённых агентов Hermes). Проверено: `http://192.168.131.140:8801/v1` с AI-NAS.
+- Hermes: `local_runtime.enabled=false` (встроенный llama-server :18434 отключён), `model.provider=local-autorouter`, `model.default=auto`, `model.base_url=http://127.0.0.1:8801/v1`, `api_mode=chat_completions`. Проверено: `hermes -z` → «Париж».
+- Новый плагин `hermes-plugin-autostart/` (`local-autorouter`): автозапуск AutoRouter при старте Hermes + инструмент `autorouter_status` + хук `on_session_start`.
+- Бенчмарки llama.cpp на M5: Qwen4-35B baseline (draft-mtp 2) — prompt 553 tps, gen 43–47 tps; Qwen3.8-27B — draft 3 лучше (13.6/11.3 vs 12.6/8.8); LFM2.5-24B — 73.5/65.2 tps (MTP не поддерживает); Agent-Venus — draft 2 лучше. В llama-swap добавлен `ttl: 300` (выгрузка простаивающих моделей, экономия RAM).
+
 ## 1.0.0 — 2026-12-31
 - Local AutoRouter on Blood 0.0.28: `/v1/models`, `/v1/chat/completions` (stream/non-stream), `/health`, `/api/status`.
 - Manual model selection + `auto` mode: 11 tiers (vision, creative_uncensored, hard, math, creative, code, agent, large, complex, simple, long), per-tier `reasoning_effort`.

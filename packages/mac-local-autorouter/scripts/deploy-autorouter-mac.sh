@@ -58,6 +58,7 @@ cat > /tmp/ru.x1o.autorouter.plist <<'PL'
   <key>ProgramArguments</key>
   <array>
     <string>/Users/ai-nas/LLM/engines/autorouter/autorouter</string>
+    <string>--host</string><string>0.0.0.0</string>
     <string>--port</string><string>8801</string>
     <string>--config</string><string>/Users/ai-nas/LLM/configs/autorouter.json</string>
   </array>
@@ -90,4 +91,19 @@ H='/Applications/Hermes Agent.app/Contents/Resources/agent-payload/bin/hermes'
 echo "$SSHPASS" | sudo -S -p '' -u rukazax -H env HERMES_HOME=/Users/rukazax/.hermes "$H" config set --force providers.local-autorouter '{"api":"http://127.0.0.1:8801/v1","name":"Local AutoRouter","api_key":null}'
 echo "$SSHPASS" | sudo -S -p '' -u rukazax -H rm -f /Users/rukazax/.hermes/provider_models_cache.json
 echo "$SSHPASS" | sudo -S -p '' -u rukazax -H env HERMES_HOME=/Users/rukazax/.hermes "$H" config get providers | tail -12
+# Нативная интеграция: вместо встроенного local_runtime — AutoRouter/auto
+echo "$SSHPASS" | sudo -S -p '' -u rukazax -H env HERMES_HOME=/Users/rukazax/.hermes "$H" config set local_runtime.enabled false || true
+echo "$SSHPASS" | sudo -S -p '' -u rukazax -H env HERMES_HOME=/Users/rukazax/.hermes "$H" config set model.provider local-autorouter || true
+echo "$SSHPASS" | sudo -S -p '' -u rukazax -H env HERMES_HOME=/Users/rukazax/.hermes "$H" config set model.default auto || true
+echo "$SSHPASS" | sudo -S -p '' -u rukazax -H env HERMES_HOME=/Users/rukazax/.hermes "$H" config set model.base_url http://127.0.0.1:8801/v1 || true
+echo "$SSHPASS" | sudo -S -p '' -u rukazax -H env HERMES_HOME=/Users/rukazax/.hermes "$H" config set model.api_mode chat_completions || true
+# Плагин автозапуска: scp -r hermes-plugin-autostart ai-nas@mac:~/LLM/engines/ (до запуска скрипта)
+PLUG="$HOME/LLM/engines/hermes-plugin-autostart"
+if [ -f "$PLUG/plugin.yaml" ]; then
+  echo "$SSHPASS" | sudo -S -p '' -u rukazax -H mkdir -p /Users/rukazax/.hermes/plugins/local-autorouter
+  echo "$SSHPASS" | sudo -S -p '' -u rukazax -H cp "$PLUG/plugin.yaml" "$PLUG/__init__.py" /Users/rukazax/.hermes/plugins/local-autorouter/
+  echo "$SSHPASS" | sudo -S -p '' -u rukazax -H env HERMES_HOME=/Users/rukazax/.hermes "$H" plugins enable local-autorouter || true
+else
+  echo "NOTE: $PLUG not found — scp hermes-plugin-autostart to $PLUG and re-run to enable autostart plugin"
+fi
 echo "DONE"

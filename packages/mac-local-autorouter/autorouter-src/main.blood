@@ -60,7 +60,8 @@ priv struct ModelList {
 
 @derive(cli.Command)
 priv struct Cli {
-    @cli.Command(last_wins: true, default: "8801", value_name: "PORT", help: "loopback port") port: u16,
+    @cli.Command(last_wins: true, default: "8801", value_name: "PORT", help: "listen port") port: u16,
+    @cli.Command(last_wins: true, default: "127.0.0.1", value_name: "HOST", help: "bind IPv4 (127.0.0.1 local only, 0.0.0.0 LAN)") host: str,
     @cli.Command(last_wins: true, value_name: "PATH", help: "config JSON path (default config.json)") config: Option<str>,
     @cli.Command(last_wins: true, default: "0", value_name: "W", help: "worker tasks (0 = auto)") workers: u64,
 }
@@ -406,11 +407,11 @@ priv fn open_pool(streams: u64, workers: u64) -> http.WorkerPool needs { std.tas
     }
 }
 
-priv fn bind_gateway(port: u16, streams: u64) -> (http.BoundServer, http.ServerHandle)
+priv fn bind_gateway(addr: u32, host: str, port: u16, streams: u64) -> (http.BoundServer, http.ServerHandle)
     needs { std.sys.Net } fails { Stop }
 {
-    http.BoundServer.bind(http.ServerConfig { addr: http.LOOPBACK, port, max_conns: streams + 128 }) catch {
-        e => fail Stop { message: "could not listen on 127.0.0.1:$port: ${explain(e)}" },
+    http.BoundServer.bind(http.ServerConfig { addr, port, max_conns: streams + 128 }) catch {
+        e => fail Stop { message: "could not listen on $host:$port: ${explain(e)}" },
     }
 }
 
@@ -458,9 +459,12 @@ priv fn run(args: Cli) -> u8
     check_descriptors(streams * 2 + SPARE_DESCRIPTORS)?
     let pool = open_pool(streams, workers)?
     defer pool.release()
-    let (srv, handle) = bind_gateway(args.port, streams)?
+    let ip = std.sys.Ipv4Addr.parse(args.host) catch {
+        _ => fail Stop { message: "invalid --host IPv4 address: ${args.host}" },
+    }
+    let (srv, handle) = bind_gateway(ip.bits(), args.host, args.port, streams)?
     defer handle.release()
-    std.sys.Stdio.eprintln("autorouter: serving http://127.0.0.1:${srv.port()} with $workers workers, ${cfg.models.len()} models")
+    std.sys.Stdio.eprintln("autorouter: serving http://${args.host}:${srv.port()} with $workers workers, ${cfg.models.len()} models")
     run_gateway(move srv, pool, cfg, streams)?
     0
 }
