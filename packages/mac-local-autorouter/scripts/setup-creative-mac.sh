@@ -2,11 +2,11 @@
 # Setup creative engines on MacBook Air M5 (ai-nas user): ComfyUI + ACE-Step 1.5 API.
 #
 # Prerequisites (from AI-NAS):
-#   rsync -av /srv/tank/LLM/MacBook-Air-M5-32GB/creative/ ai-nas@192.168.131.140:~/LLM/models/creative/
-#   scp -r /srv/tank/Software/Mac-AppleSilicon/ComfyUI ai-nas@192.168.131.140:~/LLM/engines/
-#   scp /srv/tank/Software/Mac-AppleSilicon/ACE-Step-1.5-mac.zip ai-nas@192.168.131.140:~/LLM/engines/
+#   rsync -av /srv/tank/LLM/MacBook-Air-M5-32GB/creative/ ai-nas@192.168.131.207:~/LLM/models/creative/
+#   scp -r /srv/tank/Software/Mac-AppleSilicon/ComfyUI ai-nas@192.168.131.207:~/LLM/engines/
+#   scp /srv/tank/Software/Mac-AppleSilicon/ACE-Step-1.5-mac.zip ai-nas@192.168.131.207:~/LLM/engines/
 # Run on the Mac:
-#   ssh ai-nas@192.168.131.140 'bash -s' < setup-creative-mac.sh
+#   ssh ai-nas@192.168.131.207 'bash -s' < setup-creative-mac.sh
 # Sudo password is read from stdin (first line) when SSHPASS is not exported.
 set -euo pipefail
 

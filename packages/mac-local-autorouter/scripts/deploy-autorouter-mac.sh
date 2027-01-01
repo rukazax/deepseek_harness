@@ -2,10 +2,10 @@
 # Deploy Local AutoRouter (Blood) on MacBook Air M5 (ai-nas user).
 #
 # Step 1 (from AI-NAS): copy the package to the Mac:
-#   scp -r /srv/tank/Software/Mac-AppleSilicon/autorouter-src ai-nas@192.168.131.140:~/LLM/engines/
-#   scp /srv/tank/Software/Mac-AppleSilicon/autorouter.json ai-nas@192.168.131.140:~/LLM/engines/autorouter-src/
+#   scp -r /srv/tank/Software/Mac-AppleSilicon/autorouter-src ai-nas@192.168.131.207:~/LLM/engines/
+#   scp /srv/tank/Software/Mac-AppleSilicon/autorouter.json ai-nas@192.168.131.207:~/LLM/engines/autorouter-src/
 # Step 2 (from AI-NAS): run this script on the Mac:
-#   ssh ai-nas@192.168.131.140 'bash -s' < deploy-autorouter-mac.sh
+#   ssh ai-nas@192.168.131.207 'bash -s' < deploy-autorouter-mac.sh
 set -euo pipefail
 
 BLOOD="$HOME/.blood/bin/blood"

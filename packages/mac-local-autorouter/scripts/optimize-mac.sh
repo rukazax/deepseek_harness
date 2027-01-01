@@ -1,7 +1,7 @@
 #!/bin/bash
 # MacBook Air M5 privacy / resource optimization (idempotent; run on the Mac).
 # Needs sudo (password from stdin or SSHPASS).
-#   ssh ai-nas@192.168.131.140 'bash -s' < scripts/optimize-mac.sh
+#   ssh ai-nas@192.168.131.207 'bash -s' < scripts/optimize-mac.sh
 set -u
 
 if [ -z "${SSHPASS:-}" ]; then read -r SSHPASS; fi

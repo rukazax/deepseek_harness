@@ -1,6 +1,6 @@
 #!/bin/bash
 # Verify the MacBook Air M5 local AI stack after a reboot (run on the Mac as ai-nas).
-#   ssh ai-nas@192.168.131.140 'bash -s' < scripts/verify-mac-stack.sh
+#   ssh ai-nas@192.168.131.207 'bash -s' < scripts/verify-mac-stack.sh
 set -u
 
 echo "== 1. LaunchDaemons =="

@@ -1,14 +1,22 @@
 ## 2026-12-31 — деплой на MacBook Air M5 + творческий стек
 
-- `deploy-autorouter-mac.sh`: Blood ставится из локального архива (`--archive/--checksums`), если он есть (GitHub с Mac ~20 КБ/с); в plist добавлены `SoftResourceLimits`/`HardResourceLimits` `NumberOfFiles 8192` (без лимита autorouter падает с `Too many open files`); IP обновлён на 192.168.131.140.
+- `deploy-autorouter-mac.sh`: Blood ставится из локального архива (`--archive/--checksums`), если он есть (GitHub с Mac ~20 КБ/с); в plist добавлены `SoftResourceLimits`/`HardResourceLimits` `NumberOfFiles 8192` (без лимита autorouter падает с `Too many open files`); IP обновлён на 192.168.131.207.
 - Новый `scripts/setup-creative-mac.sh`: распаковка ACE-Step 1.5, venv ComfyUI на `python_embeded` 3.11, симлинки моделей, LaunchDaemons `ru.x1o.comfyui` (:8188) и `ru.x1o.acestep` (:8001, `PYTHONPATH`, `--lm-model-path acestep-5Hz-lm-1.7B`).
 - Проверено на MacBook: AutoRouter (auto/ручной/streaming), ComfyUI SDXL txt2img, ACE-Step mp3-генерация; 5 LaunchDaemons `ru.x1o.*`.
 
 # Changelog
 
+## 2027-01-01 (после перезагрузки Mac) — проверка автозапуска и тесты
+
+- Mac перезагружен 01.01 02:57; после входа владельца (08:48) все 5 LaunchDaemons `ru.x1o.*` поднялись автоматически: autorouter :8801 (`--host 0.0.0.0`), llama-swap :8800, fermion :8000, comfyui :8188, acestep :8001. Встроенный llama-server :18434 отсутствует (`local_runtime.enabled=false`).
+- Hermes: `model.provider=local-autorouter`, `default=auto`, плагин `local-autorouter` enabled; `hermes -z "столица Японии?"` → «Токио».
+- Бенчмарк AutoRouter: latency 1.57–1.83 с против 1.53–1.73 с у прямого llama-swap (накладные расходы ~0.1–0.25 с, в пределах шума); streaming SSE и 4 параллельных запроса работают; `auto` для «Напиши рассказ про кота» → Muse-Glimmer-1.5-30B (creative tier).
+- `optimize-mac.sh`: `.metadata_never_index` в `~/LLM` (Spotlight не индексирует модели), настройки AdLib/SubmitDiagInfo и `pam_tid` подтверждены.
+- IP Mac после перезагрузки снова `192.168.131.207` (был `.140`); ссылки в пакете обновлены.
+
 ## 2027-01-01 — удалённый доступ и нативная интеграция в Hermes
 
-- AutoRouter: опция `--host` (IPv4, по умолчанию `127.0.0.1`; `0.0.0.0` — доступ с LAN для удалённых агентов Hermes). Проверено: `http://192.168.131.140:8801/v1` с AI-NAS.
+- AutoRouter: опция `--host` (IPv4, по умолчанию `127.0.0.1`; `0.0.0.0` — доступ с LAN для удалённых агентов Hermes). Проверено: `http://192.168.131.207:8801/v1` с AI-NAS.
 - Hermes: `local_runtime.enabled=false` (встроенный llama-server :18434 отключён), `model.provider=local-autorouter`, `model.default=auto`, `model.base_url=http://127.0.0.1:8801/v1`, `api_mode=chat_completions`. Проверено: `hermes -z` → «Париж».
 - Новый плагин `hermes-plugin-autostart/` (`local-autorouter`): автозапуск AutoRouter при старте Hermes + инструмент `autorouter_status` + хук `on_session_start`.
 - Бенчмарки llama.cpp на M5: Qwen4-35B baseline (draft-mtp 2) — prompt 553 tps, gen 43–47 tps; Qwen3.8-27B — draft 3 лучше (13.6/11.3 vs 12.6/8.8); LFM2.5-24B — 73.5/65.2 tps (MTP не поддерживает); Agent-Venus — draft 2 лучше. В llama-swap добавлен `ttl: 300` (выгрузка простаивающих моделей, экономия RAM).
