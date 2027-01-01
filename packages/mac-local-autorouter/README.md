@@ -1,5 +1,8 @@
 # mac-local-autorouter — локальный AutoRouter для MacBook Air M5 (Blood)
 
+> **Статус (01.01.2027):** AutoRouter удалён с MacBook Air M5 — модели перенесены в штатный Local Hermes (llama.cpp b13875, 9 GGUF-моделей), Neutrino-2 остаётся отдельным провайдером `fermion`. Исходники и документация сохранены в этом пакете; публикация в отдельный открытый GitHub-репозиторий отложена по решению владельца (нужно право `repository_creation=write` или ручное создание репозитория).
+
+
 OpenAI-совместимый агрегатор локальных LLM на MacBook Air M5 32 ГБ: `llama-swap` (:8800, 10 моделей) + `Fermion` (:8000, neutrino-2) + будущие движки. Написан на **Blood 0.0.28** (anomalyco/blood, MIT, pre-alpha), встраивается в **Hermes** без правки ядра (провайдер `local-autorouter` в `config.yaml`; опционально — model-provider plugin).
 
 ## Возможности

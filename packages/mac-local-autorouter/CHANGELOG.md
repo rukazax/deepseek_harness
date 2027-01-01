@@ -6,6 +6,15 @@
 
 # Changelog
 
+## 2027-01-01 — AutoRouter удалён с Mac; модели перенесены в штатный Local Hermes
+
+- **Local Hermes (вариант A):** 9 GGUF-моделей подключены симлинками в `~/.hermes/models/` (agent-venus-35b, cyber-ornith-9b, inkling-2-mini, lfm2.5-24b, loyal-puli-30b, muse-glimmer-30b-uncensored, qwen3.8-27b-base, qwen3.8-27b-uncensored, qwen4-35b-uncensored + mmproj для vision). `qwen4-35b-base` удалена (обе копии). `local_runtime.enabled=true`, `models_max=1`, `model.provider=llamacpp`, `model.default=qwen4-35b-uncensored`.
+- **llama.cpp Hermes:** обновлён с b12969 до **b13875** (1.3.0-dev, 01.01.2027) — бинарь заменён в `~/.hermes/tools/llamacpp-metal-12969-darwin-arm64/` (пин приложения сохранён).
+- **Neutrino-2:** отдельный провайдер `fermion` (:8000, модель `neutrino-2`); `fallback_providers = [fermion/neutrino-2]`.
+- **Удалено с Mac:** AutoRouter (Blood) :8801, llama-swap :8800, llama.cpp b13805, Blood toolchain, конфиги/логи, Hermes-провайдер и плагин `local-autorouter`, скрипты `bench-autorouter.sh`/`verify-mac-stack.sh`/`optimize-mac.sh`. LaunchDaemons `ru.x1o.autorouter` и `ru.x1o.llama-swap` сняты.
+- **Бенчмарк AutoRouter (перед удалением):** `/v1/models` median 0.2 ms; TTFB median 349 ms (direct 377, llama-swap 367); RSS 3.4 MB; бинарь 1.98 MB; старт 0.02 s. Аналоги: llama-swap (Go) 46.9 MB / 31.9 MB RSS / 0.46 s; минимальный Python-прокси 23.6 MB RSS / 0.8 ms. Вывод: Blood пригоден для небольших производительных сервисов (прокси/CLI), но экосистема незрелая — не как основной язык.
+- **GitHub-репозиторий:** публикация отложена по решению владельца (нужно право `repository_creation=write` / ручное создание репо); исходники и материалы сохранены в пакете.
+
 ## 2027-01-01 — пикер Hermes: удалён провайдер Mac Local LLM; модели без нумерации
 
 - Hermes (Mac): удалён провайдер `maclocal` («Mac Local LLM», :8800) из `providers`; `fallback_providers` переведён на `airouter/auto`; из `provider_models_cache.json` удалена запись `custom:http://127.0.0.1:8800/v1`, из `ui-preferences.json` — `maclocal` в `collapsed-providers` и `model-presets`; gateway перезапущен. llama-swap :8800 и AutoRouter не затронуты (llama-swap остаётся upstream AutoRouter).
