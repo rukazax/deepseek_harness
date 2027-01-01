@@ -6,6 +6,13 @@
 
 # Changelog
 
+## 2027-01-01 — модели LLM перенесены в штатный каталог Hermes
+
+- Все 9 GGUF-моделей (+ 3 mmproj) физически перенесены из `~/LLM/models/{agent,base,uncensored}` в `~/.hermes/models/` (стандартный путь Local Hermes); симлинки заменены реальными файлами, владелец rukazax:staff.
+- Удалены пустые/лишние каталоги `~/LLM/models/{agent,base,uncensored}`, `~/.hermes/models/assets`, `~/LLM/configs` (Ollama Modelfile), устаревшие логи и бенч-скрипты.
+- Остались `~/LLM/models/creative` (ComfyUI/ACE-Step) и `~/LLM/models/draft/Neutrino-2-mac` (Fermion).
+- Проверено: `/v1/models` Hermes Local — 9 моделей; `hermes -z` → «Вена» (qwen4-35b-uncensored), `hermes -m cyber-ornith-9b` → «Stockholm»; Fermion :8000, ACE-Step :8001, ComfyUI :8188 — 200 OK.
+
 ## 2027-01-01 — AutoRouter удалён с Mac; модели перенесены в штатный Local Hermes
 
 - **Local Hermes (вариант A):** 9 GGUF-моделей подключены симлинками в `~/.hermes/models/` (agent-venus-35b, cyber-ornith-9b, inkling-2-mini, lfm2.5-24b, loyal-puli-30b, muse-glimmer-30b-uncensored, qwen3.8-27b-base, qwen3.8-27b-uncensored, qwen4-35b-uncensored + mmproj для vision). `qwen4-35b-base` удалена (обе копии). `local_runtime.enabled=true`, `models_max=1`, `model.provider=llamacpp`, `model.default=qwen4-35b-uncensored`.
