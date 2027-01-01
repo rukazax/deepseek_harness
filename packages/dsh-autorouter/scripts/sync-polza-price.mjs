@@ -7,21 +7,25 @@
  *   2. Берёт providers[] с реальными RUB-ценами (prompt/cache_read/completion)
  *      и уровнями reasoning. Для AutoRouter нужен low, для служебных вызовов —
  *      none (в Polza это off); берём провайдеров, умеющих оба.
- *   3. Выбирает самого дешёвого среди провайдеров, совместимых с low И off
- *      (mandatory-провайдеры вроде scx-ai-gp отсеиваются: с ними падают
- *      заголовки/компакция DSH), с учётом pinned modelProviders из
- *      /root/.dsh/polza/settings.json (если заданы).
+ *   3. Выбирает самого дешёвого среди провайдеров, совместимых с уровнями
+ *      off/low/medium/high (их объявляет модель AutoRouter). Уровни считаются
+ *      ровно как в polza-плагине DSH: reasoning.mandatory === true — единственный
+ *      признак обязательности; reasoning_toggle=ignored/rejected не делает
+ *      уровень off недоступным. Поэтому scx-ai-gp (самый дешёвый) совместим.
+ *      Список всех совместимых провайдеров (cheapest first) пишется в meta.pin —
+ *      AutoRouter сам выставляет его в modelProviders Polza.
  *   4. Пишет в /etc/x1o/model-prices.json:
  *        rub_models["polza/deepseek/deepseek-v4.1-flash-1214"] = {input_miss,input_hit,output}
- *        polza = {model, provider, top_provider, fetched_at, source, candidates, ...}
+ *        polza = {model, provider, top_provider, efforts, pin, fetched_at, source, candidates, ...}
  *      AutoRouter читает этот файл на каждом запросе (перезагрузка не нужна).
  *
  * Важно (подтверждено live 23.12.2026, session-81a47e33): точная стоимость
  * запроса приходит только в ответе Polza — usage.cost_rub; каталог даёт
  * минимальную («от») цену. Поэтому мы фиксируем самого дешёвого провайдера
- * (modelProviders в /root/.dsh/polza/settings.json) и считаем по его реальному
- * прайсу; после ответа AutoRouter логирует оценку по этому прайсу, а при
- * наличии usage.cost_rub использует фактическую стоимость.
+ * (AutoRouter выставляет modelProviders в /root/.dsh/polza/settings.json через
+ * HTTP API Polza-плагина) и считаем по его реальному прайсу; после ответа
+ * AutoRouter логирует оценку по этому прайсу, а при наличии usage.cost_rub
+ * использует фактическую стоимость.
  *
  * Запуск:
  *   node scripts/sync-polza-price.mjs [--write] [--file PATH] [--url URL]
@@ -39,18 +43,16 @@ export const POLZA_RUB_KEY = `polza/${MODEL}`
 export const PRICE_MIX = { prompt: 0.15, cacheRead: 0.6, completion: 0.25 }
 
 /**
- * Уровни reasoning провайдера ровно как в polza-плагине (declaredReasoningLevels):
- * none → off, но только если reasoning не обязателен; mandatory = reasoning.mandatory
- * или reasoning_toggle.status ignored/rejected. Это важно: у scx-ai-gp/inference-net
- * reasoning_toggle=ignored, поэтому для DSH-вызовов с effort=off (заголовки/компакция)
- * они несовместимы — реально off умеет только reka (toggle=supported).
+ * Уровни reasoning провайдера ровно как в polza-плагине (reasoningFromProvider +
+ * declaredReasoningLevels): none → off, но только если reasoning.mandatory !== true.
+ * reasoning_toggle=ignored/rejected НЕ делает reasoning обязательным — это важно:
+ * scx-ai-gp (самый дешёвый) реально принимает none/off (проверено live 01.01.2027).
  */
 export function providerLevels(p) {
   const caps = p?.capabilities ?? {}
   const listed = p?.reasoning?.supported_efforts
   const vals = listed?.length ? listed : (caps?.reasoning_effort?.values ?? [])
-  const toggle = caps?.reasoning_toggle?.status
-  const mandatory = p?.reasoning?.mandatory === true || toggle === 'ignored' || toggle === 'rejected'
+  const mandatory = p?.reasoning?.mandatory === true
   const set = new Set()
   for (const x of vals ?? []) {
     const v = String(x).toLowerCase()
@@ -96,26 +98,23 @@ export function providerOffers(modelInfo) {
 }
 
 /**
- * Выбрать провайдера для AutoRouter.
+ * Выбрать провайдера для AutoRouter: самый дешёвый, совместимый со всеми
+ * уровнями, которые объявляет модель AutoRouter (off/low/medium/high).
  * @param {Array} offers - результат providerOffers()
- * @param {{pinned?: string[]}} opts - разрешённые modelProviders из настроек Polza
- * @returns {{provider: string, offer: object, top_provider: string|null, candidates: Array}}
+ * @returns {{provider: string, offer: object, top_provider: string|null, candidates: Array, pin: string[]}}
  */
-export function selectPolzaOffer(offers, { pinned = [] } = {}) {
-  const usable = offers.filter((o) => o.levels.includes('low') && o.levels.includes('off'))
-  if (usable.length === 0) throw new Error('Polza: нет провайдеров с reasoning low+none')
-  const pinnedSet = new Set((pinned ?? []).map((x) => String(x)))
-  const scoped = pinnedSet.size > 0 ? usable.filter((o) => pinnedSet.has(o.name)) : usable
-  if (scoped.length === 0) {
-    throw new Error(`Polza: ни один из pinned modelProviders (${[...pinnedSet].join(', ')}) не поддерживает low+none; доступны: ${usable.map((o) => o.name).join(', ')}`)
-  }
-  const offer = scoped[0]
+export function selectPolzaOffer(offers) {
+  const need = ['off', 'low', 'medium', 'high']
+  const usable = offers.filter((o) => need.every((level) => o.levels.includes(level)))
+  if (usable.length === 0) throw new Error('Polza: нет провайдеров с reasoning off+low+medium+high')
+  const offer = usable[0]
   const top = offers.find((o) => o.top) ?? null
   return {
     provider: offer.name,
     offer,
     top_provider: top?.name ?? null,
-    candidates: scoped.map((o) => ({
+    pin: usable.map((o) => o.name),
+    candidates: usable.map((o) => ({
       provider: o.name,
       prompt: o.prompt,
       cacheRead: o.cacheRead,
@@ -130,7 +129,7 @@ export function selectPolzaOffer(offers, { pinned = [] } = {}) {
 /** Собрать метаданные для /etc/x1o/model-prices.json. */
 export function buildPriceMeta(modelInfo, { pinned = [], fetchedAt = new Date().toISOString(), source = MODEL_URL } = {}) {
   const offers = providerOffers(modelInfo)
-  const selected = selectPolzaOffer(offers, { pinned })
+  const selected = selectPolzaOffer(offers)
   const o = selected.offer
   return {
     rub: { input_miss: o.prompt, input_hit: o.cacheRead, output: o.completion },
@@ -139,8 +138,10 @@ export function buildPriceMeta(modelInfo, { pinned = [], fetchedAt = new Date().
       provider: selected.provider,
       top_provider: selected.top_provider,
       effort: 'low',
+      efforts: ['off', 'low', 'medium', 'high'],
       price_mix: PRICE_MIX,
       pinned: [...(pinned ?? [])],
+      pin: selected.pin,
       fetched_at: fetchedAt,
       source,
       candidates: selected.candidates,
@@ -186,13 +187,13 @@ async function main(argv = process.argv.slice(2)) {
   const { rub, meta } = buildPriceMeta(modelInfo, { pinned, source: url })
   const raw = readJson(priceFile, { rub_models: {} }) ?? { rub_models: {} }
   const next = mergePriceData(raw, { rub, meta })
-  console.log(`polza ${MODEL}: provider=${meta.provider} top=${meta.top_provider ?? '-'} pinned=[${pinned.join(', ')}]`)
+  console.log(`polza ${MODEL}: provider=${meta.provider} top=${meta.top_provider ?? '-'} pinned=[${pinned.join(', ')}] pin=[${meta.pin.join(', ')}]`)
   console.log(`  RUB/M: prompt=${rub.input_miss} cacheRead=${rub.input_hit} completion=${rub.output} (fetched ${meta.fetched_at})`)
   if (meta.candidates.length > 1) {
     console.log(`  candidates: ${meta.candidates.map((c) => `${c.provider}:${c.score}`).join(' ')}`)
   }
   if (meta.top_provider && meta.provider !== meta.top_provider) {
-    console.log(`  note: top_provider=${meta.top_provider} — минимальная «от» цена; выбран ${meta.provider} (совместим с low+off)`)
+    console.log(`  note: top_provider=${meta.top_provider} — минимальная «от» цена; выбран ${meta.provider} (совместим с off+low+medium+high)`)
   }
   if (write) {
     const tmp = `${priceFile}.tmp-${process.pid}`

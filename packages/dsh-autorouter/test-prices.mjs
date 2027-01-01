@@ -14,8 +14,9 @@ const modelInfo = {
   ],
 }
 
-// 1. none → off только при reasoning_toggle=supported: scx/inference (ignored) несовместимы с off,
-//    остаётся reka; deepseek без none и runware без уровней отсеиваются
+// 1. none → off, если reasoning.mandatory !== true (как в polza-плагине):
+//    scx-ai-gp/inference-net (toggle=ignored) тоже умеют off; deepseek без none
+//    и runware без уровней отсеиваются. Самый дешёвый совместимый — scx-ai-gp.
 {
   const offers = providerOffers(modelInfo)
   assert.ok(providerLevels({ reasoning: { supported_efforts: ['none', 'low'] } }).includes('off'))
@@ -23,30 +24,33 @@ const modelInfo = {
   assert.equal(offers[0].name, 'scx-ai-gp', 'scx самый дешёвый по цене')
   assert.equal(offers[0].top, true)
   const sel = selectPolzaOffer(offers)
-  assert.equal(sel.provider, 'reka', 'единственный, кто умеет и low, и off')
+  assert.equal(sel.provider, 'scx-ai-gp', 'самый дешёвый, кто умеет off+low+medium+high')
   assert.equal(sel.top_provider, 'scx-ai-gp')
-  assert.deepEqual(sel.candidates.map((c) => c.provider), ['reka'])
-  assert.ok(!providerLevels(modelInfo.providers.find((p) => p.name === 'scx-ai-gp')).includes('off'), 'scx off несовместим')
+  assert.deepEqual(sel.candidates.map((c) => c.provider), ['scx-ai-gp', 'reka'])
+  assert.deepEqual(sel.pin, ['scx-ai-gp', 'reka'])
+  assert.ok(providerLevels(modelInfo.providers.find((p) => p.name === 'scx-ai-gp')).includes('off'), 'scx off совместим')
   assert.ok(providerLevels(modelInfo.providers.find((p) => p.name === 'reka')).includes('off'))
 }
 
-// 2. pinned modelProviders ограничивает выбор; несовместимый pinned → понятная ошибка
+// 2. Старый pinned не ограничивает автоматический выбор самого дешёвого;
+//    он только фиксируется в метаданных для истории.
 {
   const offers = providerOffers(modelInfo)
-  assert.equal(selectPolzaOffer(offers, { pinned: ['reka'] }).provider, 'reka')
-  assert.throws(() => selectPolzaOffer(offers, { pinned: ['scx-ai-gp'] }), /не поддерживает low\+none/)
-  assert.throws(() => selectPolzaOffer(offers, { pinned: ['deepseek'] }), /не поддерживает low\+none/)
+  assert.equal(selectPolzaOffer(offers).provider, 'scx-ai-gp')
+  assert.equal(selectPolzaOffer(offers).pin[0], 'scx-ai-gp')
 }
 
 // 3. Метаданные и цены: реальный прайс scx-ai-gp в RUB/M
 {
   const { rub, meta } = buildPriceMeta(modelInfo, { pinned: ['reka'], fetchedAt: '2026-12-23T10:45:00Z', source: 'test' })
-  assert.equal(rub.input_miss, 18.30168)
-  assert.equal(rub.input_hit, 0.3660336)
-  assert.equal(rub.output, 73.20672)
-  assert.equal(meta.provider, 'reka')
+  assert.equal(rub.input_miss, 12.20112)
+  assert.equal(rub.input_hit, 0.305028)
+  assert.equal(rub.output, 48.80448)
+  assert.equal(meta.provider, 'scx-ai-gp')
   assert.equal(meta.top_provider, 'scx-ai-gp')
   assert.equal(meta.effort, 'low')
+  assert.deepEqual(meta.efforts, ['off', 'low', 'medium', 'high'])
+  assert.deepEqual(meta.pin, ['scx-ai-gp', 'reka'])
   assert.equal(meta.fetched_at, '2026-12-23T10:45:00Z')
   assert.deepEqual(meta.pinned, ['reka'])
 }
@@ -59,7 +63,7 @@ const modelInfo = {
   assert.equal(next.rub_models['polza/other'].input_miss, 1)
   assert.equal(next.models['deepseek-official/deepseek-flash'].input_miss, 0.3)
   assert.deepEqual(next.rub_models['polza/deepseek/deepseek-v4.1-flash-1214'], rub)
-  assert.equal(next.polza.provider, 'reka')
+  assert.equal(next.polza.provider, 'scx-ai-gp')
   assert.equal(raw.rub_models['polza/deepseek/deepseek-v4.1-flash-1214'], undefined, 'исходный объект не мутируется')
 }
 

@@ -1,6 +1,6 @@
-// AutoRouter 1.2.5 — метка «⍟AutoRouter» (⍟ перед названием)
+// AutoRouter 1.2.6 — метка «⍟AutoRouter» (⍟ перед названием)
 /**
- * dsh-autorouter 1.2.5 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
+ * dsh-autorouter 1.2.6 — экономичный виртуальный провайдер `autorouter` (модель `auto`).
  *
  * Выбирает не «самую дешёвую модель вообще», а самый дешёвый маршрут среди
  * совместимых по качеству под задачу:
@@ -15,7 +15,10 @@
  * префиксом; смена провайдера — только при выигрыше больше switchMargin. При отказе
  * (AUTH/QUOTA/429/5xx/сеть/таймаут/… ) — резервный маршрут без потери задачи.
  * Ручной выбор любого провайдера/модели в пикере сохраняется: `autorouter/auto`
- * лишь модель по умолчанию для новых сессий.
+ * лишь модель по умолчанию для новых сессий. Уровень рассуждения можно выбрать
+ * вручную (off/low/medium/high/max); по умолчанию — low. Для Polza AutoRouter
+ * сам выставляет modelProviders на самого дешёвого совместимого подпровайдера
+ * (по данным /etc/x1o/model-prices.json → polza.pin).
  *
  * Ядро DSH не патчится; цены читаются из /etc/x1o/model-prices.json.
  */
@@ -45,6 +48,16 @@ const USD_RUB_DEFAULT = 83.2114
 const LOG_MAX_BYTES = 4 * 1024 * 1024
 const ROUTE_SEP = ' → '
 const MODEL_LABEL = '⍟AutoRouter'
+// Уровни, которые AutoRouter объявляет в пикере. low первым: session-title
+// выбирает efforts[0], а по умолчанию у AutoRouter именно low.
+const ADVERTISED_EFFORTS = ['low', 'off', 'medium', 'high', 'max']
+const EFFORT_INFO = {
+  low: { name: 'Низкий', description: 'Низкий уровень рассуждения (по умолчанию). Polza — low, official DeepSeek — low.' },
+  off: { name: 'Выкл', description: 'Без рассуждения. Polza — off (none), official DeepSeek — off.' },
+  medium: { name: 'Средний', description: 'Средний уровень. Polza — medium; official DeepSeek не имеет medium и получает low.' },
+  high: { name: 'Высокий', description: 'Высокий уровень. Polza — high, official DeepSeek — high.' },
+  max: { name: 'Максимальный', description: 'Максимальный уровень. official DeepSeek — max; Polza — high (самый дешёвый подпровайдер не объявляет max).' },
+}
 
 const DEFAULTS = {
   log: '/var/log/dsh-autorouter.log',
@@ -216,7 +229,63 @@ export function apply(ctx, config = {}) {
   // ---------- цены/маршруты ----------
   function currentRoutes() {
     const { raw } = loadPriceData(cfg)
-    return buildRoutes(cfg, raw)
+    return { ...buildRoutes(cfg, raw), raw }
+  }
+
+  // ---------- автоматический выбор самого дешёвого подпровайдера Polza ----------
+  // Polza-плагин DSH берёт modelProviders[model] из prefs в момент запроса и
+  // отправляет provider.only/order. AutoRouter выставляет этот список через
+  // HTTP API плагина (POST /api/polza/model-providers) по данным polza.pin из
+  // /etc/x1o/model-prices.json: самый дешёвый совместимый провайдер первым.
+  let connectionRef
+  let lastPinKey = ''
+  let pinInFlight = null
+  let pinWarned = false
+
+  function desiredPolzaProviders(meta) {
+    const need = ['off', 'low', 'medium', 'high']
+    const pin = Array.isArray(meta?.pin) ? meta.pin.map(String).filter(Boolean) : []
+    if (pin.length > 0) return [...new Set(pin)]
+    const candidates = Array.isArray(meta?.candidates) ? meta.candidates : []
+    return [...new Set(candidates
+      .filter((c) => Array.isArray(c.levels) && need.every((level) => c.levels.includes(level)))
+      .sort((a, b) => num(a.score, Infinity) - num(b.score, Infinity))
+      .map((c) => String(c.provider || ''))
+      .filter(Boolean))]
+  }
+
+  async function ensurePolzaPin(meta) {
+    if (!meta || !connectionRef) return
+    const desired = desiredPolzaProviders(meta)
+    if (desired.length === 0) return
+    const key = desired.join(',')
+    if (key === lastPinKey) return
+    if (pinInFlight) return pinInFlight
+    pinInFlight = (async () => {
+      try {
+        const handler = connectionRef.createSharedFetchHandler('/api')
+        const model = String(meta.model || cfg.routes.flashPolza.model)
+        const url = `http://127.0.0.1/api/polza/model-providers?model=${encodeURIComponent(model)}`
+        const res = await handler.fetch(new Request(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ providers: desired }),
+        }), connectionRef.browserPeer)
+        const text = await res.text()
+        if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 200)}`)
+        lastPinKey = key
+        log(`POLZA-PIN model=${model} providers=${desired.join(',')}`)
+      } catch (error) {
+        const msg = String(error?.message || error).slice(0, 200)
+        if (!pinWarned) {
+          pinWarned = true
+          log(`POLZA-PIN-FAIL ${msg}`)
+        }
+      } finally {
+        pinInFlight = null
+      }
+    })()
+    return pinInFlight
   }
 
   const cooldown = new Map() // provider -> until ms
@@ -422,21 +491,25 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  // 23.12.2026: все маршруты AutoRouter — с низким уровнем рассуждения.
-  // Официальный DeepSeek: low (владелец, 23.12.2026); Polza: low (владелец, 23.12.2026).
-  // Наружу AutoRouter отдаёт low; если в конфиге задан medium, для deepseek-official
-  // он приводится к low (у official шкала off/low/high/max, medium нет).
+  // Уровень рассуждения: ручной выбор из пикера (options.reasoningEffort) имеет
+  // приоритет; если его нет — берём cfg.efforts по tier/purpose (по умолчанию low).
+  // Маппинг под провайдера: official не умеет medium → low; Polza-подпровайдер
+  // scx-ai-gp не объявляет max → high (иначе polza-плагин отклонит запрос).
   function effortFor(decision, options) {
+    const requested = typeof options.reasoningEffort === 'string' ? options.reasoningEffort : undefined
+    if (requested && ADVERTISED_EFFORTS.includes(requested)) return requested
     return cfg.efforts?.[options.purpose ? 'purpose' : decision.tier] || 'low'
   }
   function effortForRoute(route, effort) {
     if (effort === 'medium' && route.provider === 'deepseek-official') return 'low'
+    if (effort === 'max' && route.provider === 'polza') return 'high'
     return effort
   }
 
   async function* run(options) {
     const now = new Date()
     const { decision, routes, prices } = decide(options, now)
+    await ensurePolzaPin(prices.raw?.polza)
     const effort = effortFor(decision, options)
     const chain = fallbackChain(decision, routes, cfg, options)
     const state = stateFor(options)
@@ -496,9 +569,9 @@ export function apply(ctx, config = {}) {
           name: MODEL_LABEL,
           ...(badge === undefined ? {} : { badge }),
           description:
-            'Экономичный бюджет-маршрут под задачу: DeepSeek V4.1 Flash — Polza relace/prime для коротких/uncached ' +
+            'Экономичный бюджет-маршрут под задачу: DeepSeek V4.1 Flash — Polza (самый дешёвый подпровайдер) для коротких/uncached ' +
             'или официальный DeepSeek Flash для длинных cache-heavy сессий; DeepSeek V4 Pro — для сложных задач; ' +
-            'vision — официальный Flash. Все маршруты — со средним уровнем рассуждения (Polza: medium, official DeepSeek: low). При недоступности текущего провайдера — автоматический переход на следующего ' +
+            'vision — Flash (official/Polza). Уровень рассуждения выбирается вручную (off/low/medium/high/max; по умолчанию low). При недоступности текущего провайдера — автоматический переход на следующего ' +
             '(failover, cooldown провайдера 120 с). Ручной выбор любого провайдера/модели в пикере сохранён.',
         },
       ]
@@ -510,16 +583,12 @@ export function apply(ctx, config = {}) {
         id: model,
         name: MODEL_LABEL,
         ...(badge === undefined ? {} : { badge }),
-        description: 'Автоматический выбор самого дешёвого совместимого по качеству маршрута под задачу; автопереключение провайдера при сбое. Все маршруты — с низким уровнем рассуждения (Polza: low; official DeepSeek: low).',
+        description: 'Автоматический выбор самого дешёвого совместимого по качеству маршрута под задачу; автопереключение провайдера при сбое. Уровень рассуждения выбирается вручную (off/low/medium/high/max; по умолчанию low). Для Polza AutoRouter сам выбирает самого дешёвого совместимого подпровайдера.',
         context: { contextWindow: cfg.contextWindow },
         defaultMaxTokens: cfg.defaultMaxTokens,
         inputModalities: ['text', 'image'],
         reasoning: {
-          efforts: [{
-            id: 'low',
-            name: 'Низкий',
-            description: 'Низкий уровень рассуждения для всех маршрутов AutoRouter (Polza — low; official DeepSeek — low).',
-          }],
+          efforts: ADVERTISED_EFFORTS.map((id) => ({ id, ...EFFORT_INFO[id] })),
           defaultEffort: 'low',
         },
       }
@@ -536,6 +605,14 @@ export function apply(ctx, config = {}) {
   }
 
   ctx.llm.registerAdapter([PROVIDER], adapter)
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['connection'], (scope) => {
+      connectionRef = scope.connection
+      scope.effect?.(() => () => { connectionRef = undefined })
+      const { raw } = loadPriceData(cfg)
+      ensurePolzaPin(raw?.polza).catch(() => {})
+    })
+  }
   ctx.logger?.info?.(`dsh-autorouter: provider "${PROVIDER}" зарегистрирован, модель "${MODEL}"`)
   log(`start plugin dsh-autorouter ${VERSION} routes=${JSON.stringify(cfg.routes)}`)
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.6 — 2027-01-01
+
+- **Ручной выбор уровня рассуждения.** Модель `autorouter/auto` объявляет в пикере `off/low/medium/high/max` (`defaultEffort: low`); `options.reasoningEffort` из сессии/пикера имеет приоритет над `cfg.efforts` (по tier/purpose). Маппинг: official DeepSeek `medium → low` (у official нет medium); Polza `max → high` (самый дешёвый подпровайдер scx-ai-gp не объявляет max). Лог `ROUTE ... effort=... routeEffort=...`.
+- **Автоматический выбор самого дешёвого Polza-подпровайдера.** `scripts/sync-polza-price.mjs` считает уровни ровно как polza-плагин (`reasoning.mandatory === true`, без оглядки на `reasoning_toggle=ignored/rejected`) и пишет `polza.provider = scx-ai-gp`, `polza.pin = [scx-ai-gp, reka, ...]` (cheapest first) в `/etc/x1o/model-prices.json`. AutoRouter через HTTP API Polza-плагина (`POST /api/polza/model-providers`) выставляет `modelProviders` модели на этот список при старте/смене прайса; лог `POLZA-PIN`. Живой тест 01.01.2027: `provider=scx-ai-gp`, `cost_rub` совпал с прайсом scx; `off/low/medium/high` и `none` принимаются.
+- **Тесты:** `test-reasoning.mjs` — 9 сценариев (метаданные 5 уровней, ручной high/medium/max/off); `test-prices.mjs` — 4 сценария (scx-ai-gp cheapest, pin, RUB/M); `test-router`/`test-failover` без изменений. Версия 1.2.6.
+
 ## 1.2.5 — 2026-12-28
 
 - **`INVALID_REQUEST` добавлен в `failoverCodes`.** 28.12.2026 Polza отклонила первый запрос двух служебных сессий (`Ежедневный разбор ошибок портала` и `Ежедневный разбор DSH/AI-NAS`) с `400 INVALID_REQUEST: Запрос отклонён. Проверьте параметры модели…`; AutoRouter не считал код переключаемым и писал `FAIL … (запасного хода нет)`. Теперь при таком отказе запрос уходит на резервный маршрут (`flash-official`), а провайдер получает cooldown. Тест: `test-failover.mjs`, сценарий 5.
