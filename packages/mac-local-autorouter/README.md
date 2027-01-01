@@ -95,3 +95,17 @@ Local AutoRouter for MacBook Air M5 32 GB: an OpenAI-compatible aggregator of lo
 - MVP: health-check/cooldown/failover не реализованы (выбор первого известного кандидата); `sticky`/`switch_margin`/`cooldown_sec` в конфиге зарезервированы.
 - Blood pre-alpha (0.0.28) — без обратной совместимости до 1.0; версия зафиксирована.
 - Деплой на Mac выполнен 31.12.2026 (192.168.131.140); Draw Things не ставился (ручная установка из App Store/dmg).
+
+## Удалённый доступ и нативная интеграция в Hermes (01.01.2027)
+
+- **`--host`**: AutoRouter слушает IPv4 из флага (по умолчанию `127.0.0.1`). Для удалённых агентов Hermes:
+  `--host 0.0.0.0` → `http://192.168.131.140:8801/v1` (проверено с AI-NAS).
+- **Вместо встроенного local_runtime**: в `~/.hermes/config.yaml` (командами `hermes config set`):
+  `local_runtime.enabled=false`, `model.provider=local-autorouter`, `model.default=auto`,
+  `model.base_url=http://127.0.0.1:8801/v1`, `api_mode=chat_completions`.
+  Встроенный llama-server :18434 больше не стартует; `hermes -z` идёт через AutoRouter.
+- **Автозапуск при старте Hermes**: плагин `hermes-plugin-autostart/` (`local-autorouter`) —
+  при загрузке Hermes проверяет `/health` и поднимает бинарь, если он не запущен; инструмент
+  `autorouter_status`; хук `on_session_start`. Ядро Hermes не меняется (правило 61).
+- **Скрипты**: `scripts/verify-mac-stack.sh` (проверка после ребута), `scripts/optimize-mac.sh`
+  (трекеры/реклама/Touch ID/Spotlight), `scripts/bench-autorouter.sh` (latency/streaming/concurrency).
