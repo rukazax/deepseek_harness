@@ -6,6 +6,13 @@
 
 # Changelog
 
+## 2027-01-01 — все локальные модели в ~/.hermes/models; сервисы Mac переведены на единый каталог
+
+- `~/LLM/models/creative` (61 ГБ: ComfyUI/ACE-Step) и `~/LLM/models/draft` (4.7 ГБ: Fermion/Neutrino-2) перенесены в `~/.hermes/models/creative` и `~/.hermes/models/draft`; `~/LLM/models` удалён.
+- Владелец `rukazax:staff`; пользователю `ai-nas` выдан ACL на чтение `~/.hermes`, `~/.hermes/models`, `creative`, `draft` — сервисы (UserName ai-nas) читают модели оттуда.
+- Обновлены: 8 симлинков ComfyUI (`~/LLM/engines/ComfyUI/models/*`), симлинк `ACE-Step-1.5/checkpoints`, `FERMION_MODEL_DIR` в `ru.x1o.fermion.plist`. Сервисы перезапущены (bootstrap).
+- Проверено: `ru.x1o.comfyui` :8188 (200, видит `sd_xl_base_1.0.safetensors`), `ru.x1o.acestep` :8001 (health ok, `acestep-v15-turbo`), `ru.x1o.fermion` :8000 (200, `neutrino-2`); Hermes Local — 9 моделей, `hermes -z` → «Осло», `hermes --provider fermion -m neutrino-2` → «Копенгаген». Все сервисы слушают 127.0.0.1 (локально, без внешних соединений).
+
 ## 2027-01-01 — модели LLM перенесены в штатный каталог Hermes
 
 - Все 9 GGUF-моделей (+ 3 mmproj) физически перенесены из `~/LLM/models/{agent,base,uncensored}` в `~/.hermes/models/` (стандартный путь Local Hermes); симлинки заменены реальными файлами, владелец rukazax:staff.
