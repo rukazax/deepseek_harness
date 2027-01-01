@@ -6,6 +6,13 @@
 
 # Changelog
 
+## 2027-01-01 — Hermes: исправлена ошибка reasoning_effort max для Muse Glimmer
+
+- Причина: в `ui-preferences.json` для `llamacpp::muse-glimmer-30b-uncensored` стоял `effort=ultra` (Hermes шлёт `max`); chat template модели поддерживает только `low, medium, high, xhigh` → 400.
+- Исправлено: preset → `xhigh` (бэкап `ui-preferences.json.bak-*`), `delegation.reasoning_effort` `max→xhigh` (`hermes config set`), удалены устаревшие `local-autorouter::*` пресеты, ключ `llamacpp::Qwen4-35B-A3B-UD-IQ4_XS` → `llamacpp::qwen4-35b-uncensored`.
+- Шлюз перезапущен (после проверки отсутствия активного хода), llama-server снова на :18434 (9 моделей). Проверено: `hermes -z` → «Рейкьявик», `hermes -m muse-glimmer-30b-uncensored` → «Рейкьявик», `--reasoning xhigh` → «Хельсинки».
+- Сообщение «Gateway shutting down» — следствие рестарта шлюза 14:11:47 во время длинного хода (42m40s); прерванный ход не возобновляется, запрос надо отправить заново.
+
 ## 2027-01-01 — все локальные модели в ~/.hermes/models; сервисы Mac переведены на единый каталог
 
 - `~/LLM/models/creative` (61 ГБ: ComfyUI/ACE-Step) и `~/LLM/models/draft` (4.7 ГБ: Fermion/Neutrino-2) перенесены в `~/.hermes/models/creative` и `~/.hermes/models/draft`; `~/LLM/models` удалён.
