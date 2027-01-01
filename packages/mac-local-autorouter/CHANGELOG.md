@@ -70,3 +70,11 @@
 - Deploy script `scripts/deploy-autorouter-mac.sh` (Blood install, build, config, LaunchDaemon :8801, Hermes provider, smoke test).
 - Creative engines/models install script `scripts/install-creative-mac.sh`.
 - Verified on AI-NAS: `blood check` ok, 8/8 tests, mock upstream (auto creative → m2 + effort medium; manual → m1; SSE streaming).
+# Changelog
+
+## 2027-01-01 — Hermes: уровни reasoning в пикере по chat-template каждой модели
+
+- Причина: для sideloaded GGUF Hermes не имеет записи в каталоге → в пикере (`/api/model/options` → `capabilities.reasoning_efforts`) показывалась полная лестница, включая уровни, которые шаблон отклоняет (400 `reasoning_effort "max" is not supported`).
+- Добавлены `hermes-plugin-reasoning-efforts/` (подменяет в памяти `explicit_route_efforts` для `llamacpp`; ядро не правится), `scripts/sync-reasoning-efforts.py` (chat-template → `local-reasoning-efforts.json` + `model_overrides.llamacpp.<model>.supports_reasoning: false` для шаблонов без `reasoning_effort`) и LaunchAgent `ru.x1o.hermes-reasoning-efforts` (раз в 5 минут, fingerprint — повторный прогон 0.4 с).
+- Проверено на MacBook: плагин enabled, лог шлюза `active for 8 local models`, payload с `reasoning_efforts` у всех локальных моделей, `hermes -z` и `-m muse-glimmer-30b-uncensored --reasoning low` работают.
+- Попытка объявить уровни через `providers.llamacpp` (config) отклонена: подменяет managed-провайдер, статический base_url ломается при fallback на ephemeral-порт, ключ из `key_env` не в env шлюза → откат.

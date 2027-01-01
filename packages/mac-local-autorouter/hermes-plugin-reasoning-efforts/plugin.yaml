@@ -1,0 +1,4 @@
+name: x1o-reasoning-efforts
+version: 1.0.0
+description: "Per-model reasoning effort levels for local llama.cpp models, derived from their GGUF chat templates."
+author: x1o.ru

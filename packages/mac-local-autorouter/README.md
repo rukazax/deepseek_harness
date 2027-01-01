@@ -97,6 +97,24 @@ providers:
 
 Опционально — нативный plugin: `hermes-plugin/` → `$HERMES_HOME/plugins/model-providers/local-autorouter/` (`LOCAL_AUTOROUTER_API_KEY=local` в env Hermes).
 
+### Уровни reasoning в пикере (01.01.2027)
+
+Пикер Hermes строит список уровней из `capabilities.reasoning_efforts`; для sideloaded GGUF встроенный каталог Hermes записи не имеет, поэтому показывалась полная лестница (`none…ultra`), включая уровни, которые chat-template отклоняет (`reasoning_effort "max" is not supported`). Решение без правки ядра (§61):
+
+- `scripts/sync-reasoning-efforts.py` читает chat-template каждого staged GGUF (метаданные в первых 32–96 МБ), извлекает реально поддерживаемые `reasoning_effort` (`not in (...)` / `effort_map = {...}`), пишет `~/.hermes/local-reasoning-efforts.json`; для моделей без `reasoning_effort` в шаблоне ставит `model_overrides.llamacpp.<model>.supports_reasoning: false` (контрол скрыт). Без изменений файлов моделей повторный прогон ≈0.4 с (fingerprint в JSON).
+- `hermes-plugin-reasoning-efforts/` → `~/.hermes/plugins/x1o-reasoning-efforts/`, включить `hermes plugins enable x1o-reasoning-efforts` — подменяет в памяти `agent.reasoning_effort.explicit_route_efforts` для провайдера `llamacpp` (шлюз подхватывает без рестарта).
+- `scripts/ru.x1o.hermes-reasoning-efforts.plist` → `~/Library/LaunchAgents/` — синк раз в 5 минут; новые GGUF в `~/.hermes/models/` подхватываются автоматически.
+
+| Модель | Уровни в пикере (01.01.2027) |
+|---|---|
+| agent-venus-35b, qwen4-35b-uncensored, Qwen4-35B-A3B-UD-IQ4_XS | none, low, high, xhigh |
+| loyal-puli-30b, muse-glimmer-30b-uncensored | none, low, medium, high, xhigh |
+| qwen3.8-27b-base, qwen3.8-27b-uncensored | none, low, medium, xhigh |
+| inkling-2-mini | none, minimal, low, medium, high, xhigh, max |
+| cyber-ornith-9b, lfm2.5-24b | шаблон не принимает `reasoning_effort` → контрол скрыт |
+
+Проверено на MacBook: `hermes plugins list` — enabled; лог шлюза `x1o-reasoning-efforts: active for 8 local models`; payload `/api/model/options` с загруженными плагинами содержит `reasoning_efforts` у всех локальных моделей; `hermes -z` и `-m muse-glimmer-30b-uncensored --reasoning low` отвечают.
+
 ## Проверка
 
 ```bash
@@ -127,7 +145,7 @@ curl -s http://127.0.0.1:8801/v1/chat/completions -H 'Content-Type: application/
 
 ## English
 
-Local AutoRouter for MacBook Air M5 32 GB: an OpenAI-compatible aggregator of local LLMs (`llama-swap` :8800 + `Fermion` :8000) written in Blood 0.0.28, integrated into Hermes without core changes (config provider `local-autorouter`; optional model-provider plugin). Manual model selection or `auto` mode (task tier → route → reasoning effort). See `autorouter-src/main.blood`, `config/autorouter.json`, `scripts/deploy-autorouter-mac.sh`.
+Local AutoRouter for MacBook Air M5 32 GB: an OpenAI-compatible aggregator of local LLMs (`llama-swap` :8800 + `Fermion` :8000) written in Blood 0.0.28, integrated into Hermes without core changes (config provider `local-autorouter`; optional model-provider plugin). Manual model selection or `auto` mode (task tier → route → reasoning effort). See `autorouter-src/main.blood`, `config/autorouter.json`, `scripts/deploy-autorouter-mac.sh`. The `x1o-reasoning-efforts` Hermes plugin + `scripts/sync-reasoning-efforts.py` expose per-model reasoning levels derived from each GGUF chat template in the picker (no core edits; `model_overrides` hides the control for templates without `reasoning_effort`).
 
 ## Ограничения
 
