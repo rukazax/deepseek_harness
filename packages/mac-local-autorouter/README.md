@@ -5,6 +5,26 @@
 
 OpenAI-совместимый агрегатор локальных LLM на MacBook Air M5 32 ГБ: `llama-swap` (:8800, 10 моделей) + `Fermion` (:8000, neutrino-2) + будущие движки. Написан на **Blood 0.0.28** (anomalyco/blood, MIT, pre-alpha), встраивается в **Hermes** без правки ядра (провайдер `local-autorouter` в `config.yaml`; опционально — model-provider plugin).
 
+## Схема работы
+
+![AutoRouter — схема работы](assets/architecture.png)
+
+```mermaid
+flowchart LR
+    H[Hermes Agent<br/>provider local-autorouter] -->|HTTP| A
+    R[Удалённые агенты<br/>LAN / OpenAI-совместимые] -->|HTTP| A
+    C[CLI / скрипты] -->|HTTP| A
+    A[AutoRouter :8801<br/>Blood 0.0.28 · 1.98 МБ · 3.4 МБ RSS] -->|upstream| S[llama-swap :8800<br/>Go · 46.9 МБ · ttl 300 c]
+    A -->|upstream| F[Fermion :8000<br/>Python · Neutrino-2]
+    S -->|loads| L[llama.cpp<br/>10 GGUF-моделей]
+    F -->|serves| N[Neutrino-2<br/>4.8 ГБ]
+    CFG[config/autorouter.json<br/>upstreams · models · routes · efforts · markers] -.->|читает| A
+```
+
+- `auto` → классификация tier → `routes[tier]` → первый известный upstream → `reasoning_effort = efforts[tier]`.
+- Ручной выбор: `model` = id модели → её upstream, `reasoning_effort` клиента сохраняется.
+- Стрим (SSE) проходит через `Outcome.Pipe`; non-stream — обычный JSON.
+
 ## Возможности
 
 - `GET /v1/models` — `auto` + все локальные модели (`owned_by` = upstream).
@@ -88,6 +108,22 @@ curl -s http://127.0.0.1:8801/v1/chat/completions -H 'Content-Type: application/
 
 Проверено на AI-NAS (31.12.2026): `blood check` ok, 8/8 тестов (classify/choose/rewrite), mock upstream: auto creative → m2 + effort medium; manual → m1; streaming SSE → чанки + `[DONE]`.
 Проверено на MacBook (31.12.2026): `/v1/models` = auto + 11 моделей; auto-чат → Qwen4-35B base; ручной выбор и streaming SSE работают; LaunchDaemon `ru.x1o.autorouter` :8801; провайдер `local-autorouter` в `config.yaml` Hermes.
+
+## Бенчмарки и сравнение с аналогами (01.01.2027, MacBook Air M5 32 ГБ)
+
+Замеры перед удалением AutoRouter: один и тот же запрос, модель `qwen3.8-27b-base`, 5 прогонов.
+
+| Метрика | direct llama-server | llama-swap (Go) | **AutoRouter (Blood)** | Python-прокси (stdlib) |
+|---|---:|---:|---:|---:|
+| `/v1/models`, медиана | 0.2 мс | 0.3 мс | **0.2 мс** | 0.8 мс |
+| TTFB (stream, max_tokens=1) | 377 мс | 367 мс | **349 мс** | — |
+| RSS процесса | — | 31.9 МБ | **3.4 МБ** | 23.6 МБ |
+| Размер бинаря | — | 46.9 МБ | **1.98 МБ** | — |
+| Старт до `/health` | — | 0.46 с | **0.02 с** | ~1 с |
+
+![AutoRouter vs аналоги](assets/benchmark.png)
+
+**Вывод о Blood:** для небольших производительных сервисов (HTTP-прокси, роутеры, CLI) Blood даёт отличный результат — бинарь 2 МБ, 3.4 МБ RSS, старт 20 мс, накладные расходы в пределах шума (0–30 мс), сравним с Go и лучше Python по памяти/старту. Но экосистема незрелая (pre-alpha 0.0.28, мало библиотек/инструментов/сообщества, ограниченная отладка) — как основной язык для разработки программ применять не стоит; разумно точечно для узких высокопроизводительных компонентов.
 
 ## English
 
