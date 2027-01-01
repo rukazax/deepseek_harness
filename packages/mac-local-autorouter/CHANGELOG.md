@@ -6,10 +6,15 @@
 
 # Changelog
 
+## 2027-01-01 — пикер Hermes: удалён провайдер Mac Local LLM; модели без нумерации
+
+- Hermes (Mac): удалён провайдер `maclocal` («Mac Local LLM», :8800) из `providers`; `fallback_providers` переведён на `airouter/auto`; из `provider_models_cache.json` удалена запись `custom:http://127.0.0.1:8800/v1`, из `ui-preferences.json` — `maclocal` в `collapsed-providers` и `model-presets`; gateway перезапущен. llama-swap :8800 и AutoRouter не затронуты (llama-swap остаётся upstream AutoRouter).
+- AutoRouter и llama-swap: убрана нумерация моделей (`01-qwen4-35b-base` → `qwen4-35b-base`, `06-qwen4-35b-uncensored` → `qwen4-35b-uncensored` и т.д.); обновлены `routes`, `config/autorouter.json`, `hermes-plugin`, README, bench-скрипт; кэш и UI-пресеты Hermes очищены от старых имён. Проверено: `hermes -m qwen4-35b-uncensored -z` → «Лиссабон», `/v1/models` — 11 моделей без номеров.
+
 ## 2027-01-01 — исправление ошибок Hermes с AutoRouter
 
-- **Ошибка 1:** `ValueError: Model 06-qwen4-35b-uncensored has a context window of 32,768 tokens, which is below the minimum 64,000 required by Hermes Agent`. Причина: Hermes требует ≥64K контекста для локальных моделей, а AutoRouter/llama-swap отдавали 32K. Исправлено: во всех моделях llama-swap `--ctx-size 32768` → `65536` (6 моделей), в `config/autorouter.json` context → 65536 (10-cyber-ornith-9b → 98304), Fermion `--ctx 65536`. Проверено: `hermes -m 06-qwen4-35b-uncensored -z` → «Мадрид».
-- **Ошибка 2:** `Model fallback: auto via custom could not respond (provider server error: Compute error.); using Qwen4-35B-A3B-UD-IQ4_XS via llamacpp`. Причина: Hermes fallback на встроенный `llamacpp` поднял второй llama-server (Qwen4-35B, ctx 98304) одновременно с llama-swap → Metal OOM → Compute error. Исправлено: `local_runtime.enabled=false`, `fallback_providers` → `maclocal/04-qwen3.8-27b-base`, встроенный llama-server остановлен, gateway перезапущен. Проверено: `hermes -z` → «Рим», ошибок в логах после 12:50 нет.
+- **Ошибка 1:** `ValueError: Model qwen4-35b-uncensored has a context window of 32,768 tokens, which is below the minimum 64,000 required by Hermes Agent`. Причина: Hermes требует ≥64K контекста для локальных моделей, а AutoRouter/llama-swap отдавали 32K. Исправлено: во всех моделях llama-swap `--ctx-size 32768` → `65536` (6 моделей), в `config/autorouter.json` context → 65536 (cyber-ornith-9b → 98304), Fermion `--ctx 65536`. Проверено: `hermes -m qwen4-35b-uncensored -z` → «Мадрид».
+- **Ошибка 2:** `Model fallback: auto via custom could not respond (provider server error: Compute error.); using Qwen4-35B-A3B-UD-IQ4_XS via llamacpp`. Причина: Hermes fallback на встроенный `llamacpp` поднял второй llama-server (Qwen4-35B, ctx 98304) одновременно с llama-swap → Metal OOM → Compute error. Исправлено: `local_runtime.enabled=false`, `fallback_providers` → `maclocal/qwen3.8-27b-base`, встроенный llama-server остановлен, gateway перезапущен. Проверено: `hermes -z` → «Рим», ошибок в логах после 12:50 нет.
 - **Важно:** при 64K контекста Qwen4-35B и dense 30B помещаются в 32 ГБ только если не запущен второй большой llama-server; `ttl: 300` выгружает модель после простоя.
 
 ## 2027-01-01 (после перезагрузки Mac) — проверка автозапуска и тесты

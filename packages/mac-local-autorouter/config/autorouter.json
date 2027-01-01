@@ -12,7 +12,7 @@
     }
   },
   "models": {
-    "01-qwen4-35b-base": {
+    "qwen4-35b-base": {
       "upstream": "llama-swap",
       "context": 65536,
       "reasoning": true,
@@ -23,7 +23,7 @@
         "tools"
       ]
     },
-    "02-agent-venus-35b": {
+    "agent-venus-35b": {
       "upstream": "llama-swap",
       "context": 65536,
       "reasoning": true,
@@ -32,7 +32,7 @@
         "tools"
       ]
     },
-    "03-inkling-2-mini": {
+    "inkling-2-mini": {
       "upstream": "llama-swap",
       "context": 65536,
       "reasoning": true,
@@ -42,7 +42,7 @@
         "long"
       ]
     },
-    "04-qwen3.8-27b-base": {
+    "qwen3.8-27b-base": {
       "upstream": "llama-swap",
       "context": 65536,
       "reasoning": true,
@@ -53,7 +53,7 @@
         "documents"
       ]
     },
-    "05-muse-glimmer-30b-uncensored": {
+    "muse-glimmer-30b-uncensored": {
       "upstream": "llama-swap",
       "context": 65536,
       "reasoning": false,
@@ -63,7 +63,7 @@
         "prose"
       ]
     },
-    "06-qwen4-35b-uncensored": {
+    "qwen4-35b-uncensored": {
       "upstream": "llama-swap",
       "context": 65536,
       "reasoning": true,
@@ -73,7 +73,7 @@
         "moe"
       ]
     },
-    "07-lfm2.5-24b": {
+    "lfm2.5-24b": {
       "upstream": "llama-swap",
       "context": 65536,
       "reasoning": true,
@@ -83,7 +83,7 @@
         "agent"
       ]
     },
-    "08-qwen3.8-27b-uncensored": {
+    "qwen3.8-27b-uncensored": {
       "upstream": "llama-swap",
       "context": 65536,
       "reasoning": true,
@@ -93,7 +93,7 @@
         "ru"
       ]
     },
-    "09-loyal-puli-30b": {
+    "loyal-puli-30b": {
       "upstream": "llama-swap",
       "context": 65536,
       "reasoning": true,
@@ -103,7 +103,7 @@
         "tools"
       ]
     },
-    "10-cyber-ornith-9b": {
+    "cyber-ornith-9b": {
       "upstream": "llama-swap",
       "context": 98304,
       "reasoning": false,
@@ -127,54 +127,54 @@
   },
   "routes": {
     "simple": [
-      "01-qwen4-35b-base",
-      "07-lfm2.5-24b",
+      "qwen4-35b-base",
+      "lfm2.5-24b",
       "neutrino-2"
     ],
     "complex": [
-      "01-qwen4-35b-base",
-      "02-agent-venus-35b",
-      "04-qwen3.8-27b-base"
+      "qwen4-35b-base",
+      "agent-venus-35b",
+      "qwen3.8-27b-base"
     ],
     "large": [
-      "03-inkling-2-mini",
-      "01-qwen4-35b-base"
+      "inkling-2-mini",
+      "qwen4-35b-base"
     ],
     "hard": [
-      "04-qwen3.8-27b-base",
-      "02-agent-venus-35b",
+      "qwen3.8-27b-base",
+      "agent-venus-35b",
       "neutrino-2"
     ],
     "creative": [
-      "05-muse-glimmer-30b-uncensored",
-      "06-qwen4-35b-uncensored",
-      "08-qwen3.8-27b-uncensored"
+      "muse-glimmer-30b-uncensored",
+      "qwen4-35b-uncensored",
+      "qwen3.8-27b-uncensored"
     ],
     "creative_uncensored": [
-      "06-qwen4-35b-uncensored",
-      "05-muse-glimmer-30b-uncensored",
-      "08-qwen3.8-27b-uncensored"
+      "qwen4-35b-uncensored",
+      "muse-glimmer-30b-uncensored",
+      "qwen3.8-27b-uncensored"
     ],
     "code": [
-      "01-qwen4-35b-base",
-      "03-inkling-2-mini",
-      "02-agent-venus-35b"
+      "qwen4-35b-base",
+      "inkling-2-mini",
+      "agent-venus-35b"
     ],
     "agent": [
-      "02-agent-venus-35b",
-      "01-qwen4-35b-base"
+      "agent-venus-35b",
+      "qwen4-35b-base"
     ],
     "math": [
       "neutrino-2",
-      "04-qwen3.8-27b-base",
-      "01-qwen4-35b-base"
+      "qwen3.8-27b-base",
+      "qwen4-35b-base"
     ],
     "vision": [
-      "03-inkling-2-mini",
-      "01-qwen4-35b-base"
+      "inkling-2-mini",
+      "qwen4-35b-base"
     ],
     "long": [
-      "03-inkling-2-mini"
+      "inkling-2-mini"
     ]
   },
   "efforts": {

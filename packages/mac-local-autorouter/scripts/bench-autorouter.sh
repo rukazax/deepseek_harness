@@ -4,7 +4,7 @@
 set -u
 AR=http://127.0.0.1:8801
 LS=http://127.0.0.1:8800
-MODEL="${1:-01-qwen4-35b-base}"
+MODEL="${1:-qwen4-35b-base}"
 
 echo "== 1. /health + /v1/models =="
 curl -s -m 3 $AR/health; echo

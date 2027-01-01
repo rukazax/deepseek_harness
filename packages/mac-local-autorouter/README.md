@@ -17,17 +17,17 @@ OpenAI-совместимый агрегатор локальных LLM на Mac
 
 | Tier | Маршрут | Effort |
 |---|---|---|
-| simple | 01-qwen4-35b-base → 07-lfm2.5-24b → neutrino-2 | low |
-| complex | 01-qwen4-35b-base → 02-agent-venus-35b → 04-qwen3.8-27b-base | medium |
-| large | 03-inkling-2-mini → 01-qwen4-35b-base | low |
-| hard | 04-qwen3.8-27b-base → 02-agent-venus-35b → neutrino-2 | high |
-| creative | 05-muse-glimmer-30b-uncensored → 06-qwen4-35b-uncensored → 08-qwen3.8-27b-uncensored | medium |
-| creative_uncensored | 06-qwen4-35b-uncensored → 05-muse-glimmer-30b-uncensored → 08-qwen3.8-27b-uncensored | medium |
-| code | 01-qwen4-35b-base → 03-inkling-2-mini → 02-agent-venus-35b | medium |
-| agent | 02-agent-venus-35b → 01-qwen4-35b-base | medium |
-| math | neutrino-2 → 04-qwen3.8-27b-base → 01-qwen4-35b-base | high |
-| vision | 03-inkling-2-mini → 01-qwen4-35b-base | low |
-| long | 03-inkling-2-mini | low |
+| simple | qwen4-35b-base → lfm2.5-24b → neutrino-2 | low |
+| complex | qwen4-35b-base → agent-venus-35b → qwen3.8-27b-base | medium |
+| large | inkling-2-mini → qwen4-35b-base | low |
+| hard | qwen3.8-27b-base → agent-venus-35b → neutrino-2 | high |
+| creative | muse-glimmer-30b-uncensored → qwen4-35b-uncensored → qwen3.8-27b-uncensored | medium |
+| creative_uncensored | qwen4-35b-uncensored → muse-glimmer-30b-uncensored → qwen3.8-27b-uncensored | medium |
+| code | qwen4-35b-base → inkling-2-mini → agent-venus-35b | medium |
+| agent | agent-venus-35b → qwen4-35b-base | medium |
+| math | neutrino-2 → qwen3.8-27b-base → qwen4-35b-base | high |
+| vision | inkling-2-mini → qwen4-35b-base | low |
+| long | inkling-2-mini | low |
 
 ## Установка на Mac
 
