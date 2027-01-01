@@ -121,14 +121,14 @@
      "url": "https://developer.android.com/reference/android/health/connect/HealthConnectManager"
     },
     {
-     "id": "tp-2fca176b16",
-     "title": "HealthConnectManager API reference Android Developers - HealthConnectManager Stay organized with collections Save and categorize content based on your preferences.",
-     "url": "https://developer.android.com/reference/kotlin/android/health/connect/HealthConnectManager?authuser=0"
-    },
-    {
      "id": "link-b790b7a359",
      "title": "",
      "url": "https://developer.android.com/reference/android/health/connect/HealthConnectManager.md.txt"
+    },
+    {
+     "id": "tp-2fca176b16",
+     "title": "HealthConnectManager API reference Android Developers - HealthConnectManager Stay organized with collections Save and categorize content based on your preferences.",
+     "url": "https://developer.android.com/reference/kotlin/android/health/connect/HealthConnectManager?authuser=0"
     },
     {
      "id": "tp-e55876336d",
@@ -362,14 +362,14 @@
      "url": "https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start"
     },
     {
-     "id": "tp-76f1c71b11",
-     "title": "Crash on Android 15 when starting service from BOOT_COMPLETED · Issue #517 · ekasetiawans/flutter_background_service",
-     "url": "https://github.com/ekasetiawans/flutter_background_service/issues/517"
-    },
-    {
      "id": "tp-af31ef6426",
      "title": "> Documentation index: https://developer - > [",
      "url": "https://developer.android.com/develop/background-work/services/fgs/service-types.md.txt"
+    },
+    {
+     "id": "tp-76f1c71b11",
+     "title": "Crash on Android 15 when starting service from BOOT_COMPLETED · Issue #517 · ekasetiawans/flutter_background_service",
+     "url": "https://github.com/ekasetiawans/flutter_background_service/issues/517"
     },
     {
      "id": "std-008",

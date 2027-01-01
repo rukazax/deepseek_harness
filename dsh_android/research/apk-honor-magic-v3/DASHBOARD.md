@@ -1,31 +1,31 @@
-# DASHBOARD · исследование Android/DSH APK · 2026-12-25 03:21
+# DASHBOARD · исследование Android/DSH APK · 2027-01-01 03:21
 
 - Реестр организаций/проектов: **235** (цель ≥100)
 - Организаций/вендоров с источниками: **166** (из них вендорских: **128**; цель ≥100)
 - Темы: **26** (цель ≥20), с источниками: **26**; со ≥110 источниками: **26/26**; стандарты/официальные доки в списке: **82**
-- Источников собрано: **1430** (уникальных базовых URL: **1430**); проиндексировано: **1430**; глубоко прочитано: **60**
+- Источников собрано: **1594** (уникальных базовых URL: **1594**); проиндексировано: **1594**; глубоко прочитано: **68**
 - recall@k: **1.0**
 - Предсказания: открытых **0**, закрытых **2**
-- Прогонов записано: **6**
+- Прогонов записано: **7**
 
 ## Типы источников
 
-- other: **450**
-- review: **279**
-- official: **153**
-- reference: **149**
-- release: **142**
+- other: **542**
+- review: **301**
+- official: **160**
+- release: **159**
+- reference: **153**
 - issue: **98**
-- standard: **72**
-- policy: **51**
-- deprecated: **21**
+- standard: **76**
+- policy: **64**
+- deprecated: **26**
 - experiment: **8**
 - benchmark: **7**
 
 ## Домены (топ-10)
 
-- developer.android.com: 370
-- github.com: 271
+- developer.android.com: 376
+- github.com: 272
 - android.googlesource.com: 127
 - stackoverflow.com: 59
 - source.android.com: 53
@@ -41,8 +41,8 @@
 
 ## Темы (источников)
 
-apk-build-no-gradle=887, apk-signing=611, webview-runtime=315, webview-js-bridge=360, webview-night-theme=314, edge-to-edge-insets=345, foldables=492, foreground-services=581, background-work=713, boot-receivers=506, media-projection=623, accessibility-service=238, notifications=404, health-connect=661, sensors-steps=569, storage-saf=932, sharing-files=896, network-security=532, updater-install=739, honor-magicos=913, dsh-integration=161, battery-performance=659, logging-metrics=516, privacy-security=824, play-policy=774, release-tracking=535
+apk-build-no-gradle=934, apk-signing=643, webview-runtime=322, webview-js-bridge=374, webview-night-theme=323, edge-to-edge-insets=356, foldables=513, foreground-services=605, background-work=755, boot-receivers=523, media-projection=645, accessibility-service=244, notifications=413, health-connect=708, sensors-steps=591, storage-saf=1009, sharing-files=950, network-security=566, updater-install=766, honor-magicos=999, dsh-integration=163, battery-performance=710, logging-metrics=540, privacy-security=905, play-policy=844, release-tracking=551
 
 ## Флаги
 
-deprecated: 21, revoked: 286, removed: 1
+deprecated: 26, revoked: 293, removed: 1
