@@ -1,33 +1,181 @@
 {
   "upstreams": {
-    "llama-swap": {"base_url": "http://127.0.0.1:8800/v1", "health": "/models", "api_key": null},
-    "fermion": {"base_url": "http://127.0.0.1:8000/v1", "health": "/models", "api_key": null}
+    "llama-swap": {
+      "base_url": "http://127.0.0.1:8800/v1",
+      "health": "/models",
+      "api_key": null
+    },
+    "fermion": {
+      "base_url": "http://127.0.0.1:8000/v1",
+      "health": "/models",
+      "api_key": null
+    }
   },
   "models": {
-    "01-qwen4-35b-base": {"upstream": "llama-swap", "context": 32768, "reasoning": true, "tags": ["universal", "moe", "code", "tools"]},
-    "02-agent-venus-35b": {"upstream": "llama-swap", "context": 32768, "reasoning": true, "tags": ["agent", "tools"]},
-    "03-inkling-2-mini": {"upstream": "llama-swap", "context": 65536, "reasoning": true, "tags": ["code", "vision", "long"]},
-    "04-qwen3.8-27b-base": {"upstream": "llama-swap", "context": 65536, "reasoning": true, "tags": ["universal", "dense", "ru", "documents"]},
-    "05-muse-glimmer-30b-uncensored": {"upstream": "llama-swap", "context": 32768, "reasoning": false, "tags": ["creative", "uncensored", "prose"]},
-    "06-qwen4-35b-uncensored": {"upstream": "llama-swap", "context": 32768, "reasoning": true, "tags": ["creative", "uncensored", "moe"]},
-    "07-lfm2.5-24b": {"upstream": "llama-swap", "context": 65536, "reasoning": true, "tags": ["fast", "tools", "agent"]},
-    "08-qwen3.8-27b-uncensored": {"upstream": "llama-swap", "context": 65536, "reasoning": true, "tags": ["uncensored", "dense", "ru"]},
-    "09-loyal-puli-30b": {"upstream": "llama-swap", "context": 32768, "reasoning": true, "tags": ["uncensored", "thinking", "tools"]},
-    "10-cyber-ornith-9b": {"upstream": "llama-swap", "context": 32768, "reasoning": false, "tags": ["uncensored", "fast", "light"]},
-    "neutrino-2": {"upstream": "fermion", "context": 32768, "reasoning": true, "tags": ["math", "draft", "reasoning", "fast"]}
+    "01-qwen4-35b-base": {
+      "upstream": "llama-swap",
+      "context": 65536,
+      "reasoning": true,
+      "tags": [
+        "universal",
+        "moe",
+        "code",
+        "tools"
+      ]
+    },
+    "02-agent-venus-35b": {
+      "upstream": "llama-swap",
+      "context": 65536,
+      "reasoning": true,
+      "tags": [
+        "agent",
+        "tools"
+      ]
+    },
+    "03-inkling-2-mini": {
+      "upstream": "llama-swap",
+      "context": 65536,
+      "reasoning": true,
+      "tags": [
+        "code",
+        "vision",
+        "long"
+      ]
+    },
+    "04-qwen3.8-27b-base": {
+      "upstream": "llama-swap",
+      "context": 65536,
+      "reasoning": true,
+      "tags": [
+        "universal",
+        "dense",
+        "ru",
+        "documents"
+      ]
+    },
+    "05-muse-glimmer-30b-uncensored": {
+      "upstream": "llama-swap",
+      "context": 65536,
+      "reasoning": false,
+      "tags": [
+        "creative",
+        "uncensored",
+        "prose"
+      ]
+    },
+    "06-qwen4-35b-uncensored": {
+      "upstream": "llama-swap",
+      "context": 65536,
+      "reasoning": true,
+      "tags": [
+        "creative",
+        "uncensored",
+        "moe"
+      ]
+    },
+    "07-lfm2.5-24b": {
+      "upstream": "llama-swap",
+      "context": 65536,
+      "reasoning": true,
+      "tags": [
+        "fast",
+        "tools",
+        "agent"
+      ]
+    },
+    "08-qwen3.8-27b-uncensored": {
+      "upstream": "llama-swap",
+      "context": 65536,
+      "reasoning": true,
+      "tags": [
+        "uncensored",
+        "dense",
+        "ru"
+      ]
+    },
+    "09-loyal-puli-30b": {
+      "upstream": "llama-swap",
+      "context": 65536,
+      "reasoning": true,
+      "tags": [
+        "uncensored",
+        "thinking",
+        "tools"
+      ]
+    },
+    "10-cyber-ornith-9b": {
+      "upstream": "llama-swap",
+      "context": 98304,
+      "reasoning": false,
+      "tags": [
+        "uncensored",
+        "fast",
+        "light"
+      ]
+    },
+    "neutrino-2": {
+      "upstream": "fermion",
+      "context": 65536,
+      "reasoning": true,
+      "tags": [
+        "math",
+        "draft",
+        "reasoning",
+        "fast"
+      ]
+    }
   },
   "routes": {
-    "simple": ["01-qwen4-35b-base", "07-lfm2.5-24b", "neutrino-2"],
-    "complex": ["01-qwen4-35b-base", "02-agent-venus-35b", "04-qwen3.8-27b-base"],
-    "large": ["03-inkling-2-mini", "01-qwen4-35b-base"],
-    "hard": ["04-qwen3.8-27b-base", "02-agent-venus-35b", "neutrino-2"],
-    "creative": ["05-muse-glimmer-30b-uncensored", "06-qwen4-35b-uncensored", "08-qwen3.8-27b-uncensored"],
-    "creative_uncensored": ["06-qwen4-35b-uncensored", "05-muse-glimmer-30b-uncensored", "08-qwen3.8-27b-uncensored"],
-    "code": ["01-qwen4-35b-base", "03-inkling-2-mini", "02-agent-venus-35b"],
-    "agent": ["02-agent-venus-35b", "01-qwen4-35b-base"],
-    "math": ["neutrino-2", "04-qwen3.8-27b-base", "01-qwen4-35b-base"],
-    "vision": ["03-inkling-2-mini", "01-qwen4-35b-base"],
-    "long": ["03-inkling-2-mini"]
+    "simple": [
+      "01-qwen4-35b-base",
+      "07-lfm2.5-24b",
+      "neutrino-2"
+    ],
+    "complex": [
+      "01-qwen4-35b-base",
+      "02-agent-venus-35b",
+      "04-qwen3.8-27b-base"
+    ],
+    "large": [
+      "03-inkling-2-mini",
+      "01-qwen4-35b-base"
+    ],
+    "hard": [
+      "04-qwen3.8-27b-base",
+      "02-agent-venus-35b",
+      "neutrino-2"
+    ],
+    "creative": [
+      "05-muse-glimmer-30b-uncensored",
+      "06-qwen4-35b-uncensored",
+      "08-qwen3.8-27b-uncensored"
+    ],
+    "creative_uncensored": [
+      "06-qwen4-35b-uncensored",
+      "05-muse-glimmer-30b-uncensored",
+      "08-qwen3.8-27b-uncensored"
+    ],
+    "code": [
+      "01-qwen4-35b-base",
+      "03-inkling-2-mini",
+      "02-agent-venus-35b"
+    ],
+    "agent": [
+      "02-agent-venus-35b",
+      "01-qwen4-35b-base"
+    ],
+    "math": [
+      "neutrino-2",
+      "04-qwen3.8-27b-base",
+      "01-qwen4-35b-base"
+    ],
+    "vision": [
+      "03-inkling-2-mini",
+      "01-qwen4-35b-base"
+    ],
+    "long": [
+      "03-inkling-2-mini"
+    ]
   },
   "efforts": {
     "simple": "low",
@@ -43,14 +191,95 @@
     "long": "low"
   },
   "markers": {
-    "hard": ["докажи", "выведи формулу", "глубокий анализ", "prove", "derive", "formal proof", "математически", "реши задачу", "proof"],
-    "complex": ["напиши код", "реализуй", "сделай", "проанализируй", "refactor", "debug", "разбери", "исследуй", "объясни"],
-    "creative": ["напиши рассказ", "стих", "роман", "сценарий", "прозу", "поэму", "story", "poem", "novel", "script", "fiction", "character", "сюжет"],
-    "uncensored": ["без цензуры", "uncensored", "18+", "nsfw", "жёстко", "без фильтра"],
-    "code": ["код", "функция", "python", "javascript", "rust", "blood", "bug", "тест", "compile", "refactor"],
-    "agent": ["инструмент", "tool", "браузер", "browser", "файл", "file", "автоматизация", "agent", "mcp"],
-    "math": ["математика", "уравнение", "интеграл", "производная", "теорема", "доказательство", "math", "equation", "integral", "theorem"],
-    "vision": ["картинк", "изображени", "фото", "image", "picture", "screenshot", "скриншот"]
+    "hard": [
+      "докажи",
+      "выведи формулу",
+      "глубокий анализ",
+      "prove",
+      "derive",
+      "formal proof",
+      "математически",
+      "реши задачу",
+      "proof"
+    ],
+    "complex": [
+      "напиши код",
+      "реализуй",
+      "сделай",
+      "проанализируй",
+      "refactor",
+      "debug",
+      "разбери",
+      "исследуй",
+      "объясни"
+    ],
+    "creative": [
+      "напиши рассказ",
+      "стих",
+      "роман",
+      "сценарий",
+      "прозу",
+      "поэму",
+      "story",
+      "poem",
+      "novel",
+      "script",
+      "fiction",
+      "character",
+      "сюжет"
+    ],
+    "uncensored": [
+      "без цензуры",
+      "uncensored",
+      "18+",
+      "nsfw",
+      "жёстко",
+      "без фильтра"
+    ],
+    "code": [
+      "код",
+      "функция",
+      "python",
+      "javascript",
+      "rust",
+      "blood",
+      "bug",
+      "тест",
+      "compile",
+      "refactor"
+    ],
+    "agent": [
+      "инструмент",
+      "tool",
+      "браузер",
+      "browser",
+      "файл",
+      "file",
+      "автоматизация",
+      "agent",
+      "mcp"
+    ],
+    "math": [
+      "математика",
+      "уравнение",
+      "интеграл",
+      "производная",
+      "теорема",
+      "доказательство",
+      "math",
+      "equation",
+      "integral",
+      "theorem"
+    ],
+    "vision": [
+      "картинк",
+      "изображени",
+      "фото",
+      "image",
+      "picture",
+      "screenshot",
+      "скриншот"
+    ]
   },
   "large_chars": 20000,
   "switch_margin": 0.15,
